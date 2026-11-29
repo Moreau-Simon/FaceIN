@@ -15,9 +15,9 @@ type TypedTerminalProps = {
   className?: string;
 };
 
-const CHARS_PER_SECOND = 34;
+const CHARS_PER_SECOND = 30;
 /** Pause entre deux lignes (s), calquée sur TypedStream (letshackit/Portfolio, MIT). */
-const LINE_PAUSE = 0.9;
+const LINE_PAUSE = 0.7;
 
 /**
  * Machine à écrire pilotée par le TEMPS et non par les frames : à chaque tick, on calcule

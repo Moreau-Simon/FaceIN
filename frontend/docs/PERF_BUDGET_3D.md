@@ -47,3 +47,8 @@
 - Pause : compteur de frames `info.render.frame` avant/après sortie du viewport.
 - WebGL indisponible : vérifié en neutralisant WebGL2 dans le navigateur ; le message accessible s’affiche sans canvas ni SVG.
 - Non mesurable dans cet environnement : appareils physiques (mobile milieu de gamme), FPS en onglet réellement visible, heap snapshot après navigation aller-retour.
+
+
+## 2026-11-29
+
+Aucune modification WebGL : la scène 3D et son chunk différé sont inchangés. Les nouvelles animations (ruban SVG, widgets, révocation) n’utilisent que SVG/CSS et Motion, en `transform`/`opacity`, suspendues hors écran.

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { CommentCaMarchePage } from "../pages/CommentCaMarchePage";
-import { ConnectionUnavailablePage, EspaceUnavailablePage } from "../pages/UnavailableFeaturePage";
+import { EspaceUnavailablePage } from "../pages/UnavailableFeaturePage";
+import { ConnectionPage } from "../pages/ConnectionPage";
 import { IntegrationPage } from "../pages/IntegrationPage";
 import { HomePage } from "../pages/HomePage";
 import { PricingPage } from "../pages/PricingPage";
@@ -16,7 +17,7 @@ export type Route = {
 
 export const routes: readonly Route[] = [
   { fileName: pageFiles.home, title: "FaceIN — Prouver son identité sans exposer sa biométrie", component: HomePage },
-  { fileName: pageFiles.connection, title: "Créer un compte ou se connecter — FaceIN", component: ConnectionUnavailablePage, variant: "auth" },
+  { fileName: pageFiles.connection, title: "Espace connexion (démonstration) — FaceIN", component: ConnectionPage, variant: "auth" },
   { fileName: pageFiles.espace, title: "Mon espace — FaceIN", component: EspaceUnavailablePage },
   { fileName: pageFiles.howItWorks, title: "Fonctionnement envisagé — FaceIN", component: CommentCaMarchePage },
   { fileName: pageFiles.integration, title: "Guide d’intégration — FaceIN", component: IntegrationPage },

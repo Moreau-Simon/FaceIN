@@ -1,11 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import { animate, useReducedMotion } from "motion/react";
+import { WidgetStory } from "./WidgetStories";
+import type { StoryName } from "./WidgetStories";
 
 type WidgetCardProps = {
   title: ReactNode;
   label: string;
   className?: string;
+  /** Texte court affiché dans le dialogue : ce que montre le widget et ce qui reste à construire. */
+  description: string;
+  /** Animation pas à pas propre au widget, jouée uniquement dans le dialogue. */
+  story: StoryName;
   children: (expanded: boolean) => ReactNode;
 };
 
@@ -13,9 +19,10 @@ const INTERACTIVE = "button, a, input, label, [data-interactive]";
 
 /**
  * Carte de la page d'accueil : halo qui suit le pointeur, élévation au survol,
- * pression au clic, puis ouverture agrandie animée depuis la position de la carte.
+ * pression au clic, puis dialogue natif animé depuis la position de la carte.
+ * Le dialogue n'agrandit pas la vignette : il explique le widget et joue un déroulé pas à pas.
  */
-export function WidgetCard({ title, label, className = "", children }: WidgetCardProps) {
+export function WidgetCard({ title, label, className = "", description, story, children }: WidgetCardProps) {
   const cardRef = useRef<HTMLElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -23,6 +30,8 @@ export function WidgetCard({ title, label, className = "", children }: WidgetCar
   const closing = useRef(false);
   const reduce = useReducedMotion();
   const titleId = useId();
+  const descriptionId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   function track(event: PointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -52,12 +61,15 @@ export function WidgetCard({ title, label, className = "", children }: WidgetCar
     const panel = panelRef.current;
     if (!open || !dialog || !panel) return;
     dialog.showModal();
+    closeRef.current?.focus();
+    // Verrouille le défilement de la page et restaure la valeur précédente à la fermeture.
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const from = flipFrom();
     if (from && !reduce) {
       animate(panel, { x: [from.x, 0], y: [from.y, 0], scaleX: [from.scaleX, 1], scaleY: [from.scaleY, 1], opacity: [0.4, 1] }, { type: "spring", stiffness: 260, damping: 30 });
     }
-    return () => { document.body.style.overflow = ""; };
+    return () => { document.body.style.overflow = previousOverflow; };
   }, [open, reduce]);
 
   async function closeDialog() {
@@ -100,17 +112,24 @@ export function WidgetCard({ title, label, className = "", children }: WidgetCar
         ref={dialogRef}
         className="widget-dialog"
         aria-labelledby={titleId}
+        aria-describedby={descriptionId}
         onCancel={(event) => { event.preventDefault(); void closeDialog(); }}
         onClick={(event) => { if (event.target === dialogRef.current) void closeDialog(); }}
       >
-        <div ref={panelRef} className={`widget-dialog__panel ${className}`}>
+        <div ref={panelRef} className="widget-dialog__panel">
           <header className="widget-dialog__head">
             <h2 id={titleId}>{label}</h2>
-            <button className="widget-dialog__close" type="button" aria-label="Fermer" onClick={() => void closeDialog()}>
+            <button ref={closeRef} className="widget-dialog__close" type="button" aria-label="Fermer" onClick={() => void closeDialog()}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             </button>
           </header>
-          <div className="widget-dialog__body">{open && children(true)}</div>
+          <div className="widget-dialog__body">
+            <div className="widget-dialog__intro">
+              <p id={descriptionId}>{description}</p>
+              <span className="tag tag--warn">Illustration · aucune donnée réelle</span>
+            </div>
+            {open && <WidgetStory name={story} />}
+          </div>
         </div>
       </dialog>
     </>

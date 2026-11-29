@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { prototypeStatus } from "../app/content";
-import { pageFiles } from "../app/navigation";
+import { pageFiles, pageUrl } from "../app/navigation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { Reveal } from "../components/ui/Reveal";
 
@@ -118,7 +118,7 @@ export function IntegrationPage() {
               <span className="lead-label">Étape suivante</span>
               <h2>Suivre le parcours de démonstration</h2>
               <p>Consultez les écrans prévus ; aucune vérification réelle n’est effectuée ici.</p>
-              <a className="button button-primary" href={pageFiles.connection}>Ouvrir la démo <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Ouvrir la démo <span className="button-arrow" aria-hidden="true" /></a>
               <p className="note">Aucun SDK téléchargeable n’est fourni dans ce dépôt.</p>
               <div className="resource-grid">
                 <a href="#script"><b>HTML</b><span>Ajouter le script</span></a>

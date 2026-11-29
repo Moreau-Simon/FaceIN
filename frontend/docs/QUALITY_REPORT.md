@@ -1,5 +1,26 @@
 # Rapport qualité
 
+## Corrections du 2026-11-29 (ruban, widgets, démo, révocation, offres, espace connexion)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | Réussi, 0 erreur (avec `src/lib/facein/` présent localement, voir réserve) |
+| `npm run build` | Réussi ; 10 entrées HTML générées |
+| Bundle principal | `main-*.js` 491,49 kB min / **152,90 kB gzip** (+6,5 kB gzip par rapport à l’état initial : 146,44 kB gzip ; lecteur pas à pas, schémas, page connexion) ; CSS 80,87 kB / 17,60 kB gzip |
+| Console | Aucune erreur sur accueil, offres, connexion, fonctionnement, intégrer (390, 768, 1440 px). En mouvement réduit, seul l’avertissement informatif de Motion « Reduced Motion enabled » apparaît |
+| Débordement horizontal | Aucun (`scrollWidth` = viewport) sur les 5 pages × 3 largeurs |
+| Hero | Ruban sur le côté droit à 390, 768, 1024, 1440 et 1920 px (auparavant au milieu-droit à 1920 px, sur le titre à 768 px) |
+| Dialogue des widgets | Focus sur « Fermer » à l’ouverture, Escape ferme, focus rendu au bouton « Agrandir », `overflow` du body restauré |
+| Espace connexion | Envoi vide : récapitulatif d’erreurs focalisé, liens vers les champs ; saisie valide : panneau d’indisponibilité focalisé ; changement d’onglet : focus sur le titre ; reprise de la démo à l’étape mémorisée |
+| Mouvement réduit | Ruban, terminal, widgets et révocation rendus à l’état final, sans boucle ; lecteur pas à pas en pause par défaut |
+| WebGL | Non modifié ; budget 3D inchangé |
+
+**Réserves**
+- `src/lib/facein/` est ignoré par Git (règle `lib/` du `.gitignore` racine) : un clone neuf ne compile pas (`EspacePage`, `components/auth`, `features/connection`). À corriger dans le `.gitignore` après accord de l’équipe.
+- `package-lock.json` n’est pas synchronisé avec `package.json` (`npm ci` échoue : `@emnapi/*` manquants). Non modifié ici.
+- Classes sans style dans du code non rendu : `ExperienceWidget*`, `ZoomableWidget`, `language-link`. Les composants actifs sont stylés.
+- À valider sur appareil réel : fluidité de la dérive du ruban sur mobile bas de gamme, lecteurs d’écran (NVDA / VoiceOver) sur le lecteur pas à pas.
+
 - **État de fusion (2026-11-25)** : les résultats ci-dessous sont des relevés des branches avant fusion. Le parcours cloud dépend de `src/lib/facein/`, absent de l’espace de travail et ignoré par Git ; le build final doit être revalidé après récupération de ces modules.
 - **Date** : 2026-11-22
 - **Périmètre** : six pages React (accueil, connexion, espace client, comment ça marche, intégrer, tarifs)

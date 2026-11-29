@@ -1,17 +1,69 @@
-import { useId } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useId, useRef } from "react";
+import { motion, useInView, useReducedMotion } from "motion/react";
 
-export function RibbonArtwork({ className = "", animated = true }: { className?: string; animated?: boolean }) {
+type RibbonProps = {
+  className?: string;
+  animated?: boolean;
+  /** Masque le SVG aux lecteurs d'écran quand il est purement décoratif. */
+  decorative?: boolean;
+};
+
+/** Trois bandes (le « drap ») : formes, dégradés et durée de dérive propre à chacune. */
+type Band = { key: string; d: string; drift: { x: number[]; y: number[]; rotate: number[] }; duration: number };
+
+const ribbonBands: Band[] = [
+  {
+    key: "blue",
+    d: "M0 0h362c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 184 132 0 0Z",
+    drift: { x: [0, 7, -3, 0], y: [0, 5, 2, 0], rotate: [0, 0.5, -0.3, 0] },
+    duration: 14,
+  },
+  {
+    key: "sunset",
+    d: "M228 0h286c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z",
+    drift: { x: [0, -5, 4, 0], y: [0, 7, 3, 0], rotate: [0, -0.6, 0.4, 0] },
+    duration: 11.5,
+  },
+  {
+    key: "lilac",
+    d: "M470 0h152c59 168 58 349 13 493-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z",
+    drift: { x: [0, 4, -6, 0], y: [0, 4, 8, 0], rotate: [0, 0.4, -0.5, 0] },
+    duration: 16.5,
+  },
+];
+
+const threads = [
+  { d: "M347 10c109 154 188 298 215 440", opacity: 0.65 },
+  { d: "M438 4c82 145 137 280 156 399", opacity: 0.55 },
+  { d: "M564 12c57 158 70 312 39 438", opacity: 0.42 },
+];
+
+const enterEase: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+/**
+ * Ruban du hero et du bandeau démo.
+ * Entrée : chaque bande « tombe » depuis le haut (scaleY + translation), puis les fils blancs se dessinent.
+ * Repos : dérive lente et décalée (transform uniquement, composité GPU), suspendue hors écran.
+ * prefers-reduced-motion : rendu statique.
+ */
+export function RibbonArtwork({ className = "", animated = true, decorative = false }: RibbonProps) {
   const gradientId = useId().replaceAll(":", "");
+  const ref = useRef<SVGSVGElement>(null);
+  const inView = useInView(ref, { amount: 0.1 });
+  const entered = useInView(ref, { amount: 0.2, once: true });
   const reduceMotion = useReducedMotion();
   const shouldAnimate = animated && !reduceMotion;
+  const drifting = shouldAnimate && inView && entered;
 
   return (
     <svg
+      ref={ref}
       className={`ribbon-art ${className}`}
       viewBox="0 0 680 620"
-      role="img"
-      aria-label="Rubans de couleur illustrant le parcours de vérification FaceIN"
+      preserveAspectRatio="xMaxYMin meet"
+      {...(decorative
+        ? { "aria-hidden": true, focusable: false }
+        : { role: "img", "aria-label": "Rubans de couleur illustrant le parcours de vérification FaceIN" })}
     >
       <defs>
         <linearGradient id={`${gradientId}-blue`} x1="0" y1="0" x2="1" y2="1">
@@ -31,30 +83,38 @@ export function RibbonArtwork({ className = "", animated = true }: { className?:
           <stop offset="1" stopColor="#8666f5" />
         </linearGradient>
       </defs>
-      <motion.path
-        d="M0 0h362c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 184 132 0 0Z"
-        fill={`url(#${gradientId}-blue)`}
-        initial={shouldAnimate ? { opacity: 0.65, x: 16 } : false}
-        animate={shouldAnimate ? { opacity: 1, x: 0 } : undefined}
-        transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-      />
-      <motion.path
-        d="M228 0h286c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z"
-        fill={`url(#${gradientId}-sunset)`}
-        initial={shouldAnimate ? { opacity: 0.65, x: 12 } : false}
-        animate={shouldAnimate ? { opacity: 1, x: 0 } : undefined}
-        transition={{ duration: 1.05, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-      />
-      <motion.path
-        d="M470 0h152c59 168 58 349 13 493-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z"
-        fill={`url(#${gradientId}-lilac)`}
-        initial={shouldAnimate ? { opacity: 0.65, x: 8 } : false}
-        animate={shouldAnimate ? { opacity: 1, x: 0 } : undefined}
-        transition={{ duration: 0.95, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-      />
-      <path d="M347 10c109 154 188 298 215 440" fill="none" stroke="white" strokeOpacity=".65" />
-      <path d="M438 4c82 145 137 280 156 399" fill="none" stroke="white" strokeOpacity=".55" />
-      <path d="M564 12c57 158 70 312 39 438" fill="none" stroke="white" strokeOpacity=".42" />
+      {ribbonBands.map((band, index) => (
+        <motion.g
+          key={band.key}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 0%" }}
+          animate={drifting ? band.drift : { x: 0, y: 0, rotate: 0 }}
+          transition={drifting
+            ? { duration: band.duration, ease: "easeInOut", repeat: Infinity, delay: 1.4 + index * 0.3 }
+            : { duration: 0.8, ease: "easeOut" }}
+        >
+          <motion.path
+            d={band.d}
+            fill={`url(#${gradientId}-${band.key})`}
+            style={{ transformBox: "fill-box", transformOrigin: "50% 0%" }}
+            initial={shouldAnimate ? { opacity: 0, y: -48, scaleY: 0.82 } : false}
+            animate={shouldAnimate ? (entered ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 0, y: -48, scaleY: 0.82 }) : undefined}
+            transition={{ duration: 1.5, delay: 0.12 * index, ease: enterEase }}
+          />
+        </motion.g>
+      ))}
+      {threads.map((thread, index) => (
+        <motion.path
+          key={thread.d}
+          d={thread.d}
+          fill="none"
+          stroke="white"
+          strokeOpacity={thread.opacity}
+          strokeLinecap="round"
+          initial={shouldAnimate ? { pathLength: 0 } : false}
+          animate={shouldAnimate ? { pathLength: entered ? 1 : 0 } : undefined}
+          transition={{ duration: 1.6, delay: 0.7 + index * 0.14, ease: enterEase }}
+        />
+      ))}
     </svg>
   );
 }

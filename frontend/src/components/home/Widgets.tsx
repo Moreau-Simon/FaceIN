@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { PointerEvent } from "react";
-import { AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { BrandMark } from "../ui/BrandMark";
 import { useLoopStep } from "./useLoopStep";
 
@@ -23,10 +22,28 @@ const nodes = [
   { label: "Nœud C", ok: false },
 ];
 
+/** Légende courte de chaque étape, affichée sur l'écran du site partenaire. */
+const partnerCaptions = [
+  "Prêt : bouton FaceIN affiché",
+  "Clic sur « Se connecter avec FaceIN »",
+  "Capture sur l’appareil (cible)",
+  "Capture sur l’appareil (cible)",
+  "Preuve générée — simulée",
+  "Votes des nœuds — simulés",
+  "Votes des nœuds — simulés",
+  "Seuil de décision à définir",
+  "Décision simulée",
+];
+
 export function PartnerLoginVisual() {
-  const { ref, step } = useLoopStep<HTMLDivElement>(8, 480);
-  const scanning = step >= 1 && step < 7;
+  const { ref, step } = useLoopStep<HTMLDivElement>(8, 900, 3600);
+  const pressed = step === 1;
+  const scanning = step >= 2 && step < 4;
+  const proving = step === 4;
   const done = step >= 8;
+  const caption = partnerCaptions[step] ?? partnerCaptions[0];
+  // Ligne du récapitulatif en cours de traitement (spinner) : avance d'une ligne par étape.
+  const rowState = (index: number) => (step > index + 1 ? "is-on" : step === index + 1 ? "is-pending" : "");
 
   return (
     <div className="partner-visual" ref={ref}>
@@ -35,43 +52,45 @@ export function PartnerLoginVisual() {
           <div className="laptop__bar"><b>atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
           <div className="laptop__content">
             <p>Connexion à votre compte</p>
-            <div className={`scan-hex${scanning ? " is-scanning" : ""}${done ? " is-done" : ""}`}>
+            <div className={`scan-hex${scanning ? " is-scanning" : ""}${proving ? " is-proving" : ""}${done ? " is-done" : ""}`}>
               <svg viewBox="0 0 100 100" aria-hidden="true">
                 <path className="scan-hex__outline" d="M50 6 88 28v44L50 94 12 72V28Z" />
-                {!done && <><circle cx="38" cy="44" r="2.6" /><circle cx="62" cy="44" r="2.6" /><circle cx="50" cy="55" r="2" /><circle cx="42" cy="66" r="2" /><circle cx="58" cy="66" r="2" /><path className="scan-hex__lines" d="M38 44 50 55 62 44M42 66 50 55 58 66" /></>}
+                {!done && !proving && <><circle cx="38" cy="44" r="2.6" /><circle cx="62" cy="44" r="2.6" /><circle cx="50" cy="55" r="2" /><circle cx="42" cy="66" r="2" /><circle cx="58" cy="66" r="2" /><path className="scan-hex__lines" d="M38 44 50 55 62 44M42 66 50 55 58 66" /></>}
+                {proving && <text className="scan-hex__proof" x="50" y="56" textAnchor="middle">••••</text>}
                 {done && <path className="scan-hex__check" d="M35 51l10 10 21-22" />}
               </svg>
               {scanning && <span className="scan-hex__beam" aria-hidden="true" />}
             </div>
-            <small>Traitement local visé</small>
-            <span className={`fake-button${done ? " is-done" : ""}`}><BrandMark inverted /> {done ? "Connecté avec FaceIN" : "Se connecter avec FaceIN"}</span>
+            <small className="laptop__caption" key={caption}>{caption}</small>
+            <span className={`fake-button${pressed ? " is-pressed" : ""}${done ? " is-done" : ""}`}><BrandMark inverted /> {done ? "Accès accordé (simulé)" : "Se connecter avec FaceIN"}</span>
           </div>
         </div>
         <div className="laptop__base" />
       </div>
 
       <div className="verify-popover">
-        <div className="verify-popover__bar"><i /><i /><i /><span>verify.facein.fr</span></div>
+        <div className="verify-popover__bar"><i /><i /><i /><span>verify.facein.fr · démo</span></div>
         <strong>Récapitulatif illustratif</strong>
         <ul>
           {verificationRows.map((row, index) => (
-            <li key={row.label} className={step > index ? "is-on" : ""}>
+            <li key={row.label} className={rowState(index)}>
               <span>{row.label}</span>
-              {row.value === "check" ? <Check /> : <code>{row.value}</code>}
+              {step === index + 1 ? <span className="mini-spinner" aria-hidden="true" /> : row.value === "check" ? <Check /> : <code>{row.value}</code>}
             </li>
           ))}
         </ul>
         <ul>
           {nodes.map((node, index) => (
-            <li key={node.label} className={step > index + 3 ? "is-on" : ""}>
+            <li key={node.label} className={rowState(index + 3)}>
               <span>{node.label}</span>
-              {node.ok ? <Check /> : <em className="tag tag--warn">Délai dépassé</em>}
+              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn">Délai dépassé</em>}
             </li>
           ))}
         </ul>
         <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Seuil</span><b>à définir</b></div>
         <div className={`verify-popover__result${step > 7 ? " is-on" : ""}`}>Décision simulée</div>
       </div>
+      <span className="sr-only">Illustration du parcours visé : clic, capture locale, preuve simulée, votes des nœuds et décision simulée. Aucune authentification réelle.</span>
     </div>
   );
 }
@@ -155,69 +174,97 @@ export function SecurityVisual() {
 /* 3. Preuve à divulgation nulle                                       */
 /* ------------------------------------------------------------------ */
 
+const proofStages = [
+  { key: "local", label: "Données locales", note: "sur l’appareil" },
+  { key: "proof", label: "Preuve", note: "simulée" },
+  { key: "decision", label: "Décision", note: "à venir" },
+] as const;
+
+/**
+ * Pipeline lisible en trois temps : données locales → preuve → décision.
+ * Les points (données) se condensent en un sceau (preuve), puis un jeton part vers la décision.
+ */
 export function ProofVisual() {
-  const dots = useMemo(() => {
-    const result: { x: number; y: number; color: string; delay: number }[] = [];
-    for (let y = 8; y <= 192; y += 7.4) {
-      for (let x = 8; x <= 192; x += 7.4) {
-        const dx = x - 100;
-        const dy = y - 100;
-        const r = Math.hypot(dx, dy);
-        if (r < 46 || r > 88) continue;
-        const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 180;
-        const color = angle < 150 ? "#7a5cff" : angle < 250 ? "#ef6fb4" : "#ff9a3d";
-        result.push({ x, y, color, delay: (angle / 360) * 1.6 });
-      }
-    }
-    return result;
-  }, []);
+  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1300, 3400);
+  const dots = useMemo(() => Array.from({ length: 24 }, (_, i) => ({ x: 14 + (i % 6) * 14, y: 22 + Math.floor(i / 6) * 14, c: ["#7a5cff", "#ef6fb4", "#ff9a3d"][i % 3] })), []);
 
   return (
-    <div className="proof-visual">
-      <span className="chip chip--mono">preuve · <b>••••••••</b></span>
-      <svg viewBox="0 0 200 200" className="proof-visual__ring" aria-hidden="true">
-        {dots.map((dot, index) => (
-          <circle key={index} cx={dot.x} cy={dot.y} r="2.3" fill={dot.color} style={{ animationDelay: `${dot.delay}s` }} />
+    <div className="proof-visual" ref={ref}>
+      <ol className="proof-steps" aria-label="Étapes illustratives de la preuve">
+        {proofStages.map((stage, index) => (
+          <li key={stage.key} className={step > index ? "is-done" : step === index ? "is-current" : ""}>
+            <span className="proof-steps__dot" aria-hidden="true" />
+            <b>{stage.label}</b>
+            <small>{stage.note}</small>
+          </li>
         ))}
+      </ol>
+      <svg className="proof-stage" viewBox="0 0 300 120" aria-hidden="true">
+        <rect className="proof-stage__device" x="4" y="8" width="96" height="104" rx="14" />
+        <text x="52" y="104" textAnchor="middle" className="proof-stage__caption">appareil</text>
+        {step >= 1 && <text x="52" y="62" textAnchor="middle" className="proof-stage__vault">coffre local</text>}
+        {dots.map((dot, index) => (
+          <motion.circle
+            key={index}
+            r="3.4"
+            fill={dot.c}
+            initial={false}
+            animate={step >= 1 ? { cx: 150, cy: 60, opacity: 0, r: 1 } : { cx: dot.x, cy: dot.y, opacity: 1, r: 3.4 }}
+            transition={{ duration: 0.7, delay: step >= 1 ? index * 0.012 : index * 0.01, ease: [0.22, 1, 0.36, 1] }}
+          />
+        ))}
+        <path className="proof-stage__link" d="M104 60H128M172 60H196" />
+        <motion.g initial={false} animate={{ scale: step >= 1 ? 1 : 0.6, opacity: step >= 1 ? 1 : 0.25 }} style={{ transformBox: "fill-box", transformOrigin: "center" }} transition={{ type: "spring", stiffness: 260, damping: 18 }}>
+          <path className="proof-stage__seal" d="M150 30 176 45v30l-26 15-26-15V45Z" />
+          <text x="150" y="65" textAnchor="middle" className="proof-stage__hash">••••</text>
+        </motion.g>
+        <rect className={`proof-stage__decision${step >= 3 ? " is-on" : ""}`} x="200" y="38" width="96" height="44" rx="10" />
+        <text x="248" y="64" textAnchor="middle" className="proof-stage__decision-text">{step >= 3 ? "à venir" : "décision"}</text>
+        {step === 2 && (
+          <motion.circle r="5" className="proof-stage__token" initial={{ cx: 176, cy: 60 }} animate={{ cx: 200, cy: 60 }} transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }} />
+        )}
       </svg>
-      <span className="chip chip--ok"><Check /> Preuve simulée</span>
+      <p className="proof-visual__legend">Illustration : aucune preuve n’est calculée sur ce site.</p>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Carte d'identité numérique                                       */
+/* 4. Identité liée à un appareil                                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Remplace l'ancienne « carte » (trop proche d'une carte de paiement) :
+ * un téléphone garde la clé et les données dérivées ; seul un engagement part vers FaceIN.
+ */
 export function IdentityVisual() {
+  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1200, 3200);
   const reduce = useReducedMotion();
-  const px = useMotionValue(0.5);
-  const py = useMotionValue(0.5);
-  const rotateX = useSpring(useTransform(py, [0, 1], [10, -10]), { stiffness: 180, damping: 18 });
-  const rotateY = useSpring(useTransform(px, [0, 1], [-12, 12]), { stiffness: 180, damping: 18 });
-  const glareX = useTransform(px, [0, 1], ["0%", "100%"]);
-  const glareY = useTransform(py, [0, 1], ["0%", "100%"]);
-
-  function move(event: PointerEvent<HTMLDivElement>) {
-    if (reduce) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    px.set((event.clientX - rect.left) / rect.width);
-    py.set((event.clientY - rect.top) / rect.height);
-  }
 
   return (
-    <div className="identity-visual" onPointerMove={move} onPointerLeave={() => { px.set(0.5); py.set(0.5); }}>
-      <motion.div className="id-card" style={{ rotateX, rotateY }}>
-        <div className="id-card__art">
-          <span className="id-card__logo"><BrandMark inverted /></span>
-          <b>ZK</b>
-          <motion.span className="id-card__glare" style={{ "--gx": glareX, "--gy": glareY } as never} />
-        </div>
-        <div className="id-card__meta">
-          <div><strong>manon_m</strong><span>Engagement à définir</span></div>
-          <em>FaceIN</em>
-        </div>
-      </motion.div>
+    <div className="identity-visual" ref={ref}>
+      <div className="identity-device">
+        <span className="identity-device__notch" aria-hidden="true" />
+        <span className={`identity-device__enclave${step >= 1 ? " is-on" : ""}`} aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0" /></svg>
+        </span>
+        <b>Cet appareil</b>
+        <span className="identity-device__row"><i className="identity-dot" />Clé locale</span>
+        <span className="identity-device__row"><i className="identity-dot" />Données du visage</span>
+        <small>restent ici</small>
+      </div>
+      <div className="identity-link" aria-hidden="true">
+        {step >= 2 && !reduce && (
+          <motion.span className="identity-link__packet" initial={{ left: "0%", opacity: 0 }} animate={{ left: ["0%", "100%"], opacity: [0, 1, 1, 0] }} transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }} />
+        )}
+      </div>
+      <div className={`identity-server${step >= 2 ? " is-on" : ""}`}>
+        <span className="identity-server__icon" aria-hidden="true"><BrandMark /></span>
+        <b>FaceIN</b>
+        <code>engagement</code>
+        <small>{step >= 3 ? "révocation : à définir" : "rien d’autre"}</small>
+      </div>
+      <span className="sr-only">Illustration : l’identité est liée à un appareil. La clé et les données du visage restent sur l’appareil ; FaceIN ne reçoit qu’un engagement.</span>
     </div>
   );
 }

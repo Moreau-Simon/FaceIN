@@ -5,6 +5,20 @@
 ## Format
 `## [AAAA-MM-JJ] Titre` - Contexte - Options considérées - Décision - Raisons - Conséquences.
 
+## [2026-11-29] Corrections frontend : ruban, widgets, démo, révocation, offres et espace connexion
+
+- **Code réellement rendu (vérifié avant modification)** : `src/app/routes.ts` importe `src/pages/*.tsx`. Seul fichier actif de l’arbre `src/features/*` : `features/home/components/DemoBanner.tsx` (importé par `pages/HomePage.tsx`). Le reste de `src/features/*` (dont la scène `Identity3DArtwork`, `features/connection/ConnectionPage.tsx`) n’est pas rendu. **Doublons signalés, rien supprimé** : `features/home/HomePage.tsx`, `features/how-it-works`, `features/integration`, `features/pricing`, `components/home/DemoWalkthrough.tsx`, `components/ui/ZoomableWidget.tsx`, `components/visuals/ExperienceWidget*.tsx` (plus importé), `ConnectionUnavailablePage` (plus routée).
+- **Ruban du hero** : ancré au bord droit du viewport (`right` négatif, largeur `clamp`) au lieu d’un calcul relatif au conteneur qui le ramenait vers le centre au-delà de ~1600 px ; fondu bas et gauche (masques CSS) sous 1024 px pour laisser la priorité au texte. Animation : entrée « drapé » par bande (translation + `scaleY`), fils blancs dessinés, puis dérive lente décalée en `transform` uniquement, suspendue hors écran ; statique en mouvement réduit.
+- **Widgets cliquables** : le dialogue n’agrandit plus la vignette ; il affiche un texte explicatif et un déroulé pas à pas propre à chaque widget (`FlowDiagram` + `StepPlayer`, lecture/pause/précédent/suivant, `aria-live`, pas de lecture auto en mouvement réduit). Dialogue natif conservé ; focus sur « Fermer » à l’ouverture, retour au bouton d’origine, `aria-describedby`, verrou de défilement restauré à sa valeur précédente.
+- **Identité liée à un appareil** : l’ancienne carte (aspect carte bancaire) est remplacée par un téléphone (clé locale, données du visage « restent ici ») relié à FaceIN qui ne reçoit qu’un « engagement ». Aucun champ bancaire.
+- **Preuve** : pipeline en trois temps lisibles (données locales → preuve → décision), mention « aucune preuve n’est calculée ».
+- **Bandeau démo** : grille texte / terminal ; le ruban est décoratif (`aria-hidden`), sous une carte de terminal opaque (z-index) : les quatre lignes restent lisibles à toutes les largeurs. Styles du terminal ajoutés (ils manquaient). Bouton « Explorer l’aperçu interactif » retiré du bandeau : sa modale n’avait aucun style et montrait une interface de paiement sans rapport ; remplacé par un lien vers la démo pas à pas.
+- **Révocation** : nouvelle animation `RevocationPropagation` (appareil perdu → demande de révocation → nœuds A, B, C), légende « délai / panne : à définir ». Elle remplace les rayons décoratifs `ProofRays` (composant conservé).
+- **Offres** : l’orbite décorative est remplacée par une échelle des niveaux (Standard → Renforcée → Enterprise) ; survol ou focus d’une carte = colonne surlignée dans le comparatif ; avertissements « indicatif / aucun paiement » conservés.
+- **Entrées d’en-tête** : « Voir la démo » → `connexion.html#demo` ; « Tester le parcours » devient « Créer un compte » → `connexion.html#register`. Les liens « parcours de démonstration » du site pointent vers `#demo`.
+- **Espace connexion** : nouvelle page `pages/ConnectionPage.tsx` (accueil, création de compte, connexion, démo avec reprise de l’étape via `localStorage`, validations accessibles, messages d’indisponibilité). **Aucun appel réseau, aucune caméra, aucune authentification** ; le moteur `src/lib/facein/` n’est pas importé.
+- **Dépendances** : aucune nouvelle dépendance, aucun asset distant, lockfile non modifié. Aucun code externe repris ; pas de changement WebGL (budget 3D inchangé).
+
 ## [2026-11-25] Fusion du frontend local et cloud
 
 - **Décision** : conserver l’architecture et les pages locales, ajouter les parcours, assets, entrée HTML et route de l’espace client cloud, et garder les textes prudents sur l’état du prototype.

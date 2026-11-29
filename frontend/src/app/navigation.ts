@@ -33,7 +33,7 @@ export const footerGroups = [
       ["Fonctionnement", pageUrl(pageFiles.howItWorks)],
       ["Offres", pageUrl(pageFiles.pricing)],
       ["Ressources d’intégration", pageUrl(pageFiles.integration, "resources")],
-      ["Parcours de démonstration", pageUrl(pageFiles.connection, "register")],
+      ["Parcours de démonstration", pageUrl(pageFiles.connection, "demo")],
     ],
   },
   {
@@ -42,7 +42,7 @@ export const footerGroups = [
       ["Guide d’intégration", pageUrl(pageFiles.integration)],
       ["SDK JavaScript (à venir)", pageUrl(pageFiles.integration, "script")],
       ["Module Python (à venir)", pageUrl(pageFiles.integration, "verify-token")],
-      ["Site de démonstration", pageUrl(pageFiles.connection)],
+      ["Espace connexion (démo)", pageUrl(pageFiles.connection)],
     ],
   },
   {

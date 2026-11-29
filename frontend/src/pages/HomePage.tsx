@@ -1,6 +1,7 @@
 import { prototypeStatus } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
-import { ProofRays, RibbonArtwork } from "../components/visuals/Artwork";
+import { RibbonArtwork } from "../components/visuals/Artwork";
+import { RevocationPropagation } from "../components/home/RevocationPropagation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { ContactForm } from "../components/ui/ContactForm";
 import { WidgetCard } from "../components/home/WidgetCard";
@@ -53,7 +54,7 @@ export function HomePage() {
   return (
     <div className="home-page">
       <section className="home-hero grid-lines">
-        <RibbonArtwork className="home-hero__ribbons" />
+        <RibbonArtwork className="home-hero__ribbons" decorative />
         <div className="container home-hero__inner">
           <Reveal className="home-hero__copy">
             <p className="hero-kpis">
@@ -84,10 +85,10 @@ export function HomePage() {
             <h2>Un visage ne se remplace pas comme un mot de passe. FaceIN étudie une approche où la biométrie brute n’a pas besoin d’être envoyée au serveur.</h2>
           </div>
           <div className="widget-grid widget-grid--two">
-            <WidgetCard className="widget--partner" label="Parcours de connexion visé" title="Le parcours de démonstration prévu pour un service partenaire">
+            <WidgetCard className="widget--partner" story="partner" label="Parcours de connexion visé" title="Le parcours de démonstration prévu pour un service partenaire" description="Ce que vivrait une personne qui se connecte à un site partenaire avec FaceIN : le site demande une vérification, l’appareil s’en charge localement et seul un résultat revient au site.">
               {() => <PartnerLoginVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--security" label="Tableau de bord illustratif" title="Tableau de bord illustratif">
+            <WidgetCard className="widget--security" story="security" label="Tableau de bord illustratif" title="Tableau de bord illustratif" description="Le tableau de bord qu’un service partenaire pourrait consulter : volume de connexions et niveau de vérification de son offre. Les chiffres sont des exemples.">
               {() => <SecurityVisual />}
             </WidgetCard>
           </div>
@@ -97,17 +98,17 @@ export function HomePage() {
             <p>Biométrie locale, preuve cryptographique, réseau de nœuds et usage multi-service : ces éléments décrivent la cible, pas une solution finalisée.</p>
           </div>
           <div className="widget-grid widget-grid--three">
-            <WidgetCard className="widget--proof" label="Preuve cryptographique (cible)" title="Preuve cryptographique (cible)">
+            <WidgetCard className="widget--proof" story="proof" label="Preuve cryptographique (cible)" title="Preuve cryptographique (cible)" description="L’idée centrale de FaceIN : prouver que le visage correspond sans jamais l’envoyer. On suit ici le chemin des données, de l’appareil jusqu’à la décision.">
               {() => <ProofVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--identity" label="Identité numérique (cible)" title="Identité liée à un appareil">
+            <WidgetCard className="widget--identity" story="identity" label="Identité liée à un appareil" title="Identité liée à un appareil" description="Une identité FaceIN serait attachée à un appareil : les données sensibles y restent, FaceIN ne garde qu’un engagement. Ce n’est pas une carte ni un moyen de paiement.">
               {() => <IdentityVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--network" label="Réseau de nœuds (cible)" title="Réseau de nœuds (cible)">
+            <WidgetCard className="widget--network" story="network" label="Réseau de nœuds (cible)" title="Réseau de nœuds (cible)" description="Plutôt qu’un serveur unique, plusieurs nœuds indépendants vérifieraient chaque preuve. La règle de décision entre les nœuds reste à choisir.">
               {() => <NetworkVisual />}
             </WidgetCard>
           </div>
-          <WidgetCard className="widget--dashboard" label="Tableau de bord illustratif" title="Tableau de bord illustratif">
+          <WidgetCard className="widget--dashboard" story="dashboard" label="Tableau de bord partenaire" title="Tableau de bord illustratif" description="Côté partenaire : déclarer son service, intégrer le bouton puis suivre les connexions. Aucun tableau de bord réel n’est connecté.">
             {(expanded) => <DashboardVisual expanded={expanded} />}
           </WidgetCard>
           <p className="note">Données illustratives : aucun tableau de bord réel n’est connecté dans ce dépôt.</p>
@@ -127,14 +128,21 @@ export function HomePage() {
             <div><strong>Seuil</strong><span>règle de décision<br />encore à définir</span></div>
             <div><strong>À venir</strong><span>révocation et propagation<br />entre les nœuds</span></div>
           </div>
-          <div className="ray-field"><ProofRays /></div>
+          <div className="revocation-block">
+            <div className="revocation-block__copy">
+              <p className="lead-label">Appareil perdu : que se passerait-il ?</p>
+              <h3>La révocation devrait atteindre chaque nœud avant toute nouvelle connexion.</h3>
+              <p>L’animation montre le principe visé. Le délai de propagation et le comportement si un nœud ne répond pas sont <b>encore à définir</b>.</p>
+            </div>
+            <RevocationPropagation />
+          </div>
           <div className="people-grid" id="team">
             <div className="people-intro">
               <p className="lead-label">Ce que le projet doit encore traiter.</p>
               <h2>Les limites font partie de la conception.</h2>
               <h3>Pour vous : une biométrie qui ne devient pas un identifiant permanent</h3>
               <p>La biométrie brute ne doit pas être transmise aux nœuds. Les données dérivées et auxiliaires devront elles aussi être étudiées et sécurisées.</p>
-              <a className="button button-primary" href={pageFiles.connection}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
             </div>
             <div className="accordion-list">
               {benefits.map((item, index) => (
@@ -202,7 +210,7 @@ export function HomePage() {
             <h2>FaceIN est un prototype en développement.</h2>
             <p>Les parcours de cette page illustrent la cible du projet. Aucune authentification réelle n’est encore connectée.</p>
             <div className="button-row">
-              <a className="button button-primary" href={pageFiles.connection}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
             </div>
           </div>
           <div className="closing-links">
