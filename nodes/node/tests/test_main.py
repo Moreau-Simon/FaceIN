@@ -26,6 +26,25 @@ class ErreurHeartbeatDetaillee(grpc.RpcError):
         return "détails techniques complets de l'erreur"
 
 
+class ThreadFactice:
+    """Remplace le thread de synchronisation Merkle, testé dans test_merkle_revocation.
+
+    Il partagerait sinon l'événement d'arrêt factice avec la boucle des
+    heartbeats et fausserait le décompte des cycles.
+    """
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def start(self):
+        return None
+
+
+@pytest.fixture(autouse=True)
+def sans_thread_merkle(monkeypatch):
+    monkeypatch.setattr(main_module, "Thread", ThreadFactice)
+
+
 class ServeurFactice:
     def __init__(self):
         self.arret_demande = False
@@ -81,7 +100,8 @@ def test_main_met_a_jour_le_registre_pour_chaque_heartbeat(
     dependances_serveur = {}
 
     def demarrer_serveur(
-        node_id, port, verifier, nonces, decider_fn, fabriquer_token
+        node_id, port, verifier, nonces, decider_fn, fabriquer_token=None,
+        peers=None,
     ):
         decision = decider_fn(
             SimpleNamespace(
@@ -97,6 +117,7 @@ def test_main_met_a_jour_le_registre_pour_chaque_heartbeat(
             nonces=nonces,
             decider_fn=decider_fn,
             fabriquer_token=fabriquer_token,
+            peers=peers,
             decision=decision,
         )
         return serveur
@@ -140,9 +161,12 @@ def test_main_met_a_jour_le_registre_pour_chaque_heartbeat(
     assert dependances_serveur["verifier"] is verificateur_factice
     assert isinstance(dependances_serveur["nonces"], main_module.NonceStore)
     assert callable(dependances_serveur["decider_fn"])
-    assert callable(dependances_serveur["fabriquer_token"])
+    # Le JWT est émis par l'API Gateway, pas par les nœuds.
+    assert dependances_serveur["fabriquer_token"] is None
+    assert dependances_serveur["peers"] == config["peers"]
 
-    assert dependances_serveur["decision"] is True
+    # decider est appelé avec return_details=True : résultat détaillé du consensus
+    assert dependances_serveur["decision"].accepte is True
     assert len(appels_vote) == 1
     host, port, id_demande, timeout_s = appels_vote[0]
     assert (host, port, id_demande) == ("node-b", 50052, "requete-123")
@@ -178,7 +202,7 @@ def test_main_garde_une_raison_courte_et_journalise_les_details_grpc(
     monkeypatch.setattr(
         main_module,
         "start_grpc_server",
-        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token:
+        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token=None, peers=None:
             serveur,
     )
     monkeypatch.setattr(main_module, "envoyer_heartbeat", envoyer)
@@ -224,7 +248,7 @@ def test_main_signale_distinctement_un_echec_de_demarrage_serveur(
         "intervalle_sec_heartbeat": 5,
     }
 
-    def demarrer_serveur_en_echec(*args):
+    def demarrer_serveur_en_echec(*args, **kwargs):
         raise main_module.ErreurDemarrageServeur(
             "[node-a] Impossible d'ouvrir le port gRPC 50051"
         )
@@ -287,7 +311,7 @@ def test_main_journalise_une_seule_fois_une_transition_inchangee(
     monkeypatch.setattr(
         main_module,
         "start_grpc_server",
-        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token:
+        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token=None, peers=None:
             serveur,
     )
 
@@ -344,7 +368,7 @@ def test_main_envoie_les_heartbeats_en_parallele(monkeypatch):
     monkeypatch.setattr(
         main_module,
         "start_grpc_server",
-        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token:
+        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token=None, peers=None:
             serveur,
     )
 
@@ -407,7 +431,7 @@ def test_exception_inattendue_sur_un_pair_n_interrompt_pas_les_autres(
     monkeypatch.setattr(
         main_module,
         "start_grpc_server",
-        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token:
+        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token=None, peers=None:
             serveur,
     )
     monkeypatch.setattr(main_module, "envoyer_heartbeat", envoyer)
@@ -459,7 +483,7 @@ def test_main_arrete_proprement_sur_sigterm(monkeypatch):
     monkeypatch.setattr(
         main_module,
         "start_grpc_server",
-        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token:
+        lambda node_id, port, verifier, nonces, decider_fn, fabriquer_token=None, peers=None:
             serveur,
     )
     monkeypatch.setattr(main_module.signal, "signal", installer_signal)

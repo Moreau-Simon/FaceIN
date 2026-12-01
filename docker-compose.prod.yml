@@ -67,5 +67,4 @@ services:
       - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
       - DB_USER=${POSTGRES_USER:?POSTGRES_USER requis}
       - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
-    security_opt:
-      - no-new-privileges:true
+    # security_opt no-new-privileges déjà défini dans docker-compose.yml

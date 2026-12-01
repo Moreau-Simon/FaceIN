@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 try:
     from models import HealthResponse  # noqa: E402
+    from routes.account import router as account_router  # noqa: E402
     from routes.authenticate import router as authenticate_router  # noqa: E402
     from routes.nonce import router as nonce_router  # noqa: E402
     from routes.register import router as register_router  # noqa: E402
@@ -39,6 +40,7 @@ try:
     )
 except ImportError:
     from api.models import HealthResponse  # noqa: E402
+    from api.routes.account import router as account_router  # noqa: E402
     from api.routes.authenticate import router as authenticate_router  # noqa: E402
     from api.routes.nonce import router as nonce_router  # noqa: E402
     from api.routes.register import router as register_router  # noqa: E402
@@ -124,7 +126,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=allow_credentials,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
 
@@ -200,6 +202,7 @@ app.include_router(register_router, prefix="/api", tags=["Enregistrement"])
 app.include_router(nonce_router, prefix="/api", tags=["Nonce"])
 app.include_router(authenticate_router, prefix="/api", tags=["Authentification"])
 app.include_router(webauthn_router, prefix="/api", tags=["Passkeys"])
+app.include_router(account_router, prefix="/api", tags=["Compte"])
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["Statut"])

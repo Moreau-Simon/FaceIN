@@ -188,6 +188,22 @@ class MemoryStore:
             c["sign_count"] = int(nouveau)
             return True
 
+    # --- Droit à l'effacement (RGPD, article 17) ---
+    def delete_user(self, user_id: str) -> bool:
+        """Supprime l'utilisateur et toutes ses données ; False s'il est inconnu."""
+        with self._lock:
+            if not self.user_exists(user_id):
+                return False
+            self.users.discard(user_id)
+            self.engagements.pop(user_id, None)
+            for nonce in [n for n, v in self.nonces.items() if v.get("user_id") == user_id]:
+                del self.nonces[nonce]
+            for cle in [k for k in self.service_authorizations if k[0] == user_id]:
+                del self.service_authorizations[cle]
+            for cred in [k for k, v in self.webauthn_credentials.items() if v["user_id"] == user_id]:
+                del self.webauthn_credentials[cred]
+            return True
+
 
 # =====================================================================
 # Backend 2 : PostgreSQL
@@ -361,6 +377,50 @@ class PostgresStore:
                 (user_id,),
             )
             return cur.rowcount > 0
+
+    # --- Droit à l'effacement (RGPD, article 17) ---
+    def delete_user(self, user_id: str) -> bool:
+        """
+        Supprime l'utilisateur et toutes ses données en une seule transaction.
+
+        Les tables liées par ON DELETE CASCADE (engagements, passkeys, sessions,
+        appareils, autorisations) sont vidées par la suppression de l'utilisateur.
+        Les autres sont traitées explicitement :
+        - historique_engagements, listes_revocation, propagation_revocation : supprimés ;
+        - journal_audit : conservé (chaîne de hachage) mais anonymisé.
+        Retourne False si l'utilisateur est inconnu.
+        """
+        with self.get_cursor() as cur:
+            cur.execute("SELECT id FROM utilisateurs WHERE nom = %s FOR UPDATE;", (user_id,))
+            row = cur.fetchone()
+            if not row:
+                return False
+            uid = row[0]
+            cur.execute(
+                """
+                DELETE FROM propagation_revocation WHERE revocation_id IN (
+                    SELECT lr.id FROM listes_revocation lr
+                    JOIN engagements_cryptographiques ec ON ec.id = lr.engagement_id
+                    WHERE ec.utilisateur_id = %s
+                );
+                """,
+                (uid,),
+            )
+            cur.execute(
+                """
+                DELETE FROM listes_revocation WHERE engagement_id IN (
+                    SELECT id FROM engagements_cryptographiques WHERE utilisateur_id = %s
+                );
+                """,
+                (uid,),
+            )
+            cur.execute("DELETE FROM historique_engagements WHERE utilisateur_id = %s;", (uid,))
+            cur.execute(
+                "UPDATE journal_audit SET utilisateur_id = NULL WHERE utilisateur_id = %s;", (uid,)
+            )
+            cur.execute("DELETE FROM nonces WHERE user_id = %s;", (user_id,))
+            cur.execute("DELETE FROM utilisateurs WHERE id = %s;", (uid,))
+            return cur.rowcount == 1
 
     # --- Nonces atomiques ---
     def save_nonce(self, nonce: str, user_id: str, expires_at: float) -> None:
@@ -660,6 +720,11 @@ def get_commitment(user_id: str) -> Optional[str]:
 
 def user_exists(user_id: str) -> bool:
     return get_store().user_exists(user_id)
+
+
+def delete_user(user_id: str) -> bool:
+    """Droit à l'effacement : supprime l'utilisateur et toutes ses données."""
+    return get_store().delete_user(user_id)
 
 
 def save_nonce(nonce: str, user_id: str, expires_at: float) -> None:

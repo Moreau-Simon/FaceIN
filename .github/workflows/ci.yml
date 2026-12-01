@@ -471,24 +471,24 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
 
       - name: Aucune instruction destructive dans le schéma
-        if: hashFiles('01_schema.sql') != ''
+        if: hashFiles('database/01_schema.sql') != ''
         run: |
-          if grep -inE '^\s*(DROP|TRUNCATE|DELETE\s+FROM)\b' 01_schema.sql; then
-            echo "::error file=01_schema.sql::Instruction destructive dans le schéma d'initialisation."
+          if grep -inE '^\s*(DROP|TRUNCATE|DELETE\s+FROM)\b' database/01_schema.sql; then
+            echo "::error file=database/01_schema.sql::Instruction destructive dans le schéma d'initialisation."
             exit 1
           fi
           echo "Aucune instruction destructive."
 
       - name: Application puis réapplication (idempotence)
-        if: hashFiles('01_schema.sql') != ''
+        if: hashFiles('database/01_schema.sql') != ''
         run: |
           for passage in 1 2; do
             echo "== Passage $passage"
-            psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_schema -f 01_schema.sql
+            psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_schema -f database/01_schema.sql
           done
 
       - name: Tables et migrations attendues
-        if: hashFiles('01_schema.sql') != ''
+        if: hashFiles('database/01_schema.sql') != ''
         run: |
           requete() { psql -h 127.0.0.1 -U facein_test -d facein_schema -tAc "$1"; }
           erreurs=0
@@ -502,7 +502,7 @@ jobs:
           fi
           echo "Migrations appliquées :"
           requete "SELECT version || ' — ' || coalesce(description, '') FROM schema_migrations ORDER BY version"
-          declarees=$(grep -oE "VALUES \('[0-9]{3}_[a-z0-9_]+'" 01_schema.sql | wc -l)
+          declarees=$(grep -oE "VALUES \('[0-9]{3}_[a-z0-9_]+'" database/01_schema.sql | wc -l)
           appliquees=$(requete "SELECT count(*) FROM schema_migrations")
           if [ "$declarees" != "$appliquees" ]; then
             echo "::error::Migrations déclarées ($declarees) ≠ appliquées ($appliquees)"; erreurs=1
@@ -547,7 +547,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
 
       - name: Initialiser le schéma de test
-        run: psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_test -f 01_schema.sql
+        run: psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_test -f database/01_schema.sql
 
       - name: Tests du store PostgreSQL
         env:
@@ -571,7 +571,7 @@ jobs:
           docker run -d --name facein-ci-db \
             -e POSTGRES_DB=facein -e POSTGRES_USER=facein_test -e POSTGRES_PASSWORD="$PGPASSWORD" \
             -v facein_ci_pgdata:/var/lib/postgresql/data \
-            -v "$PWD/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro" \
+            -v "$PWD/database:/docker-entrypoint-initdb.d:ro" \
             "$POSTGRES_IMAGE"
 
       - name: Attendre l'initialisation et écrire des données

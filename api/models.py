@@ -77,6 +77,11 @@ class RegisterResponse(BaseModel):
     message: str = Field(..., description="Message informatif pour le client")
 
 
+class DeleteAccountResponse(BaseModel):
+    success: bool = Field(True, description="Statut de l'opération")
+    message: str = Field(..., description="Message informatif pour le client")
+
+
 # =====================================================================
 # Modèles de Nonce
 # =====================================================================

@@ -372,6 +372,56 @@ class TestStorePostgresIntegration(unittest.TestCase):
             resultats = list(pool.map(utiliser, range(nb)))
         self.assertEqual(resultats.count(True), 1)
 
+    def test_postgres_suppression_utilisateur_droit_a_l_effacement(self):
+        self.assertTrue(self.pg.create_user_with_engagement("pg_efface", "111"))
+        self.assertTrue(self.pg.create_user_with_engagement("pg_garde", "222"))
+        self.pg.save_nonce("pg_nonce_efface", "pg_efface", time.time() + 60.0)
+        self.pg.set_service_authorization("pg_efface", "facein-web")
+        self.pg.add_webauthn_credential("pg_efface", "cred-efface", b"\x01", 0, [])
+
+        # Lignes des tables liées à l'utilisateur SANS « ON DELETE CASCADE »
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT u.id, ec.id FROM utilisateurs u
+                JOIN engagements_cryptographiques ec ON ec.utilisateur_id = u.id
+                WHERE u.nom = 'pg_efface';
+                """
+            )
+            uid, eid = cur.fetchone()
+            cur.execute(
+                "INSERT INTO historique_engagements (utilisateur_id, engagement_id, action) "
+                "VALUES (%s, %s, 'creation');",
+                (uid, eid),
+            )
+            cur.execute("INSERT INTO listes_revocation (engagement_id) VALUES (%s);", (eid,))
+            cur.execute(
+                "INSERT INTO journal_audit (hash_precedent, hash_courant, action, utilisateur_id, "
+                "noeud, signature) VALUES (%s, %s, 'inscription', %s, 'node-a', 'sig');",
+                ("0" * 64, "e" * 64, uid),
+            )
+
+        self.assertTrue(self.pg.delete_user("pg_efface"))
+        self.assertFalse(self.pg.delete_user("pg_efface"))
+
+        self.assertFalse(self.pg.user_exists("pg_efface"))
+        self.assertIsNone(self.pg.get_engagement("pg_efface"))
+        self.assertEqual(self.pg.get_webauthn_credentials("pg_efface"), [])
+        self.assertFalse(self.pg.consume_nonce("pg_nonce_efface", "pg_efface"))
+        with self.pg.get_cursor() as cur:
+            for table, colonne in (
+                ("historique_engagements", "engagement_id"),
+                ("listes_revocation", "engagement_id"),
+                ("engagements_cryptographiques", "id"),
+            ):
+                cur.execute(f"SELECT count(*) FROM {table} WHERE {colonne} = %s;", (eid,))
+                self.assertEqual(cur.fetchone()[0], 0, table)
+            # Le journal d'audit est conservé (chaîne de hachage) mais anonymisé
+            cur.execute("SELECT utilisateur_id FROM journal_audit WHERE hash_courant = %s;", ("e" * 64,))
+            self.assertEqual(cur.fetchall(), [(None,)])
+        self.assertTrue(self.pg.user_exists("pg_garde"))
+        self.assertEqual(self.pg.get_engagement("pg_garde")["commitment"], "222")
+
 
 if __name__ == "__main__":
     unittest.main()

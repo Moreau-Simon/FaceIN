@@ -44,6 +44,16 @@
                 <div class="face-guide-overlay" aria-hidden="true"></div>
             </div>
 
+            <!-- Consentement explicite (RGPD, article 9 : données biométriques) -->
+            <div class="form-group consentement">
+                <input type="checkbox" id="consent-register">
+                <label for="consent-register">
+                    J'accepte que mon visage soit analysé sur cet appareil pour créer mon identifiant FaceIN.
+                    Le vecteur facial reste sur cet appareil ; seul un engagement cryptographique est envoyé
+                    au serveur. Je peux supprimer mon compte et ces données à tout moment après connexion.
+                </label>
+            </div>
+
             <button id="btn-register" class="btn-primary" type="button">
                 📸 S'inscrire (Capturer & Enregistrer)
             </button>
@@ -81,6 +91,11 @@
             <!-- Proposé après une connexion réussie : la passkey devient ensuite obligatoire -->
             <button id="btn-passkey" class="btn-primary" type="button" hidden>
                 🔑 Associer une passkey à ce compte
+            </button>
+
+            <!-- Proposé après une connexion réussie : droit à l'effacement (RGPD, article 17) -->
+            <button id="btn-supprimer-compte" class="btn-danger" type="button" hidden>
+                🗑️ Supprimer mon compte et mes données
             </button>
 
             <!-- Zone de statut Connexion -->

@@ -86,7 +86,7 @@ Exécutée uniquement si `TEST_POSTGRES_URL` pointe vers une base de **test** is
 production). Les tests vident les tables (`ALLOW_DESTRUCTIVE_STORE_RESET` activé localement au test).
 
 ```bash
-psql "$TEST_POSTGRES_URL" -f 01_schema.sql
+psql "$TEST_POSTGRES_URL" -f database/01_schema.sql
 TEST_POSTGRES_URL=postgresql://facein_test:...@127.0.0.1:5432/facein_test \
   python -m pytest api/tests/test_store_postgres.py -v
 ```

@@ -20,7 +20,9 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      # Scripts d'initialisation PostgreSQL (exécutés dans l'ordre alphabétique,
+      # uniquement à la création du volume postgres_data)
+      - ./database:/docker-entrypoint-initdb.d:ro
     networks:
       - reseau-verification
     healthcheck:

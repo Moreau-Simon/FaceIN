@@ -49,7 +49,9 @@ for service in node-a node-b node-c api-gateway; do
         -keyout "$key" \
         -out "$csr" \
         -subj "/CN=${service}"
-    chmod 600 "$key"
+    # Clés de TEST (valides 1 jour, hors dépôt) : lisibles par l'utilisateur
+    # non root des conteneurs (uid 10001), différent du propriétaire sur l'hôte.
+    chmod 644 "$key"
 
     cat > "$extensions" <<EOF
 basicConstraints=critical,CA:FALSE

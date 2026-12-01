@@ -151,6 +151,12 @@ class FaceInCore {
             return;
         }
 
+        // Aucune capture biométrique sans consentement explicite (RGPD, article 9)
+        if (!document.getElementById('consent-register')?.checked) {
+            this.updateStatus("❌ Veuillez accepter l'analyse de votre visage avant l'inscription.", true, 'register');
+            return;
+        }
+
         this.setProcessing(true, 'register');
 
         try {
@@ -407,6 +413,7 @@ class FaceInCore {
               "success",
             );
             this.proposerPasskey(userId, authResult.token);
+            this.proposerSuppression(userId, authResult.token);
 
             // Transmission automatique du jeton au site partenaire (popup opener) si présent
             if (window.opener && !window.opener.closed) {
@@ -475,6 +482,61 @@ class FaceInCore {
             } catch (err) {
                 this.log(`[Passkey] Échec : ${err.message}`, 'error');
                 this.updateStatus(`❌ Passkey non associée : ${err.message}`, true, 'auth');
+            } finally {
+                bouton.disabled = false;
+            }
+        };
+    }
+
+    /**
+     * Droit à l'effacement (RGPD, article 17), proposé après une connexion réussie.
+     * Le serveur révoque l'engagement sur les nœuds puis supprime le compte ;
+     * le vecteur facial, qui n'a jamais quitté l'appareil, est ensuite effacé
+     * de l'IndexedDB locale.
+     * @param {string} userId
+     * @param {string} jeton - JWT de la session FaceIN qui vient d'être validée
+     */
+    proposerSuppression(userId, jeton) {
+        const bouton = document.getElementById('btn-supprimer-compte');
+        if (!bouton || !jeton) return;
+        bouton.hidden = false;
+        bouton.onclick = async () => {
+            const confirme = window.confirm(
+                `Supprimer définitivement le compte '${userId}' ?
+
+` +
+                "Votre engagement sera révoqué sur le réseau, vos données serveur supprimées " +
+                "et votre vecteur facial effacé de cet appareil. Cette action est irréversible."
+            );
+            if (!confirme) return;
+
+            bouton.disabled = true;
+            try {
+                this.log(`[Compte] Demande de suppression du compte '${userId}'...`);
+                const reponse = await fetch(`${window.CONFIG.API_BASE_URL}/compte`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${jeton}` },
+                });
+                if (!reponse.ok) {
+                    const erreur = await reponse.json().catch(() => ({}));
+                    throw new Error(erreur.detail || `HTTP ${reponse.status}`);
+                }
+
+                await window.StorageManager.deleteVector(userId);
+                try {
+                    localStorage.removeItem(window.PasskeyManager.PREFIXE_STOCKAGE + userId);
+                } catch (e) {
+                    /* stockage local indisponible : rien à effacer */
+                }
+
+                this.updateStatus('✅ Compte supprimé : vos données ont été effacées.', false, 'auth');
+                this.log('[Compte] Compte supprimé sur le serveur et vecteur effacé localement.', 'success');
+                bouton.hidden = true;
+                const boutonPasskey = document.getElementById('btn-passkey');
+                if (boutonPasskey) boutonPasskey.hidden = true;
+            } catch (err) {
+                this.log(`[Compte] Échec de la suppression : ${err.message}`, 'error');
+                this.updateStatus(`❌ Suppression impossible : ${err.message}`, true, 'auth');
             } finally {
                 bouton.disabled = false;
             }
