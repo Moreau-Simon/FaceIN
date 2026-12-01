@@ -443,14 +443,14 @@ def propagate_commitment_to_nodes(
     """
     target_nodes = nodes or DEFAULT_NODES
 
-    # Si gRPC n'est pas disponible (environnement de test / local sans protobuf)
+    # Sans gRPC, aucun nœud n'a confirmé : jamais de succès simulé.
     if grpc is None or verification_pb2 is None or verification_pb2_grpc is None:
-        logger.warning("Protobuf/gRPC non disponible. Simulation de propagation réussie.")
+        logger.error("Protobuf/gRPC non disponible : propagation de l'engagement impossible.")
         return {
-            "success": True,
-            "quorum": True,
-            "confirmations": {n["id"]: True for n in target_nodes},
-            "majority": f"{len(target_nodes)}/{len(target_nodes)}",
+            "success": False,
+            "quorum": False,
+            "confirmations": {n["id"]: False for n in target_nodes},
+            "majority": f"0/{len(target_nodes)}",
         }
 
     confirmations: dict[str, bool] = {}
@@ -496,13 +496,15 @@ def propagate_revocation_to_nodes(
     """Propage la révocation d'un engagement aux 3 nœuds gRPC."""
     target_nodes = nodes or DEFAULT_NODES
 
+    # Sans gRPC, aucun nœud n'a révoqué : jamais de succès simulé (la suppression
+    # d'un compte serait sinon acceptée alors que les nœuds l'authentifient encore).
     if grpc is None or verification_pb2 is None or verification_pb2_grpc is None:
-        logger.warning("Protobuf/gRPC non disponible. Simulation de révocation réussie.")
+        logger.error("Protobuf/gRPC non disponible : révocation impossible.")
         return {
-            "success": True,
-            "quorum": True,
-            "confirmations": {n["id"]: True for n in target_nodes},
-            "majority": f"{len(target_nodes)}/{len(target_nodes)}",
+            "success": False,
+            "quorum": False,
+            "confirmations": {n["id"]: False for n in target_nodes},
+            "majority": f"0/{len(target_nodes)}",
         }
 
     confirmations: dict[str, bool] = {}

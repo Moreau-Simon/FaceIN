@@ -402,33 +402,35 @@ class FaceInCore {
             authResult.success === true ||
             authResult.token
           ) {
-            const token = authResult.token || "SESSION_OK";
-            this.updateStatus(
-              `✅ Authentifié ! Token: ${token}`,
-              false,
-              "auth",
-            );
+            const token = authResult.token || "";
+            // Le jeton est un secret de session : il n'est jamais affiché en entier.
+            this.updateStatus("✅ Authentifié !", false, "auth");
             this.log(
-              `[Connexion] Authentification confirmée avec token ${token}`,
+              `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
             );
             this.proposerPasskey(userId, authResult.token);
             this.proposerSuppression(userId, authResult.token);
 
-            // Transmission automatique du jeton au site partenaire (popup opener) si présent
-            if (window.opener && !window.opener.closed) {
+            // Transmission du jeton au site partenaire qui a ouvert la popup.
+            // targetOrigin explicite : le navigateur ne livre le message que si
+            // la fenêtre parente est réellement sur une origine autorisée
+            // (jamais "*", qui donnerait le jeton à n'importe quel site).
+            if (token && window.opener && !window.opener.closed) {
               try {
                 this.log(
-                  "[Connexion] Transmission du jeton à la fenêtre parente...",
+                  "[Connexion] Transmission du jeton à la fenêtre parente (origines autorisées)...",
                 );
-                window.opener.postMessage(
-                  {
-                    type: "FACEIN_AUTH_SUCCESS",
-                    token: token,
-                    user_id: userId,
-                  },
-                  "*",
-                );
+                for (const origine of window.CONFIG.ORIGINES_PARTENAIRES || []) {
+                  window.opener.postMessage(
+                    {
+                      type: "FACEIN_AUTH_SUCCESS",
+                      token: token,
+                      user_id: userId,
+                    },
+                    origine,
+                  );
+                }
                 setTimeout(() => window.close(), 1500);
               } catch (openerErr) {
                 console.warn(

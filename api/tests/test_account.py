@@ -21,7 +21,7 @@ if API_DIR not in sys.path:
     sys.path.insert(0, API_DIR)
 
 from routes.account import supprimer_compte  # noqa: E402
-from services import jwt_manager, rate_limiter, store  # noqa: E402
+from services import grpc_bridge, jwt_manager, rate_limiter, store  # noqa: E402
 
 QUORUM_OK = {"quorum": True, "majority": "3/3"}
 QUORUM_KO = {"quorum": False, "majority": "1/3"}
@@ -113,6 +113,39 @@ class TestSuppressionCompte(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             self.supprimer(requete(jeton_inconnu))
         self.assertEqual(ctx.exception.status_code, 404)
+
+
+class TestSansGrpcJamaisDeSuccesSimule(unittest.TestCase):
+    """Sans gRPC, aucun nœud n'a confirmé : propagation et révocation échouent."""
+
+    def setUp(self):
+        store.reset_store()
+        rate_limiter.reset_rate_limiter()
+        jwt_manager.reset_blacklist()
+        store.get_store().create_user_with_engagement("alice", "111")
+
+    def tearDown(self):
+        store.reset_store()
+        rate_limiter.reset_rate_limiter()
+        jwt_manager.reset_blacklist()
+
+    def test_propagation_et_revocation_echouent(self):
+        with patch.object(grpc_bridge, "grpc", None):
+            for resultat in (
+                grpc_bridge.propagate_commitment_to_nodes("alice", "111"),
+                grpc_bridge.propagate_revocation_to_nodes("alice"),
+            ):
+                self.assertFalse(resultat["quorum"])
+                self.assertFalse(resultat["success"])
+                self.assertEqual(resultat["majority"], "0/3")
+
+    def test_suppression_refusee_sans_reseau(self):
+        jeton = jwt_manager.generate_token("alice")
+        with patch.object(grpc_bridge, "grpc", None):
+            with self.assertRaises(HTTPException) as ctx:
+                supprimer_compte(requete(jeton))
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertTrue(store.user_exists("alice"))
 
 
 class TestMemoryStoreDeleteUser(unittest.TestCase):
