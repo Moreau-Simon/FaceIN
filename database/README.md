@@ -1,0 +1,55 @@
+# PostgreSQL haute disponibilité
+
+Le profil Docker Compose démarre trois instances PostgreSQL 16 gérées par
+Patroni, un quorum etcd de trois membres et HAProxy. Les trois instances ont
+des volumes distincts ; Patroni élit le primaire et réplique ses données.
+
+## Démarrage
+
+À la racine du dépôt, créez le fichier `.env` à partir de `.env.example`, puis
+remplacez les deux secrets PostgreSQL par des valeurs fortes et différentes :
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
+```
+
+HAProxy expose :
+
+- `localhost:5000` : connexions d'écriture vers le primaire (`GET /primary`).
+- `localhost:5001` : connexions de lecture vers les réplicas (`GET /replica`).
+- `localhost:7000` : statistiques HAProxy, publiées uniquement sur l'interface locale.
+
+L'API FaceIN utilise automatiquement `haproxy:5000`. Les ports PostgreSQL et
+etcd ne sont pas publiés sur l'hôte.
+
+Pour le profil production, utilisez
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
+Les ports 5000/5001 sont alors publiés sur l'hôte ; le port de statistiques
+7000 reste limité à localhost. Tous les secrets requis doivent être fournis
+dans `.env`.
+
+## Contrôle de bascule
+
+```powershell
+docker compose exec pg-1 patronictl -c /tmp/patroni.yml list
+# Remplacer pg-1 par le nœud indiqué comme Leader
+docker compose stop pg-1
+docker compose ps
+```
+
+Patroni promeut un réplica après détection de la panne ; HAProxy redirige les
+nouvelles connexions vers le nouveau primaire. Redémarrez ensuite l'instance
+arrêtée en remplaçant `pg-1` par le nom du nœud arrêté.
+
+Cette configuration mono-hôte permet de tester la bascule des conteneurs,
+mais ne protège pas contre la panne de l'hôte Docker. Une haute disponibilité
+matérielle exige de répartir les membres PostgreSQL et etcd sur des hôtes
+distincts et d'adapter leurs adresses réseau.
+
+Les volumes `pg_*_data` contiennent les données persistantes. Ne les supprimez
+pas lors d'une opération de maintenance sans sauvegarde vérifiée.
+Si vous utilisiez l'ancien service PostgreSQL `db`, son volume `postgres_data`
+n'est pas migré automatiquement vers le nouveau cluster : sauvegardez et
+restaurez ces données explicitement avant de basculer une instance existante.
