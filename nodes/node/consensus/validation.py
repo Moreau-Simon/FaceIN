@@ -20,12 +20,77 @@ from concurrent.futures import (
     TimeoutError,
     wait,
 )
+from dataclasses import dataclass, field
 from threading import BoundedSemaphore
-from typing import Any, Callable, List, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
-import grpc
+try:
+    import grpc
+    _RpcError = grpc.RpcError
+except ImportError:
+    grpc = None
+
+    class _RpcError(Exception):
+        pass
 
 logger = logging.getLogger(__name__)
+
+# Constantes BN254 et paramètres du circuit ZKP
+BN254_PRIME = 21888242871839275222246405745257275088548364400416034343698204186575808495617
+EXPECTED_PUBLIC_SIGNALS_COUNT = 4
+DEFAULT_SEUIL_MAX = int(os.getenv("DISTANCE_THRESHOLD", "16000000"))
+
+# Environnements dans lesquels toute simulation est interdite (FACEIN_ENV),
+# règle identique à celle de l'API Gateway (api/services/zkp_verifier.py).
+PRODUCTION_ENV_VALUES = {"production", "prod"}
+
+
+def est_environnement_production() -> bool:
+    """Indique si le nœud s'exécute en production (FACEIN_ENV=production)."""
+    return os.getenv("FACEIN_ENV", "").strip().lower() in PRODUCTION_ENV_VALUES
+
+
+def mock_zkp_demande() -> bool:
+    """Indique si la simulation ZKP est demandée via MOCK_ZKP_VERIFICATION."""
+    return os.getenv("MOCK_ZKP_VERIFICATION", "").strip().lower() in ("true", "1", "yes")
+
+
+def verifier_absence_mock_en_production() -> None:
+    """
+    Refuse le démarrage du nœud si une simulation est active en production.
+
+    Lève RuntimeError lorsque FACEIN_ENV=production et MOCK_ZKP_VERIFICATION est actif.
+    """
+    if est_environnement_production() and mock_zkp_demande():
+        raise RuntimeError(
+            "MOCK_ZKP_VERIFICATION est interdit lorsque FACEIN_ENV=production. "
+            "Désactivez la simulation ZKP avant de démarrer le nœud."
+        )
+
+
+@dataclass
+class DetailVote:
+    """Représente un vote individuel d'un nœud du réseau."""
+    noeud_id: str
+    vote_pour: bool
+    raison: str = ""
+
+
+@dataclass
+class ResultatConsensus:
+    """Rapport détaillé et infalsifiable du consensus décentralisé."""
+    accepte: bool
+    coordinateur_id: str
+    votes: Dict[str, bool] = field(default_factory=dict)
+    votes_recus: List[DetailVote] = field(default_factory=list)
+    nb_votes_pour: int = 0
+    nb_votes_contre: int = 0
+    noeuds_indisponibles: List[str] = field(default_factory=list)
+    seuil_requis: int = 2
+    raison: str = ""
+
+    def __bool__(self) -> bool:
+        return self.accepte
 
 
 class VoteExecutor:
@@ -78,10 +143,30 @@ def _adresse_vote(pair: Any) -> str:
 
 
 def _extraire_vote(resultat: Any) -> bool:
-    vote = resultat[1] if isinstance(resultat, tuple) else resultat
+    if isinstance(resultat, tuple):
+        vote = resultat[1] if len(resultat) >= 2 else resultat[0]
+    else:
+        vote = resultat
     if type(vote) is not bool:
         raise ValueError(f"Vote invalide : {vote!r}")
     return vote
+
+
+def _extraire_info_vote(resultat: Any, default_node_id: str = "") -> Tuple[str, bool, str]:
+    """Extrait (node_id, vote_bool, raison) depuis la réponse d'un pair."""
+    if isinstance(resultat, tuple):
+        if len(resultat) >= 3:
+            nid, vote, raison = resultat[0], resultat[1], resultat[2]
+        elif len(resultat) == 2:
+            nid, vote, raison = resultat[0], resultat[1], ""
+        else:
+            nid, vote, raison = default_node_id, resultat[0], ""
+    else:
+        nid, vote, raison = default_node_id, resultat, ""
+
+    if type(vote) is not bool:
+        raise ValueError(f"Vote invalide : {vote!r}")
+    return str(nid or default_node_id), bool(vote), str(raison or "")
 
 
 def _interroger_avec_echeance(
@@ -107,9 +192,9 @@ def _journaliser_resultat_vote(pair: Any, future: Future[Any]) -> None:
 
     try:
         vote = _extraire_vote(future.result())
-    except grpc.RpcError as error:
-        code = error.code()
-        if code == grpc.StatusCode.DEADLINE_EXCEEDED:
+    except _RpcError as error:
+        code = getattr(error, "code", lambda: None)()
+        if grpc and hasattr(grpc, "StatusCode") and code == grpc.StatusCode.DEADLINE_EXCEEDED:
             logger.warning(
                 "Délai gRPC dépassé pour le vote demandé à %s",
                 adresse,
@@ -176,7 +261,10 @@ def verifier_preuve(
 
     Args:
         preuve_zkp_json: JSON ou dictionnaire de la preuve Groth16 (pi_a, pi_b, pi_c).
-        public_signals: Liste ou JSON des signaux publics [engagementAttendu, seuilMax].
+        public_signals: Liste ou JSON des 4 signaux publics :
+            [engagementAttendu, seuilMax, nonceHi, nonceLo].
+            nonceHi et nonceLo sont les moitiés haute/basse du nonce 256 bits,
+            ce qui lie cryptographiquement la preuve à cette session d'authentification.
         verification_key_path: Chemin vers le fichier verification_key.json.
 
     Returns:
@@ -188,6 +276,16 @@ def verifier_preuve(
             verification_key_path,
         )
         return False
+
+    if mock_zkp_demande():
+        if est_environnement_production():
+            logger.error(
+                "MOCK_ZKP_VERIFICATION ignoré : simulation interdite en production. "
+                "Preuve refusée."
+            )
+            return False
+        logger.warning("Vérification ZKP en mode simulation (MOCK_ZKP_VERIFICATION=true).")
+        return True
 
     # Normalisation de la preuve en chaîne JSON
     if isinstance(preuve_zkp_json, (dict, list)):
@@ -331,7 +429,7 @@ class VerificateurZKP:
         nonce: str,
         service_cible: str,
     ) -> bool:
-        # 1. Décodage : enveloppe {"proof", "publicSignals"} ou preuve seule
+        # 1. Décodage : enveloppe {"proof", "publicSignals"}
         try:
             if isinstance(preuve_recue, (bytes, bytearray)):
                 preuve_recue = bytes(preuve_recue).decode("utf-8")
@@ -348,26 +446,48 @@ class VerificateurZKP:
                 return False
             public_signals = [str(signal) for signal in signaux_bruts]
         else:
-            preuve = contenu
-            public_signals = []
+            logger.warning("Structure d'enveloppe preuve/signaux invalide pour %s.", utilisateur_id)
+            return False
 
-        # 2. Engagement de référence de l'utilisateur
-        engagement = self.store.get(utilisateur_id)
-        nouvel_engagement = False
-        if engagement is None:
-            if not public_signals:
-                logger.warning(
-                    "Vérification refusée : engagement introuvable pour %s.",
-                    utilisateur_id,
-                )
+        # 2. Vérification stricte de la cardinalité des signaux publics (4 attendus)
+        if len(public_signals) != EXPECTED_PUBLIC_SIGNALS_COUNT:
+            logger.warning(
+                "Nombre de signaux publics invalide pour %s : %d (attendu : %d).",
+                utilisateur_id,
+                len(public_signals),
+                EXPECTED_PUBLIC_SIGNALS_COUNT,
+            )
+            return False
+
+        # 3. Vérification canonique BN254 de chaque signal public
+        for i, sig in enumerate(public_signals):
+            s = str(sig).strip()
+            if not s or not s.isdigit():
+                logger.warning("Signal public [%d] non numérique pour %s : %s", i, utilisateur_id, s)
                 return False
-            # Synchronisation depuis les signaux publics (flux API)
-            engagement = public_signals[0]
-            nouvel_engagement = True
+            if len(s) > 1 and s.startswith("0"):
+                logger.warning("Signal public [%d] non canonique (zéros superflus) pour %s : %s", i, utilisateur_id, s)
+                return False
+            val = int(s)
+            if val >= BN254_PRIME:
+                logger.warning("Signal public [%d] hors corps BN254 pour %s : %d", i, utilisateur_id, val)
+                return False
 
-        if not public_signals:
-            public_signals = [engagement]
-        elif public_signals[0] != engagement:
+        # 4. Engagement de référence de l'utilisateur
+        engagement = self.store.get(utilisateur_id)
+        if engagement is None:
+            # L'engagement doit être enregistré lors du processus d'inscription
+            # (register). Il ne peut PAS être appris depuis les signaux publics
+            # d'une preuve d'authentification : cela permettrait à n'importe qui
+            # de forger un engagement valide au moment de la vérification.
+            logger.warning(
+                "Vérification refusée : engagement introuvable pour %s. "
+                "L'utilisateur doit s'inscrire (register) avant de s'authentifier.",
+                utilisateur_id,
+            )
+            return False
+
+        if public_signals[0] != str(engagement).strip():
             logger.warning(
                 "Incohérence d'engagement pour %s : stocké '%s' vs public '%s'.",
                 utilisateur_id,
@@ -376,17 +496,45 @@ class VerificateurZKP:
             )
             return False
 
-        # 3. Vérification cryptographique (snarkjs)
+        # 5. Vérification du seuil maximal imposé par le serveur
+        if int(public_signals[1]) != DEFAULT_SEUIL_MAX:
+            logger.warning(
+                "Tentative d'altération du seuil ZKP pour %s : reçu=%s vs attendu=%s",
+                utilisateur_id,
+                public_signals[1],
+                DEFAULT_SEUIL_MAX,
+            )
+            return False
+
+        # 6. Vérification de la liaison cryptographique au nonce de session
+        try:
+            nonce_clean = str(nonce).strip().lower()
+            nonce_val = int(nonce_clean, 16)
+            hi_attendu = str(nonce_val >> 128)
+            lo_attendu = str(nonce_val & ((1 << 128) - 1))
+            if public_signals[2] != hi_attendu or public_signals[3] != lo_attendu:
+                logger.warning(
+                    "Liaison nonce ZKP invalide pour %s : (%s, %s) vs attendu (%s, %s)",
+                    utilisateur_id,
+                    public_signals[2],
+                    public_signals[3],
+                    hi_attendu,
+                    lo_attendu,
+                )
+                return False
+        except Exception as exc:
+            logger.warning("Erreur lors de la validation du nonce ZKP pour %s : %s", utilisateur_id, exc)
+            return False
+
+        # 7. Vérification cryptographique (snarkjs)
+        # Les 4 signaux publics vérifiés :
+        #   [0] engagementAttendu   — Poseidon hash du vecteur de référence
+        #   [1] seuilMax            — Distance maximale tolérée
+        #   [2] nonceHi             — 128 bits de poids fort du nonce (nonce >> 128)
+        #   [3] nonceLo             — 128 bits de poids faible du nonce (nonce & mask)
         if not verifier_preuve(preuve, public_signals, self._verification_key_path):
             return False
 
-        # L'engagement n'est mémorisé qu'une fois la preuve validée
-        if nouvel_engagement:
-            self.store.save(utilisateur_id, engagement)
-            logger.info(
-                "Engagement de %s synchronisé depuis les signaux publics.",
-                utilisateur_id,
-            )
         return True
 
 
@@ -398,36 +546,78 @@ def decider(
     seuil,
     timeout_s,
     vote_executor: VoteExecutor,
+    node_id: str = "initiateur",
+    return_details: bool = False,
 ):
-    """Retourne True si le seuil de votes POUR (initiateur inclus) est atteint.
+    """Retourne la décision de consensus ou un objet ResultatConsensus si return_details=True.
 
-    ``interroger_pair`` peut retourner un booléen ou le tuple
-    ``(node_id, vote)`` renvoyé par le client gRPC.
+    ``interroger_pair`` peut retourner un booléen ou un tuple
+    ``(node_id, vote)`` ou ``(node_id, vote, raison)`` renvoyé par le client gRPC.
     Les appels distants partagent ``vote_executor`` et sont bornés par
     ``timeout_s`` ainsi que par la capacité de ce pool.
     """
-    pour = (
-        1
-        if verifier_local(
-            demande.utilisateur_id,
-            demande.preuve_zkp,
-            demande.nonce,
-            demande.service_cible,
+    total_noeuds = len(pairs) + 1
+    if seuil is None or seuil <= 0:
+        seuil = (total_noeuds // 2) + 1
+    elif seuil > total_noeuds:
+        seuil = total_noeuds
+
+    votes_recus: List[DetailVote] = []
+    votes_map: Dict[str, bool] = {}
+    noeuds_indisponibles: List[str] = []
+
+    try:
+        vote_local = bool(
+            verifier_local(
+                demande.utilisateur_id,
+                demande.preuve_zkp,
+                demande.nonce,
+                demande.service_cible,
+            )
         )
-        else 0
+        raison_locale = "" if vote_local else "Vérification locale invalide"
+    except Exception as exc:
+        logger.exception(
+            "Erreur inattendue pendant la vérification locale pour %s",
+            getattr(demande, "utilisateur_id", ""),
+        )
+        vote_local = False
+        raison_locale = f"Erreur locale: {exc}"
+
+    votes_recus.append(
+        DetailVote(noeud_id=node_id, vote_pour=vote_local, raison=raison_locale)
     )
-    if pour >= seuil:
+    votes_map[node_id] = vote_local
+    pour = 1 if vote_local else 0
+    contre = 0 if vote_local else 1
+
+    if pour >= seuil and not pairs:
+        # Seul nœud du réseau ou seuil déjà atteint sans pairs
+        if return_details:
+            return ResultatConsensus(
+                accepte=True,
+                coordinateur_id=node_id,
+                votes=votes_map,
+                votes_recus=votes_recus,
+                nb_votes_pour=pour,
+                nb_votes_contre=contre,
+                noeuds_indisponibles=noeuds_indisponibles,
+                seuil_requis=seuil,
+                raison="",
+            )
         return True
 
     echeance = time.monotonic() + timeout_s
     futures: dict[Future[Any], Any] = {}
     for pair in pairs:
         restant = echeance - time.monotonic()
+        pair_ident = getattr(pair, "node_id", None) or _adresse_vote(pair)
         if restant <= 0:
             logger.warning(
                 "Délai global du consensus dépassé avant l'envoi du vote à %s",
-                _adresse_vote(pair),
+                pair_ident,
             )
+            noeuds_indisponibles.append(pair_ident)
             break
         try:
             futur = vote_executor.submit(
@@ -441,14 +631,16 @@ def decider(
         except RuntimeError:
             logger.exception(
                 "Impossible de soumettre le vote demandé à %s",
-                _adresse_vote(pair),
+                pair_ident,
             )
+            noeuds_indisponibles.append(pair_ident)
             continue
         if futur is None:
             logger.warning(
                 "Capacité du pool de votes saturée pour %s",
-                _adresse_vote(pair),
+                pair_ident,
             )
+            noeuds_indisponibles.append(pair_ident)
             continue
         futur.add_done_callback(
             lambda completed, pair=pair: _journaliser_resultat_vote(
@@ -463,7 +655,13 @@ def decider(
             restant = echeance - time.monotonic()
             if restant <= 0:
                 logger.warning("Délai global du consensus dépassé")
+                for f in en_attente:
+                    f.cancel()
+                    pair = futures[f]
+                    p_id = getattr(pair, "node_id", None) or _adresse_vote(pair)
+                    noeuds_indisponibles.append(p_id)
                 break
+
             termines, en_attente = wait(
                 en_attente,
                 timeout=restant,
@@ -471,22 +669,56 @@ def decider(
             )
             if not termines:
                 logger.warning("Délai global du consensus dépassé")
+                for f in en_attente:
+                    f.cancel()
+                    pair = futures[f]
+                    p_id = getattr(pair, "node_id", None) or _adresse_vote(pair)
+                    noeuds_indisponibles.append(p_id)
                 break
+
             for futur in termines:
+                pair = futures[futur]
+                pair_ident = getattr(pair, "node_id", None) or _adresse_vote(pair)
+                if futur.cancelled():
+                    continue
                 try:
-                    vote = _extraire_vote(futur.result())
+                    res = futur.result()
+                    nid, vote, raison = _extraire_info_vote(
+                        res, default_node_id=pair_ident
+                    )
+                    votes_map[nid] = vote
+                    votes_recus.append(
+                        DetailVote(noeud_id=nid, vote_pour=vote, raison=raison)
+                    )
+                    if vote:
+                        pour += 1
+                    else:
+                        contre += 1
                 except CancelledError:
                     continue
                 except Exception:
-                    continue
-                if vote:
-                    pour += 1
-                if pour >= seuil:
-                    for restant_futur in en_attente:
-                        restant_futur.cancel()
-                    return True
+                    noeuds_indisponibles.append(pair_ident)
     finally:
         for futur in en_attente:
             futur.cancel()
 
-    return False
+    accepte = pour >= seuil
+    if return_details:
+        raison_finale = (
+            ""
+            if accepte
+            else f"Consensus non atteint ({pour}/{total_noeuds} votes positifs, {seuil} requis)"
+        )
+        return ResultatConsensus(
+            accepte=accepte,
+            coordinateur_id=node_id,
+            votes=votes_map,
+            votes_recus=votes_recus,
+            nb_votes_pour=pour,
+            nb_votes_contre=contre,
+            noeuds_indisponibles=noeuds_indisponibles,
+            seuil_requis=seuil,
+            raison=raison_finale,
+        )
+
+    return accepte

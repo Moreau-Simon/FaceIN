@@ -3,23 +3,46 @@ Serveur gRPC du noeud pour les échanges de synchronisation entre pairs,
 le consensus de vote et la vérification des preuves cryptographiques ZKP.
 """
 
+import json
 import logging
 import os
+import threading
+import time
 import uuid
 from concurrent import futures
 from pathlib import Path
+from types import SimpleNamespace
 
-import grpc
-from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+try:
+    import grpc
+    from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+except ImportError:
+    grpc = None
+    health = health_pb2 = health_pb2_grpc = None
 
-import sync_pb2
-import sync_pb2_grpc
-import consensus_pb2
-import consensus_pb2_grpc
-import verification_pb2
-import verification_pb2_grpc
+try:
+    import sync_pb2
+    import sync_pb2_grpc
+    import consensus_pb2
+    import consensus_pb2_grpc
+    import revocation_pb2
+    import revocation_pb2_grpc
+    import verification_pb2
+    import verification_pb2_grpc
+except ImportError:
+    sync_pb2 = sync_pb2_grpc = None
+    consensus_pb2 = consensus_pb2_grpc = None
+    revocation_pb2 = revocation_pb2_grpc = None
+    verification_pb2 = verification_pb2_grpc = None
+
+_SyncServicer = sync_pb2_grpc.SyncServiceServicer if sync_pb2_grpc else object
+_ConsensusServicer = consensus_pb2_grpc.ConsensusServiceServicer if consensus_pb2_grpc else object
+_RevocationServicer = revocation_pb2_grpc.RevocationServiceServicer if revocation_pb2_grpc else object
+_VerificationServicer = verification_pb2_grpc.VerificationServiceServicer if verification_pb2_grpc else object
 
 from consensus.validation import empaqueter_preuve
+from merkle.tree import MerkleTree
+from network.peer_client import propager_revocation
 
 logger = logging.getLogger(__name__)
 
@@ -66,11 +89,67 @@ def charger_credentials_serveur():
         require_client_auth=True,
     )
 
-class SyncService(sync_pb2_grpc.SyncServiceServicer):
+class SyncService(_SyncServicer):
     """Implémente le service de synchronisation exposé par le noeud."""
 
-    def __init__(self, node_id: str):
+    def __init__(self, node_id: str, store=None):
         self.node_id = node_id
+        self._store = store
+
+    def EchangerRacine(self, request, context):
+        """Retourne la racine de Merkle courante du magasin d'engagements."""
+        entries = self._store.all_entries() if self._store is not None else {}
+        arbre = MerkleTree(entries)
+        derniere_maj = (
+            self._store.last_update_timestamp()
+            if self._store is not None and hasattr(self._store, "last_update_timestamp")
+            else 0
+        )
+        if sync_pb2:
+            return sync_pb2.ReponseRacine(
+                racine_hash=arbre.root_hash,
+                derniere_maj=derniere_maj,
+            )
+        return SimpleNamespace(racine_hash=arbre.root_hash, derniere_maj=derniere_maj)
+
+    def RecupererBranche(self, request, context):
+        """Retourne les nœuds enfants (ou la feuille) pour un chemin donné."""
+        entries = self._store.all_entries() if self._store is not None else {}
+        arbre = MerkleTree(entries)
+        chemin = getattr(request, "chemin_branche", "") or ""
+        noeuds_arbre = arbre.get_branch(chemin)
+
+        proto_noeuds = []
+        for n in noeuds_arbre:
+            payload_str = (
+                json.dumps(n.payload, sort_keys=True, separators=(",", ":"))
+                if n.est_feuille and n.payload is not None
+                else ""
+            )
+            if sync_pb2:
+                proto_noeuds.append(
+                    sync_pb2.NoeudMerkle(
+                        chemin=n.chemin,
+                        hash=n.hash,
+                        est_feuille=n.est_feuille,
+                        utilisateur_id=n.utilisateur_id,
+                        payload_json=payload_str,
+                    )
+                )
+            else:
+                proto_noeuds.append(
+                    SimpleNamespace(
+                        chemin=n.chemin,
+                        hash=n.hash,
+                        est_feuille=n.est_feuille,
+                        utilisateur_id=n.utilisateur_id,
+                        payload_json=payload_str,
+                    )
+                )
+
+        if sync_pb2:
+            return sync_pb2.ReponseBranche(noeuds=proto_noeuds)
+        return SimpleNamespace(noeuds=proto_noeuds)
 
     def Heartbeat(self, request, context):
         """Confirme que le noeud répond aux appels gRPC."""
@@ -85,12 +164,88 @@ class SyncService(sync_pb2_grpc.SyncServiceServicer):
             en_sante=True,
         )
 
-class ConsensusService(consensus_pb2_grpc.ConsensusServiceServicer):
-    def __init__(self, node_id, verifier):
+
+class RevocationService(_RevocationServicer):
+    """Service gRPC inter-nœuds pour la propagation et la fraîcheur des révocations."""
+
+    def __init__(self, node_id: str, store=None):
+        self.node_id = node_id
+        self._store = store
+        self._lock = threading.Lock()
+        self._accuses: dict[tuple[str, int], set[str]] = {}
+
+    def enregistrer_accuse(self, utilisateur_id: str, ts_ms: int, pair_id: str) -> None:
+        with self._lock:
+            self._accuses.setdefault((utilisateur_id, int(ts_ms)), set()).add(pair_id)
+
+    def obtenir_accuses(self, utilisateur_id: str, ts_ms: int) -> set[str]:
+        with self._lock:
+            return set(self._accuses.get((utilisateur_id, int(ts_ms)), set()))
+
+    def PropagerRevocation(self, request, context):
+        """Applique une révocation reçue d'un pair de façon idempotente et renvoie un accusé."""
+        utilisateur_id = getattr(request, "utilisateur_id", "") or ""
+        if not utilisateur_id:
+            if context and grpc:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id requis")
+            if revocation_pb2:
+                return revocation_pb2.AccuseReception(recu=False, noeud_id=self.node_id)
+            return SimpleNamespace(recu=False, noeud_id=self.node_id)
+
+        raw_ts = getattr(request, "timestamp_revocation", 0) or 0
+        ts = float(raw_ts) / 1000.0 if raw_ts > 100_000_000_000 else float(raw_ts or time.time())
+        raison = getattr(request, "raison", "") or ""
+
+        if self._store is not None:
+            self._store.revoke(
+                user_id=utilisateur_id,
+                raison=raison,
+                timestamp=ts,
+            )
+
+        logger.info(
+            "[%s] Révocation propagée reçue pour '%s' depuis '%s'",
+            self.node_id,
+            utilisateur_id,
+            getattr(request, "noeud_origine", ""),
+        )
+        if revocation_pb2:
+            return revocation_pb2.AccuseReception(recu=True, noeud_id=self.node_id)
+        return SimpleNamespace(recu=True, noeud_id=self.node_id)
+
+    def VerifierFraicheur(self, request, context):
+        """Retourne l'horodatage de la dernière révocation connue localement."""
+        derniere = (
+            self._store.last_revocation_timestamp()
+            if self._store is not None and hasattr(self._store, "last_revocation_timestamp")
+            else 0
+        )
+        if revocation_pb2:
+            return revocation_pb2.ReponseFraicheur(
+                derniere_revocation_connue=derniere,
+                a_jour=True,
+            )
+        return SimpleNamespace(derniere_revocation_connue=derniere, a_jour=True)
+
+class ConsensusService(_ConsensusServicer):
+    def __init__(self, node_id, verifier, max_cache: int = 1000):
         self.node_id = node_id
         self._verifier = verifier
+        self._cache_votes: dict = {}
+        self._lock = threading.Lock()
+        self._max_cache = max_cache
 
     def DemanderVote(self, request, context):
+        if request.id_demande:
+            with self._lock:
+                if request.id_demande in self._cache_votes:
+                    logger.info(
+                        "[%s] Demande de vote en doublon détectée (id_demande=%s), réponse servie depuis le cache",
+                        self.node_id,
+                        request.id_demande,
+                    )
+                    return self._cache_votes[request.id_demande]
+
         try:
             accepte = self._verifier(
                 request.utilisateur_id,
@@ -99,31 +254,58 @@ class ConsensusService(consensus_pb2_grpc.ConsensusServiceServicer):
                 request.service_cible,
             )
             raison = ""
-        except Exception:
+        except Exception as exc:
             logger.exception("[%s] Erreur de vérification", self.node_id)
-            accepte, raison = False, "erreur de vérification"
+            accepte, raison = False, f"erreur de vérification : {exc}"
 
-        return consensus_pb2.ReponseVote(
-            noeud_id=self.node_id,
-            id_demande=request.id_demande,
-            vote=consensus_pb2.VOTE_POUR if accepte
-                 else consensus_pb2.VOTE_CONTRE,
-            raison=raison,
-        )
+        if consensus_pb2:
+            reponse = consensus_pb2.ReponseVote(
+                noeud_id=self.node_id,
+                id_demande=request.id_demande,
+                vote=consensus_pb2.VOTE_POUR if accepte
+                     else consensus_pb2.VOTE_CONTRE,
+                raison=raison,
+            )
+        else:
+            reponse = SimpleNamespace(
+                noeud_id=self.node_id,
+                id_demande=request.id_demande,
+                vote=1 if accepte else 2,
+                raison=raison,
+            )
 
-class VerificationService(verification_pb2_grpc.VerificationServiceServicer):
+        if request.id_demande:
+            with self._lock:
+                if len(self._cache_votes) >= self._max_cache:
+                    self._cache_votes.pop(next(iter(self._cache_votes)))
+                self._cache_votes[request.id_demande] = reponse
+
+        return reponse
+
+class VerificationService(_VerificationServicer):
     """Service de vérification exposé aux clients (API, démo partenaire).
 
     ``store`` (optionnel) est le magasin d'engagements du noeud : sans lui,
     ``RecupererDonneeAide`` répond « utilisateur inconnu ».
     """
 
-    def __init__(self, node_id, nonces, decider_fn, fabriquer_token, store=None):
+    def __init__(
+        self,
+        node_id,
+        nonces,
+        decider_fn,
+        fabriquer_token=None,
+        store=None,
+        peers=None,
+        revocation_service=None,
+    ):
         self.node_id = node_id
         self._nonces = nonces
         self._decider = decider_fn          # demande -> bool
         self._fabriquer_token = fabriquer_token
         self._store = store
+        self._peers = list(peers or [])
+        self._revocation_service = revocation_service
 
     def RecupererDonneeAide(self, request, context):
         """Retourne l'engagement cryptographique (Poseidon) de l'utilisateur.
@@ -150,16 +332,45 @@ class VerificationService(verification_pb2_grpc.VerificationServiceServicer):
         )
 
     def DemanderNonce(self, request, context):
+        """Émet un nonce 256 bits lié à l'utilisateur et au service cible.
+
+        Le service_cible est enregistré avec le nonce : un nonce émis pour
+        "facein-web" ne peut pas être consommé pour "facein-mobile".
+        """
         if not request.utilisateur_id:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id requis")
-        nonce, expiration = self._nonces.emettre(request.utilisateur_id)
+        service = request.service_cible or ""
+        nonce, expiration = self._nonces.emettre(request.utilisateur_id, service)
         return verification_pb2.ReponseNonce(
-            nonce=nonce, expiration_timestamp=expiration)
+            nonce=nonce,
+            expiration_timestamp=expiration,
+            service_cible=service,
+        )
 
     def VerifierPreuve(self, request, context):
-        if not self._nonces.consommer(request.utilisateur_id, request.nonce):
-            return verification_pb2.ReponseVerification(
-                accepte=False, raison_refus="nonce invalide ou expiré")
+        """Consomme le nonce et déclenche le consensus ZKP.
+
+        La consommation du nonce est ATOMIQUE et unique :
+        - vérification propriétaire + service_cible + expiry avant suppression
+        - un nonce invalide n'est PAS supprimé (log possible) mais refusé
+        L'API ne doit PAS consommer le nonce localement ; c'est fait ici.
+        """
+        # Validation de format et consommation atomique
+        nonce = request.nonce or ""
+        if (
+            len(nonce) != 64
+            or not all(c in "0123456789abcdefABCDEF" for c in nonce)
+            or not self._nonces.consommer(
+                request.utilisateur_id, nonce, request.service_cible or ""
+            )
+        ):
+            if verification_pb2:
+                return verification_pb2.ReponseVerification(
+                    accepte=False, raison_refus="nonce invalide ou expiré"
+                )
+            return SimpleNamespace(
+                accepte=False, raison_refus="nonce invalide ou expiré", token="", score_anomalie=0
+            )
 
         # Les signaux publics ZKP voyagent avec la preuve dans le champ
         # ``preuve_zkp`` de la demande de vote (voir empaqueter_preuve).
@@ -169,25 +380,292 @@ class VerificationService(verification_pb2_grpc.VerificationServiceServicer):
             try:
                 preuve = empaqueter_preuve(preuve, request.public_signals)
             except ValueError:
+                if verification_pb2:
+                    return verification_pb2.ReponseVerification(
+                        accepte=False, raison_refus="preuve ZKP illisible"
+                    )
+                return SimpleNamespace(
+                    accepte=False, raison_refus="preuve ZKP illisible", token="", score_anomalie=0
+                )
+
+        if consensus_pb2:
+            demande = consensus_pb2.DemandeVote(
+                id_demande=str(uuid.uuid4()),
+                noeud_initiateur=self.node_id,
+                utilisateur_id=request.utilisateur_id,
+                preuve_zkp=preuve,
+                nonce=request.nonce,
+                service_cible=request.service_cible,
+                timestamp=request.timestamp,
+            )
+        else:
+            demande = SimpleNamespace(
+                id_demande=str(uuid.uuid4()),
+                noeud_initiateur=self.node_id,
+                utilisateur_id=request.utilisateur_id,
+                preuve_zkp=preuve,
+                nonce=request.nonce,
+                service_cible=request.service_cible,
+                timestamp=request.timestamp,
+            )
+
+        decision = self._decider(demande)
+
+        # Extraction des détails du consensus
+        if hasattr(decision, "accepte"):
+            accepte = bool(decision.accepte)
+            coordinateur_id = str(decision.coordinateur_id)
+            nb_pour = int(decision.nb_votes_pour)
+            nb_contre = int(decision.nb_votes_contre)
+            noeuds_indispos = [str(n) for n in decision.noeuds_indisponibles]
+            seuil = int(decision.seuil_requis)
+            raison = str(
+                decision.raison
+                or ("consensus non atteint" if not accepte else "")
+            )
+            proto_votes = []
+            for v in getattr(decision, "votes_recus", []):
+                if verification_pb2:
+                    proto_votes.append(
+                        verification_pb2.DetailVote(
+                            noeud_id=str(v.noeud_id),
+                            vote_pour=bool(v.vote_pour),
+                            raison=str(v.raison or ""),
+                        )
+                    )
+                else:
+                    proto_votes.append(
+                        SimpleNamespace(
+                            noeud_id=str(v.noeud_id),
+                            vote_pour=bool(v.vote_pour),
+                            raison=str(v.raison or ""),
+                        )
+                    )
+        else:
+            accepte = bool(decision)
+            coordinateur_id = self.node_id
+            nb_pour = 1 if accepte else 0
+            nb_contre = 0 if accepte else 1
+            noeuds_indispos = []
+            seuil = 2
+            raison = "" if accepte else "consensus non atteint"
+            if verification_pb2:
+                proto_votes = [
+                    verification_pb2.DetailVote(
+                        noeud_id=self.node_id,
+                        vote_pour=accepte,
+                        raison=raison,
+                    )
+                ]
+            else:
+                proto_votes = [
+                    SimpleNamespace(
+                        noeud_id=self.node_id,
+                        vote_pour=accepte,
+                        raison=raison,
+                    )
+                ]
+
+        if not accepte:
+            logger.warning(
+                "[%s] Consensus négatif pour '%s' (%d pour, %d contre, seuil=%d)",
+                self.node_id,
+                request.utilisateur_id,
+                nb_pour,
+                nb_contre,
+                seuil,
+            )
+            if verification_pb2:
                 return verification_pb2.ReponseVerification(
-                    accepte=False, raison_refus="preuve ZKP illisible")
+                    accepte=False,
+                    raison_refus=raison
+                    or "Consensus non atteint par le réseau de pairs",
+                    coordinateur_id=coordinateur_id,
+                    votes_recus=proto_votes,
+                    nb_votes_pour=nb_pour,
+                    nb_votes_contre=nb_contre,
+                    noeuds_indisponibles=noeuds_indispos,
+                    seuil_requis=seuil,
+                )
+            return SimpleNamespace(
+                accepte=False,
+                raison_refus=raison
+                or "Consensus non atteint par le réseau de pairs",
+                coordinateur_id=coordinateur_id,
+                votes_recus=proto_votes,
+                nb_votes_pour=nb_pour,
+                nb_votes_contre=nb_contre,
+                noeuds_indisponibles=noeuds_indispos,
+                seuil_requis=seuil,
+                token="",
+                score_anomalie=0,
+            )
 
-        demande = consensus_pb2.DemandeVote(
-            id_demande=str(uuid.uuid4()),
-            noeud_initiateur=self.node_id,
-            utilisateur_id=request.utilisateur_id,
-            preuve_zkp=preuve,
-            nonce=request.nonce,
-            service_cible=request.service_cible,
-            timestamp=request.timestamp,
-        )
-        if not self._decider(demande):
+        token = self._fabriquer_token(request.utilisateur_id) if self._fabriquer_token else ""
+        if verification_pb2:
             return verification_pb2.ReponseVerification(
-                accepte=False, raison_refus="consensus non atteint")
+                accepte=True,
+                token=token,
+                score_anomalie=0,
+                coordinateur_id=coordinateur_id,
+                votes_recus=proto_votes,
+                nb_votes_pour=nb_pour,
+                nb_votes_contre=nb_contre,
+                noeuds_indisponibles=noeuds_indispos,
+                seuil_requis=seuil,
+            )
+        return SimpleNamespace(
+            accepte=True,
+            token=token,
+            score_anomalie=0,
+            coordinateur_id=coordinateur_id,
+            votes_recus=proto_votes,
+            nb_votes_pour=nb_pour,
+            nb_votes_contre=nb_contre,
+            noeuds_indisponibles=noeuds_indispos,
+            seuil_requis=seuil,
+        )
 
-        return verification_pb2.ReponseVerification(
-            accepte=True, token=self._fabriquer_token(request.utilisateur_id),
-            score_anomalie=0)
+    def EnregistrerEngagement(self, request, context):
+        """Enregistre ou met à jour de façon idempotente l'engagement d'un utilisateur."""
+        if not request.utilisateur_id or not request.commitment:
+            if context:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id et commitment requis")
+            return verification_pb2.ReponseEnregistrementEngagement(
+                succes=False, message="utilisateur_id et commitment requis"
+            )
+
+        if self._store is None:
+            if context:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Magasin d'engagements non configuré")
+            return verification_pb2.ReponseEnregistrementEngagement(
+                succes=False, message="Magasin d'engagements non configuré"
+            )
+
+        ts = (
+            float(request.timestamp) / 1000.0
+            if request.timestamp > 100_000_000_000
+            else float(request.timestamp or time.time())
+        )
+        self._store.save(
+            user_id=request.utilisateur_id,
+            commitment=request.commitment,
+            timestamp=ts,
+            version=request.version or None,
+        )
+        logger.info(
+            "[%s] Engagement enregistré pour '%s'",
+            self.node_id,
+            request.utilisateur_id,
+        )
+        return verification_pb2.ReponseEnregistrementEngagement(
+            succes=True,
+            message="Engagement enregistré avec succès",
+        )
+
+    def RevoquerEngagement(self, request, context):
+        """Révoque de façon idempotente l'engagement d'un utilisateur."""
+        if not request.utilisateur_id:
+            if context:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id requis")
+            return verification_pb2.ReponseRevocationEngagement(
+                succes=False, message="utilisateur_id requis"
+            )
+
+        if self._store is None:
+            if context:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Magasin d'engagements non configuré")
+            return verification_pb2.ReponseRevocationEngagement(
+                succes=False, message="Magasin d'engagements non configuré"
+            )
+
+        ts = (
+            float(request.timestamp) / 1000.0
+            if request.timestamp > 100_000_000_000
+            else float(request.timestamp or time.time())
+        )
+        ok = self._store.revoke(
+            user_id=request.utilisateur_id,
+            raison=request.raison or "",
+            timestamp=ts,
+        )
+        logger.info(
+            "[%s] Révocation traitée pour '%s' (trouvé=%s)",
+            self.node_id,
+            request.utilisateur_id,
+            ok,
+        )
+        if self._peers and revocation_pb2_grpc is not None:
+            ts_ms = int(ts * 1000)
+            for peer in self._peers:
+                host = peer["host"] if isinstance(peer, dict) else peer.host
+                port = peer["port"] if isinstance(peer, dict) else peer.port
+                try:
+                    recu, pair_id = propager_revocation(
+                        host=host,
+                        port=port,
+                        utilisateur_id=request.utilisateur_id,
+                        engagement_id="",
+                        raison=request.raison or "",
+                        timestamp_revocation=ts_ms,
+                        noeud_origine=self.node_id,
+                        timeout_sec=2.0,
+                    )
+                    if recu and self._revocation_service is not None:
+                        self._revocation_service.enregistrer_accuse(
+                            request.utilisateur_id, ts_ms, pair_id
+                        )
+                except Exception as exc:
+                    logger.warning(
+                        "[%s] Échec propagation révocation vers %s:%s : %s",
+                        self.node_id,
+                        host,
+                        port,
+                        exc,
+                    )
+        return verification_pb2.ReponseRevocationEngagement(
+            succes=True,
+            message="Engagement révoqué avec succès",
+        )
+
+    def SynchroniserEngagements(self, request, context):
+        """Synchronise un lot d'engagements pour le rattrapage d'état (idempotent)."""
+        if self._store is None:
+            if context:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Magasin d'engagements non configuré")
+            return verification_pb2.ReponseSyncEngagements(
+                succes=False, nb_synchronises=0, message="Magasin non disponible"
+            )
+
+        entries = []
+        for e in request.engagements:
+            ts = (
+                float(e.timestamp) / 1000.0
+                if e.timestamp > 100_000_000_000
+                else float(e.timestamp or time.time())
+            )
+            entries.append(
+                {
+                    "utilisateur_id": e.utilisateur_id,
+                    "commitment": e.commitment,
+                    "statut": e.statut or "actif",
+                    "timestamp": ts,
+                    "version": e.version or 1,
+                    "raison": e.raison or "",
+                }
+            )
+
+        nb_sync = self._store.sync_batch(entries)
+        logger.info(
+            "[%s] Synchronisation terminée : %d entrées mises à jour",
+            self.node_id,
+            nb_sync,
+        )
+        return verification_pb2.ReponseSyncEngagements(
+            succes=True,
+            nb_synchronises=nb_sync,
+            message=f"{nb_sync} engagements synchronisés",
+        )
 
 def start_grpc_server(
     node_id,
@@ -195,7 +673,8 @@ def start_grpc_server(
     verifier,
     nonces,
     decider_fn,
-    fabriquer_token,
+    fabriquer_token=None,
+    peers=None,
 ):
     """Démarre le service gRPC et retourne son serveur actif.
 
@@ -206,9 +685,10 @@ def start_grpc_server(
         futures.ThreadPoolExecutor(max_workers=10),
         options=GRPC_SERVER_OPTIONS,
     )
+    store = getattr(verifier, "store", None)
 
     sync_pb2_grpc.add_SyncServiceServicer_to_server(
-        SyncService(node_id),
+        SyncService(node_id, store=store),
         server,
     )
 
@@ -217,13 +697,22 @@ def start_grpc_server(
         server,
     )
 
+    revocation_service = RevocationService(node_id, store=store)
+    if revocation_pb2_grpc is not None:
+        revocation_pb2_grpc.add_RevocationServiceServicer_to_server(
+            revocation_service,
+            server,
+        )
+
     verification_pb2_grpc.add_VerificationServiceServicer_to_server(
         VerificationService(
             node_id,
             nonces,
             decider_fn,
             fabriquer_token,
-            store=getattr(verifier, "store", None),
+            store=store,
+            peers=peers,
+            revocation_service=revocation_service,
         ),
         server,
     )

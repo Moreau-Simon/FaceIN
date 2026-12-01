@@ -151,6 +151,12 @@ class FaceInCore {
             return;
         }
 
+        // Aucune capture biométrique sans consentement explicite (RGPD, article 9)
+        if (!document.getElementById('consent-register')?.checked) {
+            this.updateStatus("❌ Veuillez accepter l'analyse de votre visage avant l'inscription.", true, 'register');
+            return;
+        }
+
         this.setProcessing(true, 'register');
 
         try {
@@ -291,6 +297,11 @@ class FaceInCore {
             onErreur: (msg) => this.log(`[Liveness] ${msg}`, "warn"),
           });
           this.log(`[Connexion] Vecteur actuel extrait (test de vie réussi).`);
+          const rapportLiveness = {
+            expires_at: nonceData.expires_at,
+            jeton: nonceData.defis_jeton,
+            defis: window.FaceCapture.dernierRapportLiveness || [],
+          };
 
           // Étape 4 : Calcul de l'engagement de référence
           this.log(
@@ -314,6 +325,7 @@ class FaceInCore {
             currentVector,
             commitment,
             window.CONFIG.DISTANCE_THRESHOLD,
+            nonce,
           );
 
           // Calcul et affichage clair de la distance pour l'utilisateur
@@ -327,6 +339,20 @@ class FaceInCore {
             `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : 0.6000)`,
           );
           this.log(`[Connexion] Preuve générée avec succès.`);
+
+          // Étape 5 bis : Attestation matérielle si une passkey est associée au compte
+          let assertionWebauthn = null;
+          if (window.PasskeyManager.aUnePasskey(userId)) {
+            this.updateStatus(
+              "Confirmez avec votre passkey (Windows Hello, Face ID…)...",
+              false,
+              "auth",
+            );
+            this.log("[Connexion] Signature du challenge de session avec la passkey...");
+            assertionWebauthn = await window.PasskeyManager.obtenirAssertion(
+              nonceData.webauthn,
+            );
+          }
 
           // Étape 6 : Envoi de la preuve au serveur
           this.updateStatus("Envoi de la preuve au serveur...", false, "auth");
@@ -345,6 +371,8 @@ class FaceInCore {
               proof: proof,
               public_signals: publicSignals,
               nonce: nonce,
+              liveness: rapportLiveness,
+              webauthn: assertionWebauthn,
             }),
           });
 
@@ -374,31 +402,35 @@ class FaceInCore {
             authResult.success === true ||
             authResult.token
           ) {
-            const token = authResult.token || "SESSION_OK";
-            this.updateStatus(
-              `✅ Authentifié ! Token: ${token}`,
-              false,
-              "auth",
-            );
+            const token = authResult.token || "";
+            // Le jeton est un secret de session : il n'est jamais affiché en entier.
+            this.updateStatus("✅ Authentifié !", false, "auth");
             this.log(
-              `[Connexion] Authentification confirmée avec token ${token}`,
+              `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
             );
+            this.proposerPasskey(userId, authResult.token);
+            this.proposerSuppression(userId, authResult.token);
 
-            // Transmission automatique du jeton au site partenaire (popup opener) si présent
-            if (window.opener && !window.opener.closed) {
+            // Transmission du jeton au site partenaire qui a ouvert la popup.
+            // targetOrigin explicite : le navigateur ne livre le message que si
+            // la fenêtre parente est réellement sur une origine autorisée
+            // (jamais "*", qui donnerait le jeton à n'importe quel site).
+            if (token && window.opener && !window.opener.closed) {
               try {
                 this.log(
-                  "[Connexion] Transmission du jeton à la fenêtre parente...",
+                  "[Connexion] Transmission du jeton à la fenêtre parente (origines autorisées)...",
                 );
-                window.opener.postMessage(
-                  {
-                    type: "FACEIN_AUTH_SUCCESS",
-                    token: token,
-                    user_id: userId,
-                  },
-                  "*",
-                );
+                for (const origine of window.CONFIG.ORIGINES_PARTENAIRES || []) {
+                  window.opener.postMessage(
+                    {
+                      type: "FACEIN_AUTH_SUCCESS",
+                      token: token,
+                      user_id: userId,
+                    },
+                    origine,
+                  );
+                }
                 setTimeout(() => window.close(), 1500);
               } catch (openerErr) {
                 console.warn(
@@ -426,6 +458,91 @@ class FaceInCore {
         } finally {
             this.setProcessing(false, 'auth');
         }
+    }
+
+    /**
+     * Propose d'associer une passkey après une connexion réussie (JWT requis par l'API).
+     * Une fois associée, la passkey sera exigée à chaque connexion de ce compte.
+     * @param {string} userId
+     * @param {string} jeton - JWT de la session FaceIN qui vient d'être validée
+     */
+    proposerPasskey(userId, jeton) {
+        const bouton = document.getElementById('btn-passkey');
+        if (!bouton || !jeton || !window.PasskeyManager.estDisponible()
+            || window.PasskeyManager.aUnePasskey(userId)) {
+            return;
+        }
+        bouton.hidden = false;
+        bouton.onclick = async () => {
+            bouton.disabled = true;
+            try {
+                this.log('[Passkey] Création d\'une passkey pour ce compte...');
+                await window.PasskeyManager.enregistrer(userId, jeton);
+                this.updateStatus('✅ Passkey associée : elle sera demandée à chaque connexion.', false, 'auth');
+                this.log('[Passkey] Passkey enregistrée par le serveur.', 'success');
+                bouton.hidden = true;
+            } catch (err) {
+                this.log(`[Passkey] Échec : ${err.message}`, 'error');
+                this.updateStatus(`❌ Passkey non associée : ${err.message}`, true, 'auth');
+            } finally {
+                bouton.disabled = false;
+            }
+        };
+    }
+
+    /**
+     * Droit à l'effacement (RGPD, article 17), proposé après une connexion réussie.
+     * Le serveur révoque l'engagement sur les nœuds puis supprime le compte ;
+     * le vecteur facial, qui n'a jamais quitté l'appareil, est ensuite effacé
+     * de l'IndexedDB locale.
+     * @param {string} userId
+     * @param {string} jeton - JWT de la session FaceIN qui vient d'être validée
+     */
+    proposerSuppression(userId, jeton) {
+        const bouton = document.getElementById('btn-supprimer-compte');
+        if (!bouton || !jeton) return;
+        bouton.hidden = false;
+        bouton.onclick = async () => {
+            const confirme = window.confirm(
+                `Supprimer définitivement le compte '${userId}' ?
+
+` +
+                "Votre engagement sera révoqué sur le réseau, vos données serveur supprimées " +
+                "et votre vecteur facial effacé de cet appareil. Cette action est irréversible."
+            );
+            if (!confirme) return;
+
+            bouton.disabled = true;
+            try {
+                this.log(`[Compte] Demande de suppression du compte '${userId}'...`);
+                const reponse = await fetch(`${window.CONFIG.API_BASE_URL}/compte`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${jeton}` },
+                });
+                if (!reponse.ok) {
+                    const erreur = await reponse.json().catch(() => ({}));
+                    throw new Error(erreur.detail || `HTTP ${reponse.status}`);
+                }
+
+                await window.StorageManager.deleteVector(userId);
+                try {
+                    localStorage.removeItem(window.PasskeyManager.PREFIXE_STOCKAGE + userId);
+                } catch (e) {
+                    /* stockage local indisponible : rien à effacer */
+                }
+
+                this.updateStatus('✅ Compte supprimé : vos données ont été effacées.', false, 'auth');
+                this.log('[Compte] Compte supprimé sur le serveur et vecteur effacé localement.', 'success');
+                bouton.hidden = true;
+                const boutonPasskey = document.getElementById('btn-passkey');
+                if (boutonPasskey) boutonPasskey.hidden = true;
+            } catch (err) {
+                this.log(`[Compte] Échec de la suppression : ${err.message}`, 'error');
+                this.updateStatus(`❌ Suppression impossible : ${err.message}`, true, 'auth');
+            } finally {
+                bouton.disabled = false;
+            }
+        };
     }
 
     /**

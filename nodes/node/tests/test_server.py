@@ -157,6 +157,12 @@ def test_demarrage_branche_le_store_du_verificateur(monkeypatch, store):
         "add_VerificationServiceServicer_to_server",
         lambda service, serveur: enregistres.update(verification=service),
     )
+    if server_module.revocation_pb2_grpc is not None:
+        monkeypatch.setattr(
+            server_module.revocation_pb2_grpc,
+            "add_RevocationServiceServicer_to_server",
+            lambda service, serveur: None,
+        )
     monkeypatch.setattr(
         health_pb2_grpc,
         "add_HealthServicer_to_server",
@@ -222,6 +228,12 @@ def test_demarrage_ouvre_un_port_tls_mutuel(monkeypatch, tmp_path):
         "add_VerificationServiceServicer_to_server",
         lambda service, serveur: None,
     )
+    if server_module.revocation_pb2_grpc is not None:
+        monkeypatch.setattr(
+            server_module.revocation_pb2_grpc,
+            "add_RevocationServiceServicer_to_server",
+            lambda service, serveur: None,
+        )
     monkeypatch.setattr(
         health_pb2_grpc,
         "add_HealthServicer_to_server",

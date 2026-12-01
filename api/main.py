@@ -15,14 +15,46 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request, status  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-from routes.authenticate import router as authenticate_router  # noqa: E402
-from routes.nonce import router as nonce_router  # noqa: E402
-from routes.register import router as register_router  # noqa: E402
-from services.grpc_bridge import fermer_canaux  # noqa: E402
+try:
+    from models import HealthResponse  # noqa: E402
+    from routes.account import router as account_router  # noqa: E402
+    from routes.authenticate import router as authenticate_router  # noqa: E402
+    from routes.nonce import router as nonce_router  # noqa: E402
+    from routes.register import router as register_router  # noqa: E402
+    from routes.webauthn import router as webauthn_router  # noqa: E402
+    from services.challenge_secret import verifier_configuration_secret  # noqa: E402
+    from services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
+    from services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from services.store import close_store, get_store  # noqa: E402
+    from services.zkp_verifier import (  # noqa: E402
+        est_environnement_production,
+        mock_zkp_demande,
+        resolve_verification_key_path,
+        verifier_absence_mock_en_production,
+    )
+except ImportError:
+    from api.models import HealthResponse  # noqa: E402
+    from api.routes.account import router as account_router  # noqa: E402
+    from api.routes.authenticate import router as authenticate_router  # noqa: E402
+    from api.routes.nonce import router as nonce_router  # noqa: E402
+    from api.routes.register import router as register_router  # noqa: E402
+    from api.routes.webauthn import router as webauthn_router  # noqa: E402
+    from api.services.challenge_secret import verifier_configuration_secret  # noqa: E402
+    from api.services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
+    from api.services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from api.services.store import close_store, get_store  # noqa: E402
+    from api.services.zkp_verifier import (  # noqa: E402
+        est_environnement_production,
+        mock_zkp_demande,
+        resolve_verification_key_path,
+        verifier_absence_mock_en_production,
+    )
 
 # Configuration du format des logs
 logging.basicConfig(
@@ -48,12 +80,28 @@ BANNER = r"""
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Journalise le démarrage et l'arrêt de l'API."""
+    """Gère le cycle de vie de l'API : contrôle du store au démarrage et fermeture propre."""
     logger.info("%s", BANNER)
-    logger.info("Passerelle API FaceIn démarrée.")
+    logger.info("Démarrage de la passerelle API FaceIn...")
+    # Refus de démarrage si une simulation est active en production (aucune exception silencieuse)
+    verifier_absence_mock_en_production()
+    # Secret des challenges (défis de vie, passkeys) et configuration WebAuthn
+    verifier_configuration_secret()
+    verifier_configuration_webauthn()
+    try:
+        st = get_store()
+        if hasattr(st, "ping") and not st.ping():
+            logger.warning("Attention : Le backend de stockage n'a pas répondu au ping initial.")
+        else:
+            logger.info("Backend de stockage initialisé et opérationnel.")
+    except Exception as exc:
+        logger.warning("Avertissement lors de l'initialisation du store : %s", exc)
+
+    logger.info("Passerelle API FaceIn prête.")
     try:
         yield
     finally:
+        close_store()
         fermer_canaux()
         logger.info("Arrêt de la passerelle API FaceIn.")
 
@@ -66,29 +114,144 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configuration du middleware CORS (ouvert pour l'environnement de développement)
+# Configuration CORS dynamique et sécurisée par variable d'environnement
+raw_origins = os.getenv(
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000",
+)
+cors_origins = [orig.strip() for orig in raw_origins.split(",") if orig.strip()]
+allow_credentials = "*" not in cors_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins,
+    allow_credentials=allow_credentials,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
+
+
+# Middleware de protection contre les requêtes de taille excessive (max 1 Mo)
+MAX_REQUEST_BYTES = 1024 * 1024  # 1 Mo
+
+
+@app.middleware("http")
+async def limit_request_size(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_REQUEST_BYTES:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={
+                        "success": False,
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "La taille de la requête dépasse la limite autorisée (1 Mo).",
+                    },
+                )
+        except ValueError:
+            pass
+    return await call_next(request)
+
+
+# --- Gestionnaires centralisés d'exceptions ---
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    first_err = errors[0]["msg"] if errors else "Paramètres de requête invalides."
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "success": False,
+            "code": "VALIDATION_ERROR",
+            "message": first_err,
+            "detail": str(errors),
+        },
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        headers=exc.headers,
+        content={
+            "success": False,
+            "code": f"HTTP_{exc.status_code}",
+            "message": exc.detail if isinstance(exc.detail, str) else "Erreur HTTP",
+            "detail": exc.detail if isinstance(exc.detail, str) else str(exc.detail),
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.error("Exception non interceptée sur '%s %s' : %s", request.method, request.url.path, exc, exc_info=True)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "success": False,
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "Une erreur interne est survenue lors du traitement de la requête.",
+        },
+    )
+
 
 # Enregistrement des routeurs préfixés par /api
 app.include_router(register_router, prefix="/api", tags=["Enregistrement"])
 app.include_router(nonce_router, prefix="/api", tags=["Nonce"])
 app.include_router(authenticate_router, prefix="/api", tags=["Authentification"])
+app.include_router(webauthn_router, prefix="/api", tags=["Passkeys"])
+app.include_router(account_router, prefix="/api", tags=["Compte"])
 
 
-@app.get("/api/health", tags=["Statut"])
+@app.get("/api/health", response_model=HealthResponse, tags=["Statut"])
 def health_check():
-    """Endpoint de contrôle de l'état de santé du service."""
-    return {
-        "statut": "en_ligne",
-        "service": "FaceIn API Gateway",
-        "version": "1.0.0",
-    }
+    """Endpoint de contrôle complet : processus, stockage, ZKP, nœuds et quorum."""
+    backend_stockage = os.getenv("STORE_BACKEND", "memory").lower()
+    store_ok = True
+    try:
+        st = get_store()
+        if hasattr(st, "ping"):
+            store_ok = bool(st.ping())
+    except Exception:
+        store_ok = False
+
+    # La simulation ZKP n'est jamais considérée comme disponible en production
+    mock_zkp = mock_zkp_demande() and not est_environnement_production()
+    zkp_ok = mock_zkp or os.path.isfile(resolve_verification_key_path())
+
+    try:
+        sante_noeuds = verifier_sante_noeuds(timeout_sec=0.5)
+    except Exception:
+        sante_noeuds = {
+            "noeuds_configures": len(DEFAULT_NODES),
+            "noeuds_disponibles": 0,
+            "quorum_atteint": False,
+        }
+
+    noeuds_dispos = int(sante_noeuds.get("noeuds_disponibles", 0))
+    quorum_ok = bool(sante_noeuds.get("quorum_atteint", False))
+
+    if not store_ok:
+        statut = "degrade"
+    elif not zkp_ok or not quorum_ok:
+        statut = "degrade"
+    else:
+        statut = "en_ligne"
+
+    return HealthResponse(
+        statut=statut,
+        service="FaceIn API Gateway",
+        version="1.0.0",
+        processus="ok",
+        stockage=backend_stockage,
+        stockage_ok=store_ok,
+        zkp_ok=zkp_ok,
+        noeuds_configures=len(DEFAULT_NODES),
+        noeuds_disponibles=noeuds_dispos,
+        quorum_atteint=quorum_ok,
+    )
 
 
 # Service du frontend de démonstration partenaire (port 8000 unifié)

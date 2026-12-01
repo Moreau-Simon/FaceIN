@@ -10,16 +10,21 @@ Important :
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
-import secrets
 import signal
-from threading import Event
+from threading import Event, Thread
 
 import grpc
 
 from store.engagements import EngagementsStore
 
 from config import ErreurConfiguration, charger_configuration
-from consensus.validation import VoteExecutor, decider, VerificateurZKP
+from consensus.validation import (
+    VoteExecutor,
+    decider,
+    VerificateurZKP,
+    verifier_absence_mock_en_production,
+)
+from merkle.sync import synchroniser_tous_les_pairs
 from network.peer_client import demander_vote, envoyer_heartbeat, fermer_canaux
 from network.peers import PeerRegistry, formater_adresse_pair
 from network.server import ErreurDemarrageServeur, start_grpc_server
@@ -110,6 +115,12 @@ def main():
     """
 
     try:
+        verifier_absence_mock_en_production()
+    except RuntimeError as exc:
+        logger.error("Démarrage refusé : %s", exc)
+        raise SystemExit(1) from exc
+
+    try:
         config = charger_configuration()
     except ErreurConfiguration as exc:
         logger.error("Configuration invalide : %s", exc)
@@ -144,6 +155,8 @@ def main():
             config["seuil_majorite"],
             config["timeout_ms_consensus"] / 1000,
             vote_executor,
+            node_id=config["node_id"],
+            return_details=True,
         )
 
     logger.info(
@@ -171,7 +184,7 @@ def main():
             verifier,
             nonces,
             decider_fn,
-            lambda utilisateur_id: secrets.token_urlsafe(32),
+            peers=config["peers"],
         )
     except ErreurDemarrageServeur as exc:
         vote_executor.close()
@@ -190,6 +203,31 @@ def main():
 
     def demander_arret(_signum, _frame):
         arret_demande.set()
+
+    def _boucle_sync_merkle():
+        intervalle = config.get("intervalle_sec_merkle", 30)
+        while not arret_demande.wait(intervalle):
+            try:
+                pairs_actifs = registre.get_non_offline_peers()
+                if pairs_actifs:
+                    synchroniser_tous_les_pairs(
+                        node_id=config["node_id"],
+                        peers=pairs_actifs,
+                        store=store,
+                        timeout_sec=config.get("timeout_sec_heartbeat", 2),
+                    )
+            except Exception:
+                logger.exception(
+                    "[%s] Erreur inattendue dans la boucle de synchronisation Merkle",
+                    config["node_id"],
+                )
+
+    thread_merkle = Thread(
+        target=_boucle_sync_merkle,
+        name=f"merkle-sync-{config['node_id']}",
+        daemon=True,
+    )
+    thread_merkle.start()
 
     try:
         for signe in signaux:

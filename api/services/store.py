@@ -9,8 +9,9 @@ Supporte deux backends configurables via la variable STORE_BACKEND :
 from contextlib import contextmanager
 import logging
 import os
+import threading
 import time
-from typing import Any, Dict, Generator, Optional
+from typing import Any, Dict, Generator, List, Optional
 
 try:
     import psycopg2
@@ -31,18 +32,50 @@ class MemoryStore:
     def __init__(self):
         self.engagements: Dict[str, Dict[str, Any]] = {}
         self.nonces: Dict[str, Dict[str, Any]] = {}
+        self.users: set = set()
+        self.revoked_jtis: Dict[str, float] = {}
+        self.service_authorizations: Dict[tuple, str] = {}
+        self.webauthn_credentials: Dict[str, Dict[str, Any]] = {}
+        # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
+        self._lock = threading.Lock()
+
+    def ping(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        pass
 
     def clear(self) -> None:
         self.engagements.clear()
         self.nonces.clear()
+        self.users.clear()
+        self.revoked_jtis.clear()
+        self.service_authorizations.clear()
+        self.webauthn_credentials.clear()
+
+    def user_exists(self, user_id: str) -> bool:
+        return user_id in self.users or user_id in self.engagements
 
     # --- Engagements ---
     def save_engagement(self, user_id: str, commitment: str) -> None:
+        self.users.add(user_id)
         self.engagements[user_id] = {
             "user_id": user_id,
             "commitment": commitment,
             "statut": "actif",
         }
+
+    def create_user_with_engagement(self, user_id: str, commitment: str) -> bool:
+        """
+        Crée atomiquement un nouvel utilisateur et son engagement actif.
+
+        Retourne False (sans rien modifier) si l'identifiant existe déjà.
+        """
+        with self._lock:
+            if self.user_exists(user_id):
+                return False
+            self.save_engagement(user_id, commitment)
+            return True
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
         e = self.engagements.get(user_id)
@@ -86,6 +119,91 @@ class MemoryStore:
             del self.nonces[n]
         return len(expired)
 
+    # --- Révocation JWT & Autorisations par service ---
+    def save_revoked_jti(self, jti: str, expires_at: float) -> None:
+        self.revoked_jtis[jti] = float(expires_at)
+
+    def is_jti_revoked(self, jti: str, now: Optional[float] = None) -> bool:
+        exp = self.revoked_jtis.get(jti)
+        if exp is None:
+            return False
+        current_time = time.time() if now is None else float(now)
+        if exp < current_time:
+            del self.revoked_jtis[jti]
+            return False
+        return True
+
+    def set_service_authorization(
+        self, user_id: str, service_name: str, statut: str = "actif"
+    ) -> None:
+        self.service_authorizations[(user_id, service_name)] = statut
+
+    def is_service_authorized(self, user_id: str, service_name: str) -> bool:
+        statut = self.service_authorizations.get((user_id, service_name))
+        if statut == "revoque":
+            return False
+        strict = os.getenv("STRICT_SERVICE_AUTH", "false").strip().lower() in {
+            "1", "true", "yes"
+        }
+        if strict:
+            return statut == "actif"
+        return True
+
+    # --- Passkeys WebAuthn ---
+    def add_webauthn_credential(
+        self,
+        user_id: str,
+        credential_id: str,
+        public_key: bytes,
+        sign_count: int,
+        transports: Optional[List[str]] = None,
+    ) -> bool:
+        """Enregistre une passkey ; False si l'identifiant existe déjà ou l'utilisateur est inconnu."""
+        with self._lock:
+            if not self.user_exists(user_id) or credential_id in self.webauthn_credentials:
+                return False
+            self.webauthn_credentials[credential_id] = {
+                "user_id": user_id,
+                "credential_id": credential_id,
+                "public_key": bytes(public_key),
+                "sign_count": int(sign_count),
+                "transports": list(transports or []),
+                "statut": "actif",
+            }
+            return True
+
+    def get_webauthn_credentials(self, user_id: str) -> List[Dict[str, Any]]:
+        return [
+            dict(c)
+            for c in self.webauthn_credentials.values()
+            if c["user_id"] == user_id and c["statut"] == "actif"
+        ]
+
+    def update_webauthn_sign_count(self, credential_id: str, ancien: int, nouveau: int) -> bool:
+        """Mise à jour conditionnelle : échoue si le compteur a changé entre-temps."""
+        with self._lock:
+            c = self.webauthn_credentials.get(credential_id)
+            if not c or c["statut"] != "actif" or c["sign_count"] != int(ancien):
+                return False
+            c["sign_count"] = int(nouveau)
+            return True
+
+    # --- Droit à l'effacement (RGPD, article 17) ---
+    def delete_user(self, user_id: str) -> bool:
+        """Supprime l'utilisateur et toutes ses données ; False s'il est inconnu."""
+        with self._lock:
+            if not self.user_exists(user_id):
+                return False
+            self.users.discard(user_id)
+            self.engagements.pop(user_id, None)
+            for nonce in [n for n, v in self.nonces.items() if v.get("user_id") == user_id]:
+                del self.nonces[nonce]
+            for cle in [k for k in self.service_authorizations if k[0] == user_id]:
+                del self.service_authorizations[cle]
+            for cred in [k for k, v in self.webauthn_credentials.items() if v["user_id"] == user_id]:
+                del self.webauthn_credentials[cred]
+            return True
+
 
 # =====================================================================
 # Backend 2 : PostgreSQL
@@ -93,49 +211,91 @@ class MemoryStore:
 class PostgresStore:
     """Store persistant branché sur le schéma PostgreSQL 16 de FaceIn."""
 
-    def __init__(self):
-        if psycopg2 is None:
+    def __init__(self, database_url: Optional[str] = None):
+        if psycopg2 is None or pool is None:
             raise ImportError(
                 "Le module 'psycopg2' est requis pour utiliser le backend 'postgres'."
             )
-        self.database_url = os.getenv(
+        self.database_url = database_url or os.getenv(
             "DATABASE_URL",
             "postgresql://facein_user:facein_password@localhost:5432/facein",
         )
-        self._pool = pool.SimpleConnectionPool(minconn=1, maxconn=10, dsn=self.database_url)
+        # ThreadedConnectionPool pour accès multithread concurrent sécurisé
+        self._pool = pool.ThreadedConnectionPool(minconn=2, maxconn=20, dsn=self.database_url)
+
+    def ping(self) -> bool:
+        """Contrôle de disponibilité de la base de données au démarrage."""
+        try:
+            with self.get_cursor() as cur:
+                cur.execute("SELECT 1;")
+                row = cur.fetchone()
+                return bool(row and row[0] == 1)
+        except Exception as exc:
+            logger.warning("Échec du contrôle de disponibilité PostgreSQL : %s", exc)
+            return False
+
+    def close(self) -> None:
+        """Ferme proprement toutes les connexions du pool au shutdown."""
+        if self._pool is not None:
+            try:
+                self._pool.closeall()
+                logger.info("Pool de connexions PostgreSQL fermé avec succès.")
+            except Exception as exc:
+                logger.warning("Erreur lors de la fermeture du pool PostgreSQL : %s", exc)
+            finally:
+                self._pool = None
 
     @contextmanager
     def get_cursor(self) -> Generator:
+        if self._pool is None:
+            raise RuntimeError("Le pool de connexions PostgreSQL est fermé.")
         conn = self._pool.getconn()
         try:
             with conn:
                 with conn.cursor() as cursor:
                     yield cursor
         finally:
-            self._pool.putconn(conn)
+            if self._pool is not None:
+                self._pool.putconn(conn)
+
+    def user_exists(self, user_id: str) -> bool:
+        """Vérifie l'existence de l'utilisateur indépendamment de l'état de son engagement."""
+        with self.get_cursor() as cur:
+            cur.execute("SELECT 1 FROM utilisateurs WHERE nom = %s LIMIT 1;", (user_id,))
+            return cur.fetchone() is not None
 
     def clear(self) -> None:
+        """TRUNCATE destructeur sécurisé (autorisé uniquement si explicitement configuré pour les tests)."""
+        allow_reset = os.getenv("ALLOW_DESTRUCTIVE_STORE_RESET", "false").strip().lower() in {
+            "1", "true", "yes"
+        }
+        if not allow_reset:
+            logger.warning(
+                "Tentative de clear() sur PostgreSQL ignorée : ALLOW_DESTRUCTIVE_STORE_RESET n'est pas activé."
+            )
+            return
         with self.get_cursor() as cur:
             cur.execute(
                 "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs CASCADE;"
             )
 
-    # --- Engagements ---
+    # --- Engagements atomiques ---
     def save_engagement(self, user_id: str, commitment: str) -> None:
+        """Enregistre un engagement de façon atomique et sans race condition."""
         with self.get_cursor() as cur:
-            # Récupération ou création de l'utilisateur
-            cur.execute("SELECT id FROM utilisateurs WHERE nom = %s LIMIT 1;", (user_id,))
-            row = cur.fetchone()
-            if row:
-                user_uuid = row[0]
-            else:
-                cur.execute(
-                    "INSERT INTO utilisateurs (nom) VALUES (%s) RETURNING id;",
-                    (user_id,),
-                )
-                user_uuid = cur.fetchone()[0]
+            # Upsert atomique de l'utilisateur (gère les accès concurrents sans doublons)
+            cur.execute(
+                """
+                INSERT INTO utilisateurs (nom)
+                VALUES (%s)
+                ON CONFLICT (nom) DO UPDATE SET nom = EXCLUDED.nom
+                RETURNING id;
+                """,
+                (user_id,),
+            )
+            user_uuid = cur.fetchone()[0]
 
-            # Révocation des anciens engagements actifs (maintient l'unicité actif)
+            # Révocation des anciens engagements actifs dans la même transaction
             cur.execute(
                 """
                 UPDATE engagements_cryptographiques
@@ -153,6 +313,37 @@ class PostgresStore:
                 """,
                 (user_uuid, commitment),
             )
+
+    def create_user_with_engagement(self, user_id: str, commitment: str) -> bool:
+        """
+        Crée atomiquement un nouvel utilisateur et son engagement actif.
+
+        L'INSERT ... ON CONFLICT DO NOTHING s'appuie sur la contrainte UNIQUE de
+        utilisateurs.nom : en cas d'inscriptions concurrentes du même identifiant,
+        une seule transaction crée la ligne, les autres ne modifient rien.
+        Retourne False si l'identifiant existe déjà.
+        """
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO utilisateurs (nom)
+                VALUES (%s)
+                ON CONFLICT (nom) DO NOTHING
+                RETURNING id;
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return False
+            cur.execute(
+                """
+                INSERT INTO engagements_cryptographiques (utilisateur_id, valeur, algorithme, statut)
+                VALUES (%s, %s, 'poseidon', 'actif');
+                """,
+                (row[0], commitment),
+            )
+            return True
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
         with self.get_cursor() as cur:
@@ -187,7 +378,51 @@ class PostgresStore:
             )
             return cur.rowcount > 0
 
-    # --- Nonces ---
+    # --- Droit à l'effacement (RGPD, article 17) ---
+    def delete_user(self, user_id: str) -> bool:
+        """
+        Supprime l'utilisateur et toutes ses données en une seule transaction.
+
+        Les tables liées par ON DELETE CASCADE (engagements, passkeys, sessions,
+        appareils, autorisations) sont vidées par la suppression de l'utilisateur.
+        Les autres sont traitées explicitement :
+        - historique_engagements, listes_revocation, propagation_revocation : supprimés ;
+        - journal_audit : conservé (chaîne de hachage) mais anonymisé.
+        Retourne False si l'utilisateur est inconnu.
+        """
+        with self.get_cursor() as cur:
+            cur.execute("SELECT id FROM utilisateurs WHERE nom = %s FOR UPDATE;", (user_id,))
+            row = cur.fetchone()
+            if not row:
+                return False
+            uid = row[0]
+            cur.execute(
+                """
+                DELETE FROM propagation_revocation WHERE revocation_id IN (
+                    SELECT lr.id FROM listes_revocation lr
+                    JOIN engagements_cryptographiques ec ON ec.id = lr.engagement_id
+                    WHERE ec.utilisateur_id = %s
+                );
+                """,
+                (uid,),
+            )
+            cur.execute(
+                """
+                DELETE FROM listes_revocation WHERE engagement_id IN (
+                    SELECT id FROM engagements_cryptographiques WHERE utilisateur_id = %s
+                );
+                """,
+                (uid,),
+            )
+            cur.execute("DELETE FROM historique_engagements WHERE utilisateur_id = %s;", (uid,))
+            cur.execute(
+                "UPDATE journal_audit SET utilisateur_id = NULL WHERE utilisateur_id = %s;", (uid,)
+            )
+            cur.execute("DELETE FROM nonces WHERE user_id = %s;", (user_id,))
+            cur.execute("DELETE FROM utilisateurs WHERE id = %s;", (uid,))
+            return cur.rowcount == 1
+
+    # --- Nonces atomiques ---
     def save_nonce(self, nonce: str, user_id: str, expires_at: float) -> None:
         with self.get_cursor() as cur:
             cur.execute(
@@ -203,24 +438,28 @@ class PostgresStore:
     def consume_nonce(
         self, nonce: str, user_id: Optional[str] = None, now: Optional[float] = None
     ) -> bool:
+        """Consommation atomique via DELETE ... RETURNING en une seule opération SQL."""
         current_time = time.time() if now is None else float(now)
         with self.get_cursor() as cur:
-            cur.execute(
-                "SELECT user_id, expires_at FROM nonces WHERE nonce = %s;",
-                (nonce,),
-            )
-            row = cur.fetchone()
-            if not row:
-                return False
-
-            stored_user_id, expires_at = row
-            if user_id is not None and stored_user_id != user_id:
-                return False
-            if expires_at < current_time:
-                return False
-
-            cur.execute("DELETE FROM nonces WHERE nonce = %s;", (nonce,))
-            return True
+            if user_id is not None:
+                cur.execute(
+                    """
+                    DELETE FROM nonces
+                    WHERE nonce = %s AND user_id = %s AND expires_at >= %s
+                    RETURNING nonce;
+                    """,
+                    (nonce, user_id, float(current_time)),
+                )
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM nonces
+                    WHERE nonce = %s AND expires_at >= %s
+                    RETURNING nonce;
+                    """,
+                    (nonce, float(current_time)),
+                )
+            return cur.fetchone() is not None
 
     def purge_expired_nonces(self, now: Optional[float] = None) -> int:
         current_time = time.time() if now is None else float(now)
@@ -230,6 +469,174 @@ class PostgresStore:
                 (float(current_time),),
             )
             return cur.rowcount
+
+    # --- Révocation JWT & Autorisations par service ---
+    def save_revoked_jti(self, jti: str, expires_at: float) -> None:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tokens_revoques (
+                    jti VARCHAR(255) PRIMARY KEY,
+                    expires_at DOUBLE PRECISION NOT NULL
+                );
+                """
+            )
+            cur.execute(
+                """
+                INSERT INTO tokens_revoques (jti, expires_at)
+                VALUES (%s, %s)
+                ON CONFLICT (jti) DO UPDATE SET expires_at = EXCLUDED.expires_at;
+                """,
+                (jti, float(expires_at)),
+            )
+
+    def is_jti_revoked(self, jti: str, now: Optional[float] = None) -> bool:
+        current_time = time.time() if now is None else float(now)
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tokens_revoques (
+                    jti VARCHAR(255) PRIMARY KEY,
+                    expires_at DOUBLE PRECISION NOT NULL
+                );
+                """
+            )
+            cur.execute(
+                "SELECT expires_at FROM tokens_revoques WHERE jti = %s;",
+                (jti,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return False
+            if float(row[0]) < current_time:
+                cur.execute("DELETE FROM tokens_revoques WHERE jti = %s;", (jti,))
+                return False
+            return True
+
+    def set_service_authorization(
+        self, user_id: str, service_name: str, statut: str = "actif"
+    ) -> None:
+        if statut not in ("actif", "revoque"):
+            raise ValueError(f"Statut d'autorisation invalide : '{statut}'")
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO utilisateurs (nom)
+                VALUES (%s)
+                ON CONFLICT (nom) DO UPDATE SET nom = EXCLUDED.nom
+                RETURNING id;
+                """,
+                (user_id,),
+            )
+            user_uuid = cur.fetchone()[0]
+            cur.execute(
+                """
+                INSERT INTO services (nom, cle_publique)
+                VALUES (%s, '')
+                ON CONFLICT (nom) DO UPDATE SET nom = EXCLUDED.nom
+                RETURNING id;
+                """,
+                (service_name,),
+            )
+            service_uuid = cur.fetchone()[0]
+            cur.execute(
+                """
+                INSERT INTO autorisations_service (utilisateur_id, service_id, statut)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (utilisateur_id, service_id) DO UPDATE
+                SET statut = EXCLUDED.statut;
+                """,
+                (user_uuid, service_uuid, statut),
+            )
+
+    def is_service_authorized(self, user_id: str, service_name: str) -> bool:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT a.statut
+                FROM autorisations_service a
+                JOIN utilisateurs u ON u.id = a.utilisateur_id
+                JOIN services s ON s.id = a.service_id
+                WHERE u.nom = %s AND s.nom = %s
+                LIMIT 1;
+                """,
+                (user_id, service_name),
+            )
+            row = cur.fetchone()
+            if row and row[0] == "revoque":
+                return False
+            strict = os.getenv("STRICT_SERVICE_AUTH", "false").strip().lower() in {
+                "1", "true", "yes"
+            }
+            if strict:
+                return bool(row and row[0] == "actif")
+            return True
+
+    # --- Passkeys WebAuthn ---
+    def add_webauthn_credential(
+        self,
+        user_id: str,
+        credential_id: str,
+        public_key: bytes,
+        sign_count: int,
+        transports: Optional[List[str]] = None,
+    ) -> bool:
+        """Enregistre une passkey ; False si l'identifiant existe déjà ou l'utilisateur est inconnu."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO cles_webauthn
+                    (utilisateur_id, credential_id, cle_publique, compteur, transports)
+                SELECT u.id, %s, %s, %s, %s
+                FROM utilisateurs u WHERE u.nom = %s
+                ON CONFLICT (credential_id) DO NOTHING
+                RETURNING id;
+                """,
+                (
+                    credential_id,
+                    psycopg2.Binary(bytes(public_key)),
+                    int(sign_count),
+                    ",".join(transports or []),
+                    user_id,
+                ),
+            )
+            return cur.fetchone() is not None
+
+    def get_webauthn_credentials(self, user_id: str) -> List[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT k.credential_id, k.cle_publique, k.compteur, k.transports
+                FROM cles_webauthn k
+                JOIN utilisateurs u ON u.id = k.utilisateur_id
+                WHERE u.nom = %s AND k.statut = 'actif';
+                """,
+                (user_id,),
+            )
+            return [
+                {
+                    "user_id": user_id,
+                    "credential_id": row[0],
+                    "public_key": bytes(row[1]),
+                    "sign_count": int(row[2]),
+                    "transports": [t for t in (row[3] or "").split(",") if t],
+                }
+                for row in cur.fetchall()
+            ]
+
+    def update_webauthn_sign_count(self, credential_id: str, ancien: int, nouveau: int) -> bool:
+        """Mise à jour atomique conditionnelle du compteur (détection d'usage concurrent)."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                UPDATE cles_webauthn
+                SET compteur = %s, derniere_utilisation = now()
+                WHERE credential_id = %s AND compteur = %s AND statut = 'actif'
+                RETURNING id;
+                """,
+                (int(nouveau), credential_id, int(ancien)),
+            )
+            return cur.fetchone() is not None
 
 
 # =====================================================================
@@ -255,36 +662,55 @@ def get_store():
     return _current_store
 
 
+def close_store() -> None:
+    """Ferme proprement le store actif et ses connexions."""
+    global _current_store
+    if _current_store is not None:
+        if hasattr(_current_store, "close"):
+            _current_store.close()
+        _current_store = None
+
+
 def reset_store() -> None:
     """Réinitialise les données du store et libère l'instance."""
-    global _current_store
     backend = os.getenv("STORE_BACKEND", "memory").lower()
     if backend == "memory":
         if isinstance(_current_store, MemoryStore):
             _current_store.clear()
     elif backend in ("postgres", "postgresql"):
-        db_url = os.getenv(
-            "DATABASE_URL",
-            "postgresql://facein_user:facein_password@localhost:5432/facein",
-        )
-        try:
-            if psycopg2 is not None:
-                conn = psycopg2.connect(db_url)
-                with conn:
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs CASCADE;"
-                        )
-                conn.close()
-        except Exception as e:
-            logger.debug("Erreur lors de la purge PostgreSQL : %s", e)
+        allow_reset = os.getenv("ALLOW_DESTRUCTIVE_STORE_RESET", "false").strip().lower() in {
+            "1", "true", "yes"
+        }
+        if allow_reset:
+            db_url = os.getenv(
+                "DATABASE_URL",
+                "postgresql://facein_user:facein_password@localhost:5432/facein",
+            )
+            try:
+                if psycopg2 is not None:
+                    conn = psycopg2.connect(db_url)
+                    with conn:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs CASCADE;"
+                            )
+                    conn.close()
+            except Exception as e:
+                logger.debug("Erreur lors de la purge PostgreSQL : %s", e)
+        else:
+            logger.info("reset_store() ignoré sur PostgreSQL (protection contre le TRUNCATE intempestif).")
 
-    _current_store = None
+    close_store()
 
 
-# Fonctions de compatibilité pour d'éventuels anciens modules
+# Fonctions de compatibilité pour les routes
 def save_commitment(user_id: str, commitment: str) -> None:
     get_store().save_engagement(user_id, commitment)
+
+
+def register_new_commitment(user_id: str, commitment: str) -> bool:
+    """Inscription atomique : False si l'identifiant est déjà enregistré."""
+    return get_store().create_user_with_engagement(user_id, commitment)
 
 
 def get_commitment(user_id: str) -> Optional[str]:
@@ -293,7 +719,12 @@ def get_commitment(user_id: str) -> Optional[str]:
 
 
 def user_exists(user_id: str) -> bool:
-    return get_store().get_engagement(user_id) is not None
+    return get_store().user_exists(user_id)
+
+
+def delete_user(user_id: str) -> bool:
+    """Droit à l'effacement : supprime l'utilisateur et toutes ses données."""
+    return get_store().delete_user(user_id)
 
 
 def save_nonce(nonce: str, user_id: str, expires_at: float) -> None:
@@ -302,3 +733,41 @@ def save_nonce(nonce: str, user_id: str, expires_at: float) -> None:
 
 def verify_nonce(nonce: str, user_id: str) -> bool:
     return get_store().consume_nonce(nonce, user_id)
+
+
+def save_revoked_jti(jti: str, expires_at: float) -> None:
+    get_store().save_revoked_jti(jti, expires_at)
+
+
+def is_jti_revoked(jti: str) -> bool:
+    return get_store().is_jti_revoked(jti)
+
+
+def set_service_authorization(
+    user_id: str, service_name: str, statut: str = "actif"
+) -> None:
+    get_store().set_service_authorization(user_id, service_name, statut)
+
+
+def is_service_authorized(user_id: str, service_name: str) -> bool:
+    return get_store().is_service_authorized(user_id, service_name)
+
+
+def add_webauthn_credential(
+    user_id: str,
+    credential_id: str,
+    public_key: bytes,
+    sign_count: int,
+    transports: Optional[List[str]] = None,
+) -> bool:
+    return get_store().add_webauthn_credential(
+        user_id, credential_id, public_key, sign_count, transports
+    )
+
+
+def get_webauthn_credentials(user_id: str) -> List[Dict[str, Any]]:
+    return get_store().get_webauthn_credentials(user_id)
+
+
+def update_webauthn_sign_count(credential_id: str, ancien: int, nouveau: int) -> bool:
+    return get_store().update_webauthn_sign_count(credential_id, ancien, nouveau)

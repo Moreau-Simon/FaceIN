@@ -13,18 +13,20 @@ services:
     container_name: facein-postgres
     restart: always
     environment:
-      POSTGRES_DB: facein
-      POSTGRES_USER: facein_user
-      POSTGRES_PASSWORD: facein_password
+      POSTGRES_DB: ${POSTGRES_DB:-facein}
+      POSTGRES_USER: ${POSTGRES_USER:-facein_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-facein_password}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      # Scripts d'initialisation PostgreSQL (exécutés dans l'ordre alphabétique,
+      # uniquement à la création du volume postgres_data)
+      - ./database:/docker-entrypoint-initdb.d:ro
     networks:
       - reseau-verification
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U facein_user -d facein"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-facein_user} -d ${POSTGRES_DB:-facein}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -44,10 +46,12 @@ services:
       - TLS_CA_CERT=/app/certs/ca.crt
       - TLS_CERT=/app/certs/node-a.crt
       - TLS_KEY=/app/certs/node-a.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-a.crt:/app/certs/node-a.crt:ro
       - ./certs/node-a.key:/app/certs/node-a.key:ro
+      - node_a_data:/app/data
     networks:
       - reseau-verification
 
@@ -66,10 +70,12 @@ services:
       - TLS_CA_CERT=/app/certs/ca.crt
       - TLS_CERT=/app/certs/node-b.crt
       - TLS_KEY=/app/certs/node-b.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-b.crt:/app/certs/node-b.crt:ro
       - ./certs/node-b.key:/app/certs/node-b.key:ro
+      - node_b_data:/app/data
     networks:
       - reseau-verification
 
@@ -88,10 +94,12 @@ services:
       - TLS_CA_CERT=/app/certs/ca.crt
       - TLS_CERT=/app/certs/node-c.crt
       - TLS_KEY=/app/certs/node-c.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-c.crt:/app/certs/node-c.crt:ro
       - ./certs/node-c.key:/app/certs/node-c.key:ro
+      - node_c_data:/app/data
     networks:
       - reseau-verification
 
@@ -103,23 +111,29 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      node-a:
+      db:
         condition: service_healthy
-      node-b:
-        condition: service_healthy
-      node-c:
-        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
     environment:
+      - STORE_BACKEND=postgres
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
+      - JWT_ENV=${JWT_ENV:-development}
+      - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+      # Secret des défis de vie et des passkeys (vide en dev : secret aléatoire par processus)
+      - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:-}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-http://localhost:3000}
       - TLS_ENABLED=true
       - TLS_CA_CERT=/app/certs/ca.crt
       - TLS_CERT=/app/certs/api-gateway.crt
       - TLS_KEY=/app/certs/api-gateway.key
-      - DATABASE_URL=postgresql://facein_user:facein_password@db:5432/facein
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-facein_user}:${POSTGRES_PASSWORD:-facein_password}@db:5432/${POSTGRES_DB:-facein}
       - DB_HOST=db
       - DB_PORT=5432
-      - DB_NAME=facein
-      - DB_USER=facein_user
-      - DB_PASSWORD=facein_password
+      - DB_NAME=${POSTGRES_DB:-facein}
+      - DB_USER=${POSTGRES_USER:-facein_user}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-facein_password}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
@@ -145,3 +159,6 @@ networks:
 
 volumes:
   postgres_data:
+  node_a_data:
+  node_b_data:
+  node_c_data:

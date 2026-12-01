@@ -6,30 +6,22 @@ calculé côté client sur son vecteur de référence (128 dimensions).
 """
 
 import logging
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Request, status
 
 try:
-    from services.store import save_commitment, user_exists
+    from models import RegisterRequest, RegisterResponse
+    from services.grpc_bridge import propagate_commitment_to_nodes
+    from services.rate_limiter import enforce_rate_limit
+    from services.store import register_new_commitment, user_exists
 except ImportError:
-    from api.services.store import save_commitment, user_exists
+    from api.models import RegisterRequest, RegisterResponse
+    from api.services.grpc_bridge import propagate_commitment_to_nodes
+    from api.services.rate_limiter import enforce_rate_limit
+    from api.services.store import register_new_commitment, user_exists
 
 logger = logging.getLogger("facein.routes.register")
 
 router = APIRouter()
-
-
-class RegisterRequest(BaseModel):
-    user_id: str = Field(..., description="Identifiant unique de l'utilisateur")
-    commitment: str = Field(
-        ...,
-        description="Empreinte cryptographique Poseidon de référence calculée localement",
-    )
-
-
-class RegisterResponse(BaseModel):
-    success: bool
-    message: str
 
 
 @router.post(
@@ -39,30 +31,57 @@ class RegisterResponse(BaseModel):
     summary="Enregistrement d'un utilisateur",
     description="Enregistre l'engagement biométrique de référence. Échoue avec 409 si l'identifiant existe déjà.",
 )
-def register(payload: RegisterRequest) -> RegisterResponse:
+def register(payload: RegisterRequest, request: Request = None) -> RegisterResponse:
+    if request is not None:
+        enforce_rate_limit(request, endpoint_name="register", default_max_requests=10)
+
     user_id = payload.user_id.strip()
     commitment = payload.commitment.strip()
 
-    if not user_id or not commitment:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Les champs 'user_id' et 'commitment' ne peuvent pas être vides.",
-        )
+    conflit = HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=f"L'utilisateur '{user_id}' est déjà enregistré.",
+    )
 
+    # Pré-contrôle rapide (non suffisant seul face aux requêtes concurrentes)
     if user_exists(user_id):
         logger.warning("Tentative d'enregistrement d'un utilisateur déjà existant : '%s'", user_id)
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"L'utilisateur '{user_id}' est déjà enregistré.",
-        )
+        raise conflit
 
     try:
-        save_commitment(user_id, commitment)
+        # Création atomique : une seule inscription concurrente du même identifiant réussit
+        cree = register_new_commitment(user_id, commitment)
     except Exception as exc:
-        logger.error("Erreur lors de la sauvegarde de l'engagement pour '%s' : %s", user_id, exc)
+        logger.error("Erreur lors de la sauvegarde de l'engagement pour '%s' : %s", user_id, type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Erreur interne lors de l'enregistrement.",
+        )
+
+    if not cree:
+        logger.warning("Inscription concurrente refusée, identifiant déjà créé : '%s'", user_id)
+        raise conflit
+
+    # Propagation explicite et sécurisée vers le réseau de nœuds de vérification
+    try:
+        prop_res = propagate_commitment_to_nodes(user_id, commitment)
+        if prop_res.get("quorum"):
+            logger.info(
+                "[%s] Engagement propagé avec succès aux nœuds (%s)",
+                user_id,
+                prop_res.get("majority"),
+            )
+        else:
+            logger.warning(
+                "[%s] Quorum de propagation non atteint aux nœuds (%s) - sera synchronisé au rattrapage",
+                user_id,
+                prop_res.get("majority"),
+            )
+    except Exception as exc:
+        logger.warning(
+            "[%s] Erreur non bloquante lors de la propagation gRPC aux nœuds : %s",
+            user_id,
+            exc,
         )
 
     logger.info("Nouvel utilisateur enregistré avec succès : '%s'", user_id)

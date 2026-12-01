@@ -2,45 +2,130 @@
 Route d'authentification biométrique ZKP avec consensus décentralisé.
 
 Valide la preuve mathématique Groth16 sans révéler le vecteur facial,
-vérifie l'engagement Poseidon enregistré et consulte le réseau de pairs gRPC.
+et consulte le réseau de pairs gRPC pour le consensus distribué.
+
+Architecture nonce :
+- Le nonce est géré UNIQUEMENT par les nœuds gRPC (autorité unique).
+- L'API ne stocke PAS le nonce et ne l'appelle PAS verify_nonce() localement.
+- La consommation du nonce est ATOMIQUE dans VerifierPreuve() côté nœud :
+  vérification propriétaire + service_cible + expiry AVANT suppression.
+- L'API valide uniquement le FORMAT du nonce (64 hex chars) avant l'envoi gRPC.
+
+Contrôles de présence (chantier 11) :
+- Rapport de défis de vie OBLIGATOIRE, lié au nonce/utilisateur/service par HMAC
+  (services/liveness.py). Il garantit l'association à la session, pas l'exécution
+  réelle des défis : il est produit par le navigateur.
+- Assertion WebAuthn OBLIGATOIRE dès que le compte possède une passkey active
+  (services/webauthn_service.py) : attestation matérielle avec vérification de
+  l'utilisateur, challenge dérivé du nonce.
 """
 
 import json
 import logging
-from typing import Any, Optional
-from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Request, status
 
 try:
+    from models import AuthenticateRequest, AuthenticateResponse
     from services.grpc_bridge import verify_on_nodes
     from services.jwt_manager import generate_token
-    from services.store import get_commitment, verify_nonce
-    from services.zkp_verifier import verify_proof
+    from services.rate_limiter import enforce_rate_limit
+    from services.liveness import SERVICE_CIBLE, verifier_rapport
+    from services.store import (
+        get_commitment,
+        get_webauthn_credentials,
+        is_service_authorized,
+        update_webauthn_sign_count,
+    )
+    from services.webauthn_service import ErreurWebAuthn, verifier_assertion
+    from services.zkp_verifier import (
+        DEFAULT_SEUIL_MAX,
+        validate_public_signals_integrity,
+        verify_proof,
+    )
 except ImportError:
+    from api.models import AuthenticateRequest, AuthenticateResponse
     from api.services.grpc_bridge import verify_on_nodes
     from api.services.jwt_manager import generate_token
-    from api.services.store import get_commitment, verify_nonce
-    from api.services.zkp_verifier import verify_proof
+    from api.services.rate_limiter import enforce_rate_limit
+    from api.services.liveness import SERVICE_CIBLE, verifier_rapport
+    from api.services.store import (
+        get_commitment,
+        get_webauthn_credentials,
+        is_service_authorized,
+        update_webauthn_sign_count,
+    )
+    from api.services.webauthn_service import ErreurWebAuthn, verifier_assertion
+    from api.services.zkp_verifier import (
+        DEFAULT_SEUIL_MAX,
+        validate_public_signals_integrity,
+        verify_proof,
+    )
 
 logger = logging.getLogger("facein.routes.authenticate")
 
 router = APIRouter()
 
+# Longueur attendue d'un nonce 256 bits encodé en hexadécimal
+NONCE_HEX_LENGTH = 64
 
-class AuthenticateRequest(BaseModel):
-    user_id: str = Field(..., description="Identifiant unique de l'utilisateur")
-    proof: dict[str, Any] = Field(..., description="Preuve Groth16 générée côté client (pi_a, pi_b, pi_c)")
-    public_signals: list[str] = Field(
-        ...,
-        description="Signaux publics du circuit : [0]=engagementAttendu, [1]=seuilMax",
+
+def _refus(raison: str, message: str) -> AuthenticateResponse:
+    return AuthenticateResponse(
+        success=False,
+        authenticated=False,
+        reason=raison,
+        raison_refus=raison,
+        message=message,
     )
-    nonce: str = Field(..., description="Nonce cryptographique reçu lors de l'étape de défi")
 
 
-class AuthenticateResponse(BaseModel):
-    authenticated: bool = Field(..., description="Indique si l'authentification a réussi")
-    token: Optional[str] = Field(None, description="Jeton JWT d'accès en cas de succès")
-    reason: Optional[str] = Field(None, description="Raison du refus en cas d'échec")
+def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -> Optional[AuthenticateResponse]:
+    """Défis de vie puis passkey. Retourne une réponse de refus, ou None si conforme."""
+    ok_liveness, err_liveness = verifier_rapport(user_id, nonce, payload.liveness)
+    if not ok_liveness:
+        logger.warning("[%s] Échec auth - Défis de vie : %s", user_id, err_liveness)
+        return _refus(err_liveness, "Échec de l'authentification : test de vie non conforme.")
+
+    try:
+        credentials = get_webauthn_credentials(user_id)
+    except Exception as exc:
+        logger.error("[%s] Erreur d'accès aux passkeys : %s", user_id, type(exc).__name__)
+        return _refus(
+            "Service de vérification des passkeys indisponible",
+            "Échec de l'authentification : erreur interne de vérification.",
+        )
+
+    if not credentials:
+        return None  # aucun appareil enregistré : ZKP + quorum + défis uniquement
+
+    try:
+        credential_id, ancien, nouveau = verifier_assertion(
+            user_id, nonce, SERVICE_CIBLE, payload.webauthn, credentials
+        )
+    except ErreurWebAuthn as exc:
+        logger.warning("[%s] Échec auth - Passkey : %s", user_id, exc)
+        return _refus(str(exc), "Échec de l'authentification : vérification de l'appareil refusée.")
+
+    try:
+        compteur_ok = update_webauthn_sign_count(credential_id, ancien, nouveau)
+    except Exception as exc:
+        logger.error("[%s] Erreur de mise à jour du compteur de passkey : %s", user_id, type(exc).__name__)
+        compteur_ok = False
+    if not compteur_ok:
+        logger.warning("[%s] Échec auth - Passkey utilisée simultanément ou compteur incohérent.", user_id)
+        return _refus(
+            "Vérification par passkey invalide",
+            "Échec de l'authentification : vérification de l'appareil refusée.",
+        )
+    return None
+
+
+def _mask_commitment(comm: Optional[str]) -> str:
+    """Masque un commitment pour protéger la vie privée dans les logs."""
+    if not comm or len(comm) < 16:
+        return "<masque>"
+    return f"{comm[:8]}...{comm[-6:]}"
 
 
 @router.post(
@@ -48,83 +133,148 @@ class AuthenticateResponse(BaseModel):
     response_model=AuthenticateResponse,
     summary="Authentification par preuve ZKP",
     description=(
-        "Authentifie un utilisateur en 6 étapes : vérification du nonce, recherche de l'engagement, "
-        "contrôle de cohérence de l'engagement public, vérification locale ZKP Groth16, "
-        "consensus distribué gRPC (2/3 des noeuds) et émission d'un jeton JWT."
+        "Authentifie un utilisateur en 4 étapes : validation du format du nonce, "
+        "vérification locale ZKP Groth16, consensus distribué gRPC (2/3 des nœuds — "
+        "inclut la consommation atomique du nonce et la vérification de l'engagement), "
+        "et émission d'un jeton JWT."
     ),
 )
-def authenticate(payload: AuthenticateRequest) -> AuthenticateResponse:
+def authenticate(payload: AuthenticateRequest, request: Request = None) -> AuthenticateResponse:
     user_id = payload.user_id.strip()
     nonce = payload.nonce.strip()
 
-    # Étape 1 : Vérifier la validité et la non-expiration du nonce
-    if not verify_nonce(nonce=nonce, user_id=user_id):
-        logger.warning("[%s] Échec auth - Étape 1 : Nonce invalide ou expiré.", user_id)
-        return AuthenticateResponse(
-            authenticated=False,
-            reason="Nonce invalide ou expiré",
+    if request is not None:
+        enforce_rate_limit(
+            request,
+            endpoint_name="auth",
+            default_max_requests=15,
+            identifier=user_id,
         )
 
-    # Étape 2 : Récupérer l'engagement enregistré pour cet utilisateur
-    stored_commitment = get_commitment(user_id=user_id)
-    if stored_commitment is None:
-        logger.warning("[%s] Échec auth - Étape 2 : Utilisateur non trouvé ou sans engagement.", user_id)
+    # Étape 1 : Validation du format du nonce (64 caractères hexadécimaux — nonce 256 bits)
+    # La consommation réelle et la vérification de propriété/expiry se font côté nœud gRPC.
+    # Rejeter ici les nonces malformés évite un appel réseau inutile.
+    if len(nonce) != NONCE_HEX_LENGTH or not all(c in "0123456789abcdefABCDEF" for c in nonce):
+        logger.warning("[%s] Échec auth - Étape 1 : Nonce malformé (%d chars).", user_id, len(nonce))
         return AuthenticateResponse(
+            success=False,
             authenticated=False,
-            reason="Utilisateur non trouvé ou engagement absent",
+            reason="Nonce malformé (attendu : 64 caractères hexadécimaux)",
+            raison_refus="Nonce malformé",
+            message="Échec de l'authentification : le défi cryptographique est malformé.",
         )
 
-    # Étape 3 : Vérifier que public_signals[0] correspond à l'engagement enregistré
-    # Le circuit circom sort l'engagement calculé sur vecteurOriginal en premier signal public
-    if not payload.public_signals or str(payload.public_signals[0]).strip() != str(stored_commitment).strip():
-        logger.warning(
-            "[%s] Échec auth - Étape 3 : Incohérence d'engagement (attendu=%s, reçu=%s).",
-            user_id,
-            stored_commitment,
-            payload.public_signals[0] if payload.public_signals else None,
-        )
+    # Étape 2 : Vérification de l'utilisateur et validation stricte des signaux publics
+    expected_commitment = get_commitment(user_id)
+    if not expected_commitment:
+        logger.warning("[%s] Échec auth : utilisateur non inscrit ou engagement introuvable.", user_id)
         return AuthenticateResponse(
+            success=False,
             authenticated=False,
-            reason="L'engagement public ne correspond pas à l'engagement enregistré",
+            reason="Utilisateur non enregistré ou engagement introuvable",
+            raison_refus="Engagement introuvable",
+            message="Échec de l'authentification : utilisateur non enregistré.",
         )
 
-    # Étape 4 : Appel local du vérificateur ZKP snarkjs
-    is_zkp_valid = verify_proof(
-        proof=payload.proof,
+    ok_signals, err_signals = validate_public_signals_integrity(
         public_signals=payload.public_signals,
+        expected_commitment=expected_commitment,
+        nonce_hex=nonce,
+        max_threshold=DEFAULT_SEUIL_MAX,
     )
-    if not is_zkp_valid:
-        logger.warning("[%s] Échec auth - Étape 4 : Preuve ZKP invalide.", user_id)
+    if not ok_signals:
+        logger.warning("[%s] Échec auth - Signaux publics ZKP non conformes : %s", user_id, err_signals)
         return AuthenticateResponse(
+            success=False,
+            authenticated=False,
+            reason=err_signals,
+            raison_refus=err_signals,
+            message="Échec de l'authentification : signaux publics ZKP non conformes.",
+        )
+
+    # Étape 2 bis : Présence réelle (défis de vie liés à la session + passkey si enregistrée)
+    refus_presence = _verifier_presence(user_id, nonce, payload)
+    if refus_presence is not None:
+        return refus_presence
+
+    # Étape 3 : Vérification locale de la preuve ZKP (pré-filtre rapide)
+    try:
+        is_zkp_valid = verify_proof(
+            proof=payload.proof,
+            public_signals=payload.public_signals,
+        )
+    except Exception as exc:
+        logger.error("[%s] Erreur interne lors de la vérification ZKP : %s", user_id, type(exc).__name__)
+        is_zkp_valid = False
+
+    if not is_zkp_valid:
+        logger.warning("[%s] Échec auth - Étape 3 : Preuve ZKP invalide.", user_id)
+        return AuthenticateResponse(
+            success=False,
             authenticated=False,
             reason="Échec de la vérification locale de la preuve ZKP",
+            raison_refus="Échec de la vérification locale de la preuve ZKP",
+            message="Échec de l'authentification : preuve mathématique ZKP invalide.",
         )
 
-    # Étape 5 : Appel des noeuds gRPC pour consensus (majorité 2/3 requise)
+    # Étape 4 : Consensus distribué gRPC (2/3 des nœuds requis).
+    # C'est ici que le nœud :
+    #   - consomme le nonce de façon atomique (check propriétaire + service + expiry AVANT pop)
+    #   - vérifie l'engagement enregistré vs public_signals[0]
+    #   - revérifie la preuve ZKP via snarkjs
+    # Les signaux publics transmis : [engagementAttendu, seuilMax, nonceHi, nonceLo]
     proof_json_str = json.dumps(payload.proof)
-    consensus_result = verify_on_nodes(
-        user_id=user_id,
-        proof_json_str=proof_json_str,
-        nonce=nonce,
-        public_signals=payload.public_signals,
-    )
+    try:
+        consensus_result = verify_on_nodes(
+            user_id=user_id,
+            proof_json_str=proof_json_str,
+            nonce=nonce,
+            public_signals=payload.public_signals,
+        )
+    except Exception as exc:
+        logger.error("[%s] Erreur de communication avec le réseau gRPC : %s", user_id, type(exc).__name__)
+        consensus_result = {"consensus": False, "majority": "0/3", "reason": "Erreur réseau gRPC"}
 
     if not consensus_result.get("consensus", False):
         logger.warning(
-            "[%s] Échec auth - Étape 5 : Consensus non atteint (%s).",
+            "[%s] Échec auth - Étape 4 : Consensus non atteint (%s).",
             user_id,
             consensus_result.get("majority"),
         )
         return AuthenticateResponse(
+            success=False,
             authenticated=False,
             reason="Consensus non atteint par le réseau de pairs",
+            raison_refus=consensus_result.get("reason") or "Consensus non atteint par le réseau de pairs",
+            message="Échec de l'authentification : le quorum de vérification n'a pas été atteint.",
         )
 
-    # Étape 6 : Génération et émission du jeton d'accès JWT
-    token = generate_token(user_id=user_id)
+    # Étape 5 : Vérification d'autorisation de service et génération du jeton JWT
+    service_cible = getattr(payload, "service_cible", None) or None
+    if service_cible and not is_service_authorized(user_id, service_cible):
+        logger.warning("[%s] Échec auth : accès au service '%s' non autorisé.", user_id, service_cible)
+        return AuthenticateResponse(
+            success=False,
+            authenticated=False,
+            reason=f"Accès au service '{service_cible}' non autorisé",
+            raison_refus="Accès service refusé",
+            message="Échec de l'authentification : accès au service cible non autorisé.",
+        )
+
+    try:
+        token = generate_token(user_id=user_id, audience=service_cible)
+    except Exception as exc:
+        logger.error("[%s] Erreur lors de la génération du JWT : %s", user_id, type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erreur interne lors de la finalisation de la session.",
+        )
+
     logger.info("[%s] Authentification réussie avec succès. Jeton émis.", user_id)
 
     return AuthenticateResponse(
+        success=True,
         authenticated=True,
         token=token,
+        message="Authentification réussie",
     )

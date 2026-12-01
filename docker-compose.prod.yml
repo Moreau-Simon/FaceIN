@@ -1,0 +1,70 @@
+# Surcharge Docker Compose pour l'environnement de PRODUCTION.
+# Usage : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Exigences :
+# - Toutes les variables sensibles (POSTGRES_PASSWORD, JWT_SECRET_KEY,
+#   FACEIN_CHALLENGE_SECRET) et la configuration WebAuthn sont OBLIGATOIRES.
+# - Le port PostgreSQL n'est pas exposé sur l'hôte.
+# - Aucun mode mock ZKP n'est autorisé : FACEIN_ENV=production fait refuser le
+#   démarrage de l'API et des nœuds si MOCK_ZKP_VERIFICATION est actif.
+# - Les votes de consensus ne sont jamais simulés (aucun chemin de simulation dans le code).
+# - La CA et les certificats doivent être régénérés hors dépôt Git (voir nodes/README.md).
+
+services:
+  db:
+    ports: !reset []
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis en production}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis en production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
+    security_opt:
+      - no-new-privileges:true
+
+  node-a:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  node-b:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  node-c:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - STORE_BACKEND=postgres
+      - JWT_ENV=production
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis en production}
+      - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
+      - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+      - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:?FACEIN_CHALLENGE_SECRET requis en production}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:?WEBAUTHN_RP_ID requis en production}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:?WEBAUTHN_ORIGINS (https) requis en production}
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER requis}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@db:5432/${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_USER=${POSTGRES_USER:?POSTGRES_USER requis}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+    # security_opt no-new-privileges déjà défini dans docker-compose.yml
