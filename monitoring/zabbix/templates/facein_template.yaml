@@ -3196,12 +3196,6 @@ zabbix_export:
           value: docker
         - tag: service
           value: facein
-        trigger_prototypes:
-        - uuid: a935295e2eac45418af9b20df226a124
-          expression: change(/Template FaceIN Advanced Monitoring/facein.docker.restarts[{#SERVICE}])>0
-          name: 'Conteneur {#SERVICE} : redémarré automatiquement (politique restart)'
-          priority: INFO
-          manual_close: 'YES'
       - uuid: 78a7f8d96cbb49f399185d070f038d6c
         name: 'Conteneur {#SERVICE} : durée de fonctionnement'
         type: DEPENDENT
@@ -3230,9 +3224,12 @@ zabbix_export:
           expression: change(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])<0
           name: 'Conteneur {#SERVICE} : redémarré ou recréé'
           priority: INFO
+          recovery_mode: RECOVERY_EXPRESSION
+          recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
           dependencies:
           - name: 'Conteneur {#SERVICE} : redémarré automatiquement (politique restart)'
             expression: change(/Template FaceIN Advanced Monitoring/facein.docker.restarts[{#SERVICE}])>0
+            recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
           manual_close: 'YES'
       - uuid: 87736c20684f46df990d2623babe12e8
         name: 'Conteneur {#SERVICE} : CPU (% d''un cœur)'
@@ -3343,6 +3340,14 @@ zabbix_export:
           expression: last(/Template FaceIN Advanced Monitoring/facein.docker.oom[{#SERVICE}])=1
           name: 'Conteneur {#SERVICE} : arrêté par manque de mémoire (OOM)'
           priority: HIGH
+      trigger_prototypes:
+      - uuid: a935295e2eac45418af9b20df226a124
+        expression: change(/Template FaceIN Advanced Monitoring/facein.docker.restarts[{#SERVICE}])>0
+        name: 'Conteneur {#SERVICE} : redémarré automatiquement (politique restart)'
+        priority: INFO
+        recovery_mode: RECOVERY_EXPRESSION
+        recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
+        manual_close: 'YES'
       lifetime_type: DELETE_AFTER
       lifetime: 7d
       enabled_lifetime_type: DISABLE_IMMEDIATELY
@@ -3608,11 +3613,11 @@ zabbix_export:
           value: facein
         value_type: CHAR
         trends: '0'
-        trigger_prototypes:
-        - uuid: badd4b3354634539b5a4d1b2129afce4
-          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.fichier[{#ENDPOINT}])="inconnu"
-          name: 'TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés'
-          priority: WARNING
+      trigger_prototypes:
+      - uuid: badd4b3354634539b5a4d1b2129afce4
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.fichier[{#ENDPOINT}])="inconnu" and last(/Template FaceIN Advanced Monitoring/facein.tls.handshake[{#ENDPOINT}])=1
+        name: 'TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés'
+        priority: WARNING
       lifetime_type: DELETE_AFTER
       lifetime: 7d
       enabled_lifetime_type: DISABLE_IMMEDIATELY
@@ -3704,6 +3709,9 @@ zabbix_export:
     - macro: '{$FACEIN.CONTAINER.MEM.WARN}'
       value: '90'
       description: Mémoire d'un conteneur (% de sa limite)
+    - macro: '{$FACEIN.CONTAINER.RECENT}'
+      value: '600'
+      description: Durée (s) pendant laquelle un redémarrage reste signalé
     - macro: '{$FACEIN.CPU.WARN}'
       value: '85'
       description: CPU de l'hôte (%)

@@ -90,7 +90,14 @@ def declencheur(cle_unique, expression, nom, priorite, description="", dependanc
     if description:
         t["description"] = description
     if dependances:
-        t["dependencies"] = [{"name": n, "expression": e} for n, e in dependances]
+        # (nom, expression) ou (nom, expression, expression de rétablissement) : Zabbix
+        # identifie le déclencheur visé par ces trois champs.
+        t["dependencies"] = []
+        for d in dependances:
+            reference = {"name": d[0], "expression": d[1]}
+            if len(d) > 2:
+                reference["recovery_expression"] = d[2]
+            t["dependencies"].append(reference)
     if fermeture_manuelle:
         t["manual_close"] = "YES"
     return t
@@ -483,6 +490,9 @@ items += [
     dep("docker", "facein.docker.unhealthy", "Docker : conteneurs « unhealthy »", "$.unhealthy"),
 ]
 C = "$.containers[?(@.service=='{#SERVICE}')]"
+# Un redémarrage reste signalé {$FACEIN.CONTAINER.RECENT} secondes (sinon l'alerte
+# se fermerait à la collecte suivante, une minute plus tard, sans être vue).
+RECUPERATION_REDEMARRAGE = f"last(/{T}/facein.docker.uptime[{{#SERVICE}}])>{{$FACEIN.CONTAINER.RECENT}}"
 CONT_DOWN = ("Conteneur {#SERVICE} : arrêté", f"{last('facein.docker.running[{#SERVICE}]')}=0")
 regles.append({
     "uuid": uid("lld", "docker"), "name": "Découverte des conteneurs FaceIN", "type": "DEPENDENT",
@@ -502,15 +512,17 @@ regles.append({
             C + ".restart_count.first()", triggers=[
                 declencheur("docker-restart", f"change(/{T}/facein.docker.restarts[{{#SERVICE}}])>0",
                             "Conteneur {#SERVICE} : redémarré automatiquement (politique restart)", "INFO",
-                            fermeture_manuelle=True)]),
+                            fermeture_manuelle=True, recuperation=RECUPERATION_REDEMARRAGE)]),
         # La durée de fonctionnement qui diminue signale un redémarrage ou une
         # recréation (manuelle ou non) ; rien n'est signalé à la première découverte.
         dep("docker", "facein.docker.uptime[{#SERVICE}]", "Conteneur {#SERVICE} : durée de fonctionnement",
             C + ".uptime_s.first()", units="s", triggers=[
                 declencheur("docker-recent", f"change(/{T}/facein.docker.uptime[{{#SERVICE}}])<0",
                             "Conteneur {#SERVICE} : redémarré ou recréé", "INFO", fermeture_manuelle=True,
+                            recuperation=RECUPERATION_REDEMARRAGE,
                             dependances=[("Conteneur {#SERVICE} : redémarré automatiquement (politique restart)",
-                                          f"change(/{T}/facein.docker.restarts[{{#SERVICE}}])>0")])]),
+                                          f"change(/{T}/facein.docker.restarts[{{#SERVICE}}])>0",
+                                          RECUPERATION_REDEMARRAGE)])]),
         dep("docker", "facein.docker.cpu[{#SERVICE}]", "Conteneur {#SERVICE} : CPU (% d'un cœur)",
             C + ".cpu_ns_total.first()", value_type="FLOAT", units="%",
             etapes=[{"type": "CHANGE_PER_SECOND", "parameters": [""]},
@@ -589,7 +601,9 @@ regles.append({
         dep("tls", "facein.tls.fichier[{#ENDPOINT}]", "TLS {#ENDPOINT} : fichier du certificat servi",
             EP + ".fichier.first()", value_type="CHAR", nullable=False,
             etapes=[{"type": "JAVASCRIPT", "parameters": ["return value === 'null' ? 'inconnu' : value;"]}],
-            triggers=[declencheur("tls-inconnu", f"last(/{T}/facein.tls.fichier[{{#ENDPOINT}}])=\"inconnu\"",
+            # Seulement si la poignée de main a réussi : un service arrêté ne sert aucun certificat
+            triggers=[declencheur("tls-inconnu", f"last(/{T}/facein.tls.fichier[{{#ENDPOINT}}])=\"inconnu\" and "
+                                  f"{last('facein.tls.handshake[{#ENDPOINT}]')}=1",
                                   "TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés", "WARNING")]),
     ],
 })
@@ -654,6 +668,7 @@ MACROS = [
     ('{$FACEIN.HAPROXY.DOWN.MAX:"patroni_replicas"}', "1",
      "Le leader est DOWN dans patroni_replicas (il n'est pas réplica) : 1 serveur DOWN normal"),
     ("{$FACEIN.CONTAINER.MEM.WARN}", "90", "Mémoire d'un conteneur (% de sa limite)"),
+    ("{$FACEIN.CONTAINER.RECENT}", "600", "Durée (s) pendant laquelle un redémarrage reste signalé"),
     ("{$FACEIN.CPU.WARN}", "85", "CPU de l'hôte (%)"),
     ("{$FACEIN.MEM.AVAILABLE.MIN}", "10", "Mémoire disponible minimale de l'hôte (%)"),
     ("{$FACEIN.DISK.WARN}", "85", "Disque utilisé : avertissement (%)"),
@@ -745,7 +760,7 @@ def ranger_declencheurs():
     """Un déclencheur sur plusieurs items va au niveau du modèle ou de la règle LLD."""
     for item in items:
         for t in list(item.get("triggers", [])):
-            if len(cles_expression(t["expression"])) > 1:
+            if len(cles_expression(t["expression"]) | cles_expression(t.get("recovery_expression", ""))) > 1:
                 item["triggers"].remove(t)
                 triggers_globaux.append(t)
         if "triggers" in item and not item["triggers"]:
@@ -753,7 +768,7 @@ def ranger_declencheurs():
     for regle in regles:
         for proto in regle.get("item_prototypes", []):
             for t in list(proto.get("triggers", [])):
-                if len(cles_expression(t["expression"])) > 1:
+                if len(cles_expression(t["expression"]) | cles_expression(t.get("recovery_expression", ""))) > 1:
                     proto["triggers"].remove(t)
                     regle.setdefault("trigger_prototypes", []).append(t)
             # Sous un prototype d'item, la balise d'export est « trigger_prototypes »

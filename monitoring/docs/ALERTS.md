@@ -21,6 +21,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | `{$FACEIN.HAPROXY.DOWN.MAX:"patroni_primary"}` | `2` | Devant Patroni, seul le leader est UP dans patroni_primary : 2 serveurs DOWN normaux |
 | `{$FACEIN.HAPROXY.DOWN.MAX:"patroni_replicas"}` | `1` | Le leader est DOWN dans patroni_replicas (il n'est pas réplica) : 1 serveur DOWN normal |
 | `{$FACEIN.CONTAINER.MEM.WARN}` | `90` | Mémoire d'un conteneur (% de sa limite) |
+| `{$FACEIN.CONTAINER.RECENT}` | `600` | Durée (s) pendant laquelle un redémarrage reste signalé |
 | `{$FACEIN.CPU.WARN}` | `85` | CPU de l'hôte (%) |
 | `{$FACEIN.MEM.AVAILABLE.MIN}` | `10` | Mémoire disponible minimale de l'hôte (%) |
 | `{$FACEIN.DISK.WARN}` | `85` | Disque utilisé : avertissement (%) |
@@ -114,7 +115,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | HAProxy {#INSTANCE}/{#PROXY} : erreurs HTTP 5xx répétées | `min(/facein.haproxy.backend.5xx_rate[{#INSTANCE},{#PROXY}],5m)>{$FACEIN.HTTP.5XX.WARN}` | — |
 | Conteneur {#SERVICE} : mémoire élevée (> {$FACEIN.CONTAINER.MEM.WARN} % de la limite) | `min(/facein.docker.mem_pct[{#SERVICE}],5m)>{$FACEIN.CONTAINER.MEM.WARN}` | — |
 | Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.WARN} jours | `last(/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.WARN}` | Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.HIGH} jours |
-| TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés | `last(/facein.tls.fichier[{#ENDPOINT}])="inconnu"` | — |
+| TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés | `last(/facein.tls.fichier[{#ENDPOINT}])="inconnu" and last(/facein.tls.handshake[{#ENDPOINT}])=1` | — |
 
 ## Information (6)
 
@@ -124,5 +125,5 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | PostgreSQL : bascule Patroni (changement de timeline / de leader) | `change(/facein.patroni.timeline)>0` | — |
 | etcd : changement de leader | `change(/facein.etcd.leader_changes)>0` | — |
 | PostgreSQL {#MEMBER} : changement de rôle | `change(/facein.patroni.role[{#MEMBER}])=1` | — |
-| Conteneur {#SERVICE} : redémarré automatiquement (politique restart) | `change(/facein.docker.restarts[{#SERVICE}])>0` | — |
 | Conteneur {#SERVICE} : redémarré ou recréé | `change(/facein.docker.uptime[{#SERVICE}])<0` | Conteneur {#SERVICE} : redémarré automatiquement (politique restart) |
+| Conteneur {#SERVICE} : redémarré automatiquement (politique restart) | `change(/facein.docker.restarts[{#SERVICE}])>0` | — |

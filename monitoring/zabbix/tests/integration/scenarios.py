@@ -50,8 +50,20 @@ class Zabbix:
         items = self.appel("item.get", {"hostids": self.hostid, "filter": {"type": "0"}, "output": ["itemid"]})
         self.appel("task.create", [{"type": 6, "request": {"itemid": i["itemid"]}} for i in items])
 
-    def problemes(self):
-        return self.appel("problem.get", {"hostids": self.hostid, "output": ["name", "severity"]})
+    def alertes_visibles(self):
+        """Alertes telles que l'interface les affiche : déclencheurs actifs (non désactivés)
+        en état PROBLÈME. problem.get renverrait aussi les problèmes de déclencheurs
+        désactivés (ex. ressource disparue de la découverte), que l'interface masque."""
+        return [t["description"] for t in self.appel("trigger.get", {
+            "hostids": self.hostid, "monitored": True, "filter": {"value": 1},
+            "expandDescription": True, "output": ["description"]})]
+
+    def fermer(self, texte):
+        """Ferme à la main les problèmes dont le nom contient texte (déclencheurs à fermeture manuelle)."""
+        evenements = [p["eventid"] for p in self.appel("problem.get", {"hostids": self.hostid, "output": ["eventid", "name"]})
+                      if texte in p["name"]]
+        if evenements:
+            self.appel("event.acknowledge", {"eventids": evenements, "action": 1, "message": "Test d'intégration"})
 
     def macro_hote(self, macro, valeur=None):
         existantes = self.appel("usermacro.get", {"hostids": self.hostid, "filter": {"macro": macro},
@@ -87,8 +99,7 @@ def attendre(z, condition, delai, libelle):
     while time.time() - debut < delai:
         z.verifier_maintenant()
         time.sleep(20)
-        noms = [p["name"] for p in z.problemes()]
-        if condition(noms):
+        if condition(z.alertes_visibles()):
             print(f"    ✓ {libelle} ({int(time.time() - debut)} s)")
             return True
     print(f"    ✗ {libelle} : non observé en {delai} s")
@@ -151,9 +162,11 @@ def scenarios(z):
         "disque": lambda: scenario(z, "9. Saturation disque (seuil abaissé à 1 % : simulation)",
                                    lambda: z.macro_hote("{$FACEIN.DISK.CRIT}", "1"),
                                    "Hôte : disque saturé", lambda: z.macro_hote("{$FACEIN.DISK.CRIT}")),
+        # L'alerte de redémarrage reste ouverte {$FACEIN.CONTAINER.RECENT} s (10 min) :
+        # le scénario vérifie aussi sa fermeture manuelle depuis l'API.
         "redemarrage": lambda: scenario(z, "10. Redémarrage d'un conteneur", lambda: docker("restart", nb),
                                         "Conteneur node-b : redémarré ou recréé",
-                                        lambda: None),
+                                        lambda: z.fermer("Conteneur node-b : redémarré ou recréé")),
     }
 
 
