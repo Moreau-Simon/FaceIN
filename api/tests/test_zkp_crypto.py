@@ -16,7 +16,7 @@ Couvre :
 - Mauvaise version de circuit (ancien circuit à 2 signaux publics)
 - Mauvaise clé de vérification (autre cérémonie)
 - Imposteur : impossible de calculer un témoin pour l'engagement d'autrui
-- Cohérence des clés du dépôt (frontend/circuit vs nodes/shared)
+- Cohérence des clés du dépôt (client_api/circuit vs nodes/shared)
 
 Les cas d'erreur d'exécution (timeout, snarkjs absent) restent testés par
 simulation de sous-processus, uniquement dans le sens du REFUS.
@@ -275,11 +275,11 @@ class TestZkpGroth16Reel(unittest.TestCase):
 class TestCoherenceClesDuDepot(unittest.TestCase):
     """
     Les clés livrées doivent provenir d'une même cérémonie et du circuit courant :
-    frontend/circuit/distance.zkey (prouveur) et nodes/shared/verification_key.json
+    client_api/circuit/distance.zkey (prouveur) et nodes/shared/verification_key.json
     (vérificateur API + nœuds).
     """
 
-    ZKEY = os.path.join(ROOT_DIR, "frontend", "circuit", "distance.zkey")
+    ZKEY = os.path.join(ROOT_DIR, "client_api", "circuit", "distance.zkey")
     VK_PARTAGEE = os.path.join(ROOT_DIR, "nodes", "shared", "verification_key.json")
 
     def setUp(self):
@@ -303,7 +303,7 @@ class TestCoherenceClesDuDepot(unittest.TestCase):
         self.assertEqual(
             self.vk_frontend["nPublic"],
             zkp_verifier.EXPECTED_PUBLIC_SIGNALS_COUNT,
-            "frontend/circuit/distance.zkey ne correspond pas au circuit courant "
+            "client_api/circuit/distance.zkey ne correspond pas au circuit courant "
             "(nombre de signaux publics différent) : régénérer les clés via circuits/build.sh",
         )
 
@@ -311,7 +311,7 @@ class TestCoherenceClesDuDepot(unittest.TestCase):
         self.assertEqual(
             self.vk_frontend,
             self.vk_partagee,
-            "nodes/shared/verification_key.json n'est pas issue de frontend/circuit/distance.zkey",
+            "nodes/shared/verification_key.json n'est pas issue de client_api/circuit/distance.zkey",
         )
 
 

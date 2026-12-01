@@ -26,7 +26,7 @@
 #   bd-store             Tests du store sur un PostgreSQL 16 réel
 #   bd-persistance       Données conservées après redémarrage du conteneur
 #
-# Frontend (frontend/ et partner-demo/)
+# Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
 #   front-references     Fichiers référencés par les pages HTML et config.js ;
 #                        avertissement pour les ressources CDN sans SRI
@@ -266,7 +266,7 @@ jobs:
         run: bash scripts/generate_test_zkp_artifacts.sh
 
       # Inclut TestCoherenceClesDuDepot : échoue tant que les clés livrées dans
-      # frontend/circuit et nodes/shared ne proviennent pas du circuit courant.
+      # client_api/circuit et nodes/shared ne proviennent pas du circuit courant.
       - name: Lancer les tests cryptographiques
         env:
           FACEIN_REQUIRE_REAL_ZKP: "1"
@@ -342,14 +342,14 @@ jobs:
           path: cles-ci
 
       # Les images API et nœuds copient nodes/shared/verification_key.json ; le
-      # frontend sert frontend/circuit. On y place les clés de CI cohérentes.
+      # service client_api sert client_api/circuit. On y place les clés de CI cohérentes.
       - name: Installer les clés de CI dans l'arborescence
         if: needs.circuits.result == 'success'
         run: |
           cp cles-ci/verification_key.json nodes/shared/verification_key.json
-          mkdir -p frontend/circuit circuits/build/distance_js
-          cp cles-ci/distance_js/distance.wasm frontend/circuit/distance.wasm
-          cp cles-ci/distance.zkey frontend/circuit/distance.zkey
+          mkdir -p client_api/circuit circuits/build/distance_js
+          cp cles-ci/distance_js/distance.wasm client_api/circuit/distance.wasm
+          cp cles-ci/distance.zkey client_api/circuit/distance.zkey
           cp cles-ci/distance_js/distance.wasm circuits/build/distance_js/distance.wasm
           cp cles-ci/distance.zkey circuits/build/distance.zkey
 
@@ -384,7 +384,7 @@ jobs:
             fi
           fi
 
-          if echo "$services" | grep -q '^frontend$'; then
+          if echo "$services" | grep -q '^client_api$'; then
             front_ok=0
             for tentative in $(seq 1 12); do
               if curl -fsS -o /dev/null http://localhost:3000/ \
@@ -395,10 +395,10 @@ jobs:
               sleep 5
             done
             if [ "$front_ok" -ne 1 ]; then
-              echo "::error::Frontend inaccessible sur le port 3000."
+              echo "::error::Pop-up client_api inaccessible sur le port 3000."
               exit 1
             fi
-            echo "Frontend en ligne."
+            echo "Pop-up client_api en ligne."
           fi
 
           attendus=$(echo "$services" | wc -l)
@@ -611,10 +611,10 @@ jobs:
           docker volume rm facein_ci_pgdata || true
 
   # ===========================================================================
-  # Frontend
+  # Pop-up client_api et site partenaire de démonstration
   # ===========================================================================
   front-syntaxe-js:
-    name: Frontend — syntaxe JavaScript
+    name: Pop-up — syntaxe JavaScript
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -626,7 +626,7 @@ jobs:
 
       - name: node --check
         run: |
-          fichiers=$(git ls-files 'frontend/js/*.js' 'partner-demo/js/*.js')
+          fichiers=$(git ls-files 'client_api/js/*.js' 'partner-demo/js/*.js')
           if [ -z "$fichiers" ]; then echo "Aucun module JavaScript."; exit 0; fi
           for fichier in $fichiers; do
             echo "-> $fichier"
@@ -635,7 +635,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   front-references:
-    name: Frontend — références des pages et de la configuration
+    name: Pop-up — références des pages et de la configuration
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -647,7 +647,7 @@ jobs:
 
       - name: Vérifier les fichiers référencés
         run: |
-          pages=$(git ls-files 'frontend/*.html' 'partner-demo/*.html')
+          pages=$(git ls-files 'client_api/*.html' 'partner-demo/*.html')
           if [ -z "$pages" ]; then echo "Aucune page HTML."; exit 0; fi
           python - $pages <<'EOF'
           import os, re, sys
@@ -684,10 +684,10 @@ jobs:
                   print(f"::warning file={page}::Ressource externe sans contrôle d'intégrité (SRI) : {ext}")
               print(f"{page} : {len(p.refs)} référence(s) locale(s) vérifiée(s)")
 
-          config = "frontend/js/config.js"
+          config = "client_api/js/config.js"
           if os.path.exists(config):
               for chemin in re.findall(r'"(\./[^"]+)"', open(config, encoding="utf-8").read()):
-                  if not os.path.exists(os.path.normpath(os.path.join("frontend", chemin))):
+                  if not os.path.exists(os.path.normpath(os.path.join("client_api", chemin))):
                       print(f"::error file={config}::Chemin configuré introuvable : {chemin}")
                       erreurs += 1
               print(f"{config} : chemins vérifiés")
@@ -696,7 +696,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   front-serveur:
-    name: Frontend — pages servies en HTTP
+    name: Pop-up — pages servies en HTTP
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -706,10 +706,10 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      # Même serveur que le service « frontend » de docker-compose.yml
+      # Même serveur que le service « client_api » de docker-compose.yml
       - name: Démarrer les serveurs statiques
         run: |
-          if [ -d frontend ]; then (cd frontend && python -m http.server 3000 > /tmp/frontend.log 2>&1 &); fi
+          if [ -d client_api ]; then (cd client_api && python -m http.server 3000 > /tmp/client_api.log 2>&1 &); fi
           if [ -d partner-demo ]; then (cd partner-demo && python -m http.server 3001 > /tmp/partner.log 2>&1 &); fi
           sleep 2
 
@@ -720,10 +720,10 @@ jobs:
             echo "$code $1"
             [ "$code" = "200" ]
           }
-          if [ -d frontend ]; then
+          if [ -d client_api ]; then
             verifier http://localhost:3000/
-            for fichier in $(git ls-files 'frontend/js/*.js' 'frontend/css/*.css' 'frontend/circuit/*' 'frontend/models/*'); do
-              verifier "http://localhost:3000/${fichier#frontend/}"
+            for fichier in $(git ls-files 'client_api/js/*.js' 'client_api/css/*.css' 'client_api/circuit/*' 'client_api/models/*'); do
+              verifier "http://localhost:3000/${fichier#client_api/}"
             done
           fi
           if [ -d partner-demo ]; then
