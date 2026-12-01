@@ -15,7 +15,14 @@ COPY patroni/post_bootstrap.sh /usr/local/bin/facein-post-bootstrap
 COPY patroni/entrypoint.py /usr/local/bin/facein-patroni-entrypoint.py
 COPY 01_schema.sql /usr/local/share/facein/01_schema.sql
 
-RUN chmod 0755 /usr/local/bin/facein-post-bootstrap
+# Fins de ligne LF garanties même si le dépôt a été extrait sous Windows en
+# CRLF : sinon « #!/bin/sh\r » est introuvable et le bootstrap Patroni échoue.
+RUN sed -i 's/\r$//' \
+        /etc/patroni.yml \
+        /usr/local/bin/facein-post-bootstrap \
+        /usr/local/bin/facein-patroni-entrypoint.py \
+        /usr/local/share/facein/01_schema.sql \
+    && chmod 0755 /usr/local/bin/facein-post-bootstrap
 
 USER postgres
 

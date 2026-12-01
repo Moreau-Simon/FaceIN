@@ -130,8 +130,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Secrets sans valeur par défaut : la configuration doit être refusée sans
+      # eux, puis acceptée avec des valeurs factices.
       - name: docker-compose.yml (développement)
-        run: docker compose config --quiet
+        run: |
+          if docker compose config --quiet 2> /tmp/erreur.log; then
+            echo "::error::docker-compose.yml accepte de démarrer sans ses secrets obligatoires."
+            exit 1
+          fi
+          echo "Refus attendu sans secrets : $(head -1 /tmp/erreur.log)"
+          POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
+          FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
+            docker compose config --quiet
+          echo "Configuration de développement valide."
 
       # Variables factices : vérifie seulement que la surcharge de production est
       # valide, qu'aucune variable obligatoire n'y manque et qu'aucune simulation
@@ -142,6 +153,7 @@ jobs:
           POSTGRES_DB: facein
           POSTGRES_USER: facein
           POSTGRES_PASSWORD: ci-factice
+          REPLICATION_PASSWORD: ci-factice-repl
           JWT_SECRET_KEY: ci-factice-0123456789abcdef0123456789abcdef
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           WEBAUTHN_RP_ID: facein.example
@@ -331,6 +343,11 @@ jobs:
     if: ${{ always() && needs.detect.result == 'success' && needs.circuits.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Secrets obligatoires de docker-compose.yml (valeurs de CI, jamais réutilisées)
+    env:
+      POSTGRES_PASSWORD: ci-e2e-postgres
+      REPLICATION_PASSWORD: ci-e2e-replication
+      FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 
@@ -358,47 +375,59 @@ jobs:
           bash scripts/generate-test-certs.sh
           echo "TLS_CA_CERT_HOST_PATH=./certs/ca.crt" >> "$GITHUB_ENV"
 
+      # NGINX est le seul point d'entrée (HTTPS) : certificat auto-signé de test
+      - name: Générer le certificat HTTPS de test de NGINX
+        run: |
+          mkdir -p certs/nginx
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost" \
+            -keyout certs/nginx/privkey.pem -out certs/nginx/fullchain.pem
+
       - name: Construire et démarrer la stack
-        env:
-          FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
         run: docker compose up -d --build
 
       - name: Health checks
         run: |
           services=$(docker compose config --services | sort -u)
 
-          if echo "$services" | grep -q '^api$'; then
-            api_ok=0
-            for tentative in $(seq 1 24); do
-              sante=$(curl -fsS http://localhost:8000/api/health || true)
-              if echo "$sante" | grep -q '"statut":"en_ligne"'; then
-                api_ok=1
-                break
-              fi
-              sleep 5
-            done
-            echo "Santé de l'API : $sante"
-            if [ "$api_ok" -ne 1 ]; then
-              echo "::error::L'API n'est pas en ligne (stockage, ZKP ou quorum) après 120 s."
-              exit 1
+          # Tout passe par NGINX (https://localhost), seul service publié.
+          https() { curl -fsS --cacert certs/nginx/fullchain.pem "$@"; }
+
+          api_ok=0
+          for tentative in $(seq 1 36); do
+            sante=$(https https://localhost/api/health || true)
+            if echo "$sante" | grep -q '"statut":"en_ligne"'; then
+              api_ok=1
+              break
             fi
+            sleep 5
+          done
+          echo "Santé de l'API (via NGINX et HAProxy) : $sante"
+          if [ "$api_ok" -ne 1 ]; then
+            echo "::error::L'API n'est pas en ligne (stockage, ZKP ou quorum) après 180 s."
+            exit 1
           fi
 
-          if echo "$services" | grep -q '^client_api$'; then
-            front_ok=0
-            for tentative in $(seq 1 12); do
-              if curl -fsS -o /dev/null http://localhost:3000/ \
-                && curl -fsS -o /dev/null http://localhost:3000/circuit/distance.wasm; then
-                front_ok=1
-                break
-              fi
-              sleep 5
-            done
-            if [ "$front_ok" -ne 1 ]; then
-              echo "::error::Pop-up client_api inaccessible sur le port 3000."
+          for chemin in /popup/ /popup/circuit/distance.wasm /demo/; do
+            if ! https -o /dev/null "https://localhost$chemin"; then
+              echo "::error::https://localhost$chemin inaccessible via NGINX."
               exit 1
             fi
-            echo "Pop-up client_api en ligne."
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
+          if [ "$code" != "308" ]; then
+            echo "::error::HTTP n'est pas redirigé vers HTTPS (code $code)."
+            exit 1
+          fi
+          echo "NGINX : API, pop-up, démo partenaire et redirection HTTPS conformes."
+
+          # Cluster PostgreSQL : un leader et deux réplicas
+          roles=$(docker compose exec -T pg-1 patronictl -c /tmp/patroni.yml list -f json \
+            | python3 -c "import json,sys; print(' '.join(sorted(m['Role'] for m in json.load(sys.stdin))))")
+          echo "Rôles Patroni : $roles"
+          if [ "$roles" != "Leader Replica Replica" ]; then
+            echo "::error::Cluster Patroni incomplet (attendu : 1 leader et 2 réplicas)."
+            exit 1
           fi
 
           attendus=$(echo "$services" | wc -l)
@@ -427,7 +456,8 @@ jobs:
         run: |
           (cd circuits && npm ci)
           python scripts/e2e_authentication.py \
-            --api http://localhost:8000/api \
+            --api https://localhost/api \
+            --cafile certs/nginx/fullchain.pem \
             --wasm circuits/build/distance_js/distance.wasm \
             --zkey circuits/build/distance.zkey
 
@@ -852,6 +882,12 @@ jobs:
     needs: [reseau-config, reseau-certificats]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # docker compose interpole tout le fichier, y compris les secrets de la base
+    # et de l'API, même pour ne démarrer que les nœuds.
+    env:
+      POSTGRES_PASSWORD: ci-reseau-postgres
+      REPLICATION_PASSWORD: ci-reseau-replication
+      FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 

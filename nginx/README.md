@@ -41,6 +41,7 @@ production n'est généré par le dépôt.
 | `/` | Page d'accueil statique servie par NGINX |
 | `/api/` | HAProxy API interne sur `haproxy-api:8000` |
 | `/popup/` | Service existant `client_api:3000` |
+| `/demo/` | Site partenaire de démonstration (`partner-demo/`), servi par NGINX |
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
 
 Les ports 8000, 3000, 5000 et 5001 ne sont pas publiés en production. Le port

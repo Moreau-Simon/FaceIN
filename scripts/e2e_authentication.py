@@ -33,6 +33,7 @@ import json
 import os
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,10 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GENERATEUR = os.path.join(ROOT_DIR, "circuits", "test", "generate_test_input.js")
 SNARKJS_LOCAL = os.path.join(ROOT_DIR, "circuits", "node_modules", ".bin")
 SEUIL_MAX = os.getenv("DISTANCE_THRESHOLD", "16000000")
+
+# Contexte TLS des appels HTTPS (option --cafile : certificat de test de NGINX).
+# None = vérification par les autorités du système.
+CONTEXTE_TLS = None
 
 echecs = []
 
@@ -61,7 +66,7 @@ def appel(methode: str, url: str, corps=None, timeout: float = 30.0):
         url, data=donnees, method=methode, headers={"Content-Type": "application/json"}
     )
     try:
-        with urllib.request.urlopen(requete, timeout=timeout) as reponse:
+        with urllib.request.urlopen(requete, timeout=timeout, context=CONTEXTE_TLS) as reponse:
             return reponse.status, json.loads(reponse.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as erreur:
         try:
@@ -127,11 +132,20 @@ def rapport_defis(reponse_nonce: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Test de bout en bout FaceIN")
-    parser.add_argument("--api", default="http://localhost:8000/api")
+    parser.add_argument("--api", default="https://localhost/api", help="URL de l'API (via NGINX)")
     parser.add_argument("--wasm", required=True)
     parser.add_argument("--zkey", required=True)
     parser.add_argument("--attente", type=int, default=120, help="délai max de disponibilité (s)")
+    parser.add_argument(
+        "--cafile",
+        help="certificat PEM à approuver pour HTTPS (ex. certificat auto-signé de test de NGINX)",
+    )
     args = parser.parse_args()
+
+    global CONTEXTE_TLS
+    if args.cafile:
+        # Le certificat reste vérifié (nom et signature) : seul ce certificat est ajouté.
+        CONTEXTE_TLS = ssl.create_default_context(cafile=args.cafile)
 
     if os.path.isdir(SNARKJS_LOCAL):
         os.environ["PATH"] = SNARKJS_LOCAL + os.pathsep + os.environ.get("PATH", "")

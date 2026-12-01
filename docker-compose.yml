@@ -18,7 +18,11 @@ x-api-common: &api-common
     - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
     - JWT_ENV=${JWT_ENV:-development}
     - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
-    - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:-}
+    # Secret HMAC des défis de vie et des passkeys : OBLIGATOIRE et identique sur
+    # api et api-2. Sans lui, chaque instance tire son propre secret et une
+    # connexion échoue dès que le nonce et l'authentification arrivent sur deux
+    # instances différentes (failover HAProxy).
+    - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:?FACEIN_CHALLENGE_SECRET requis dans .env (>= 32 caractères, identique pour toutes les instances)}
     - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
     - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-https://localhost}
     - TLS_ENABLED=true
@@ -265,6 +269,8 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/static:/usr/share/nginx/html:ro
+      # Site partenaire de démonstration, servi sur /demo/
+      - ./partner-demo:/usr/share/nginx/demo:ro
       - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/nginx/fullchain.pem:ro
       - ${NGINX_TLS_KEY_HOST_PATH:-./certs/nginx/privkey.pem}:/etc/nginx/privkey.pem:ro
     depends_on:

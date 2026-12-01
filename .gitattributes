@@ -1,0 +1,16 @@
+# Fins de ligne LF pour tous les fichiers exécutés ou lus dans les conteneurs
+# Linux. Sans cela, une extraction sous Windows (core.autocrlf=true) les
+# convertit en CRLF : un script commençant par « #!/bin/sh\r » ne s'exécute
+# plus (le cluster Patroni ne démarre pas) et les configurations peuvent
+# être mal lues.
+*.sh            text eol=lf
+*.py            text eol=lf
+*.sql           text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.cfg           text eol=lf
+*.conf          text eol=lf
+*.proto         text eol=lf
+Dockerfile      text eol=lf
+.dockerignore   text eol=lf
+.env.example    text eol=lf
