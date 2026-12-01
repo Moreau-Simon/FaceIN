@@ -1078,6 +1078,16 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
             res = api_main.health_check()
             self.assertEqual(res.statut, "degrade")
             self.assertFalse(res.zkp_ok)
+            self.assertFalse(res.zkp_simulation)
+
+    def test_health_check_signale_la_simulation_zkp(self):
+        """La supervision doit distinguer un ZKP simulé d'une vérification réelle."""
+        sante = {"noeuds_configures": 3, "noeuds_disponibles": 3, "quorum_atteint": True}
+        with patch("api.main.verifier_sante_noeuds", return_value=sante):
+            with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "true", "FACEIN_ENV": "development"}):
+                self.assertTrue(api_main.health_check().zkp_simulation)
+            with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}):
+                self.assertFalse(api_main.health_check().zkp_simulation)
 
 
 if __name__ == "__main__":

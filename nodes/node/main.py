@@ -10,10 +10,13 @@ Important :
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
+import os
 import signal
+import time
 from threading import Event, Thread
 
 import grpc
+from grpc_health.v1 import health_pb2, health_pb2_grpc
 
 from store.engagements import EngagementsStore
 
@@ -25,7 +28,19 @@ from consensus.validation import (
     verifier_absence_mock_en_production,
 )
 from merkle.sync import synchroniser_tous_les_pairs
-from network.peer_client import demander_vote, envoyer_heartbeat, fermer_canaux
+from monitoring.etat import (
+    SanteGrpcEnCache,
+    StatistiquesNoeud,
+    construire_etat,
+    demarrer_serveur_etat,
+    port_configure,
+)
+from network.peer_client import (
+    creer_canal_securise,
+    demander_vote,
+    envoyer_heartbeat,
+    fermer_canaux,
+)
 from network.peers import PeerRegistry, formater_adresse_pair
 from network.server import ErreurDemarrageServeur, start_grpc_server
 from verification.nonces import NonceStore
@@ -43,6 +58,9 @@ logger = logging.getLogger(__name__)
 
 GRACEFUL_SHUTDOWN_SECONDS = 8
 
+# Compteurs publiés pour la supervision (monitoring/etat.py), créés par main()
+_STATISTIQUES: StatistiquesNoeud | None = None
+
 
 def _journaliser_changement_etat(
     node_id: str,
@@ -55,6 +73,9 @@ def _journaliser_changement_etat(
     """Journalise uniquement les transitions d'état d'un pair."""
     if ancien == nouveau:
         return
+
+    if _STATISTIQUES is not None:
+        _STATISTIQUES.enregistrer_transition(address, ancien, nouveau)
 
     suffixe = f" ({raison})" if raison else ""
     logger.log(
@@ -146,18 +167,40 @@ def main():
             timeout_s,
         )
 
+    global _STATISTIQUES
+    statistiques = StatistiquesNoeud()
+    _STATISTIQUES = statistiques
+
     def decider_fn(demande):
-        return decider(
-            demande,
-            registre.get_non_offline_peers(),
-            verifier,
-            interroger_pair,
-            config["seuil_majorite"],
-            config["timeout_ms_consensus"] / 1000,
-            vote_executor,
-            node_id=config["node_id"],
-            return_details=True,
+        debut = time.monotonic()
+        try:
+            resultat = decider(
+                demande,
+                registre.get_non_offline_peers(),
+                verifier,
+                interroger_pair,
+                config["seuil_majorite"],
+                config["timeout_ms_consensus"] / 1000,
+                vote_executor,
+                node_id=config["node_id"],
+                return_details=True,
+            )
+        except Exception:
+            statistiques.enregistrer_erreur_decision(time.monotonic() - debut)
+            raise
+        statistiques.enregistrer_decision(resultat, time.monotonic() - debut)
+        return resultat
+
+    def controle_grpc_local():
+        """grpc.health.v1 sur ce nœud, avec sa propre identité mTLS."""
+        canal = creer_canal_securise(
+            formater_adresse_pair(config["node_id"], config["port"])
         )
+        reponse = health_pb2_grpc.HealthStub(canal).Check(
+            health_pb2.HealthCheckRequest(), timeout=2
+        )
+        if reponse.status != health_pb2.HealthCheckResponse.SERVING:
+            raise RuntimeError("NOT_SERVING")
 
     logger.info(
         "[%s] Initialisation du noeud sur le port %s",
@@ -196,6 +239,33 @@ def main():
         config["node_id"],
         len(config["peers"]),
     )
+
+    # État en lecture seule pour la supervision (GET /status, réseau interne)
+    serveur_etat = None
+    port_etat = port_configure()
+    if port_etat:
+        sante_grpc = SanteGrpcEnCache(controle_grpc_local)
+        try:
+            serveur_etat = demarrer_serveur_etat(
+                port_etat,
+                lambda: construire_etat(
+                    config,
+                    registre,
+                    statistiques,
+                    sante_grpc.lire,
+                    store,
+                    os.getenv("TLS_CERT"),
+                ),
+            )
+            logger.info(
+                "[%s] État de supervision publié sur le port %s (/status)",
+                config["node_id"],
+                port_etat,
+            )
+        except OSError as exc:
+            logger.warning(
+                "[%s] État de supervision non publié : %s", config["node_id"], exc
+            )
 
     arret_demande = Event()
     signaux = (signal.SIGINT, signal.SIGTERM)
@@ -345,6 +415,9 @@ def main():
     except KeyboardInterrupt:
         arret_demande.set()
     finally:
+        if serveur_etat is not None:
+            serveur_etat.shutdown()
+            serveur_etat.server_close()
         server.stop(GRACEFUL_SHUTDOWN_SECONDS).wait()
         vote_executor.close()
         fermer_canaux()

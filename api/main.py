@@ -248,6 +248,7 @@ def health_check():
         stockage=backend_stockage,
         stockage_ok=store_ok,
         zkp_ok=zkp_ok,
+        zkp_simulation=mock_zkp,
         noeuds_configures=len(DEFAULT_NODES),
         noeuds_disponibles=noeuds_dispos,
         quorum_atteint=quorum_ok,
