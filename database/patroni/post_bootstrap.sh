@@ -26,3 +26,21 @@ psql \
   --dbname="$POSTGRES_DB" \
   --set=ON_ERROR_STOP=1 \
   --file=/usr/local/share/facein/01_schema.sql
+
+# Rôle de supervision en lecture seule (pg_monitor), créé seulement si
+# MONITORING_DB_PASSWORD est fourni (voir docker-compose.monitoring.yml).
+if [ -n "${MONITORING_DB_PASSWORD:-}" ]; then
+  psql \
+    --host=127.0.0.1 \
+    --port=5432 \
+    --username="$POSTGRES_USER" \
+    --dbname="$POSTGRES_DB" \
+    --set=ON_ERROR_STOP=1 \
+    --set=monitor_password="$MONITORING_DB_PASSWORD" <<'SQL'
+SELECT format('CREATE ROLE zabbix_monitor WITH LOGIN PASSWORD %L', :'monitor_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zabbix_monitor')
+\gexec
+GRANT pg_monitor TO zabbix_monitor;
+ALTER ROLE zabbix_monitor SET default_transaction_read_only = on;
+SQL
+fi
