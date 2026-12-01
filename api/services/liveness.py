@@ -33,7 +33,7 @@ try:
 except ImportError:
     from api.services.challenge_secret import charger_secret, comparer, signer
 
-# Défis reconnus par frontend/js/liveness.js
+# Défis reconnus par client_api/js/liveness.js
 DEFIS_DISPONIBLES = ["blink", "turn_left", "turn_right", "smile"]
 NOMBRE_DEFIS = 2
 
@@ -41,7 +41,7 @@ NOMBRE_DEFIS = 2
 # service_cible transmis aux nœuds par services/grpc_bridge.py)
 SERVICE_CIBLE = "FaceIn-Gateway"
 
-# Bornes de plausibilité temporelle (alignées sur frontend/js/liveness.js)
+# Bornes de plausibilité temporelle (alignées sur client_api/js/liveness.js)
 DUREE_MIN_DEFI_MS = 150        # un défi réel prend au moins quelques images
 DUREE_MAX_DEFI_MS = 10_000     # DUREE_MAX_DEFI_MS du frontend
 DUREE_MAX_SEQUENCE_MS = 60_000  # durée de vie d'un nonce

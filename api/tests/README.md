@@ -48,7 +48,7 @@ peut pas réussir grâce à un mock positif.
 ### Cérémonie Groth16 de test (`test_zkp_crypto.py`)
 
 Les preuves sont de vraies preuves Groth16 produites à partir de `circuits/distance.circom`, avec deux
-cérémonies de **test** jetables (clés A et B). Les clés du dépôt (`frontend/circuit/`,
+cérémonies de **test** jetables (clés A et B). Les clés du dépôt (`client_api/circuit/`,
 `nodes/shared/verification_key.json`) ne sont jamais modifiées.
 
 ```bash
@@ -64,9 +64,10 @@ Scénarios : preuve correcte (API et nœud), preuve altérée, composantes méla
 seuil excessif, ancienne preuve rejouée, nonce réécrit, signaux manquants ou supplémentaires, mauvaise
 clé de vérification, ancienne version du circuit (2 signaux), imposteur.
 
-`TestCoherenceClesDuDepot` vérifie que `frontend/circuit/distance.zkey` correspond au circuit courant et
-que `nodes/shared/verification_key.json` en est issue. **Ces deux tests échouent tant que les clés du
-dépôt n'ont pas été régénérées** (la zkey du frontend date de l'ancien circuit à 2 signaux publics).
+`TestCoherenceClesDuDepot` vérifie que `client_api/circuit/distance.zkey` correspond au circuit courant et
+que `nodes/shared/verification_key.json` en est issue. Après toute modification de
+`circuits/distance.circom`, régénérer les clés avec `circuits/build.sh` puis copier `distance.zkey` et
+`distance_js/distance.wasm` dans `client_api/circuit/`, sinon ces deux tests échouent.
 
 > Ces cérémonies à un seul contributeur ne remplacent pas une véritable cérémonie de confiance.
 

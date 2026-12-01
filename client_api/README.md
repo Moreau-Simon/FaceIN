@@ -1,6 +1,19 @@
-# FaceIn — Interface Web Frontend (Phase 3)
+# FaceIN — Pop-up d'inscription et de connexion (`client_api/`)
 
-Ce module fournit l'interface utilisateur pour le système d'authentification biométrique décentralisé **FaceIn**.
+Ce module est la **fenêtre FaceIN** qu'ouvre un site partenaire ayant intégré l'API FaceIN, lorsqu'un
+utilisateur veut s'inscrire ou se connecter sur ce site. Elle réalise la capture biométrique, la preuve
+ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site partenaire.
+
+> Le site web de présentation de FaceIN (React) est dans `frontend/` ; `partner-demo/` est un exemple de
+> site partenaire.
+
+### Intégration avec l'API et les sites partenaires
+- La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
+  Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
+- L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
+- Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
+  (`window.opener.postMessage`), **uniquement** si son origine figure dans `ORIGINES_PARTENAIRES`
+  (`js/config.js`) ; aucune autre origine ne le reçoit.
 
 L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D.
@@ -14,7 +27,7 @@ L'application s'exécute **intégralement dans le navigateur** en utilisant :
 ## 📁 Architecture des fichiers
 
 ```text
-frontend/
+client_api/
 ├── index.html              # Page principale (onglets Inscription & Connexion, affichage vidéo, statut et logs)
 ├── css/
 │   └── style.css           # Thème sombre moderne et ergonomique
@@ -23,6 +36,8 @@ frontend/
 │   ├── storage.js          # Gestionnaire IndexedDB (sauvegarde locale du descripteur Float64Array)
 │   ├── face-capture.js     # Gestion du flux vidéo webcam et modèles face-api.js
 │   ├── zkp-engine.js       # Arbre Poseidon (circomlibjs) et générateur de preuve Groth16 (snarkjs)
+│   ├── liveness.js         # Défis de vie (clignement, rotation, sourire)
+│   ├── passkey.js          # Passkeys WebAuthn
 │   └── facein-core.js      # Orchestrateur liant l'UI, l'IA, la crypto et les appels API Gateway
 ├── models/                 # Modèles de réseaux de neurones face-api.js
 ├── circuit/                # Fichiers compilés du circuit Circom (distance.wasm, distance.zkey)
@@ -37,10 +52,10 @@ frontend/
 
 L'application nécessite les modèles pré-entraînés pour la détection SSD MobileNet V1, les 68 points de repère faciaux, et l'extraction de descripteur de visage.
 
-Placez-vous dans le dossier `frontend/models/` et téléchargez les 7 fichiers requis depuis le dépôt officiel :
+Placez-vous dans le dossier `client_api/models/` et téléchargez les 7 fichiers requis depuis le dépôt officiel :
 
 ```bash
-cd frontend/models
+cd client_api/models
 
 # Base URL des poids officiels
 BASE_URL="https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights"
@@ -65,15 +80,15 @@ cd ../..
 
 ### 2. Copier les fichiers du circuit ZKP
 
-Après compilation du circuit Circom (Phase 2), copiez les artéfacts vers `frontend/circuit/` :
+Après compilation du circuit Circom (Phase 2), copiez les artéfacts vers `client_api/circuit/` :
 
 ```bash
-mkdir -p frontend/circuit
-cp circuits/build/distance_js/distance.wasm frontend/circuit/
-cp circuits/build/distance.zkey frontend/circuit/
+mkdir -p client_api/circuit
+cp circuits/build/distance_js/distance.wasm client_api/circuit/
+cp circuits/build/distance.zkey client_api/circuit/
 ```
 
-Vérifiez que les chemins correspondent à ceux définis dans [js/config.js](file:///Users/ddeci/Documents/BUT3/SEMESTRE_5/SAE/FaceIN/frontend/js/config.js) :
+Vérifiez que les chemins correspondent à ceux définis dans [js/config.js](js/config.js) :
 - `WASM_PATH`: `./circuit/distance.wasm`
 - `ZKEY_PATH`: `./circuit/distance.zkey`
 
@@ -87,13 +102,13 @@ Vous pouvez utiliser n'importe quel serveur statique :
 
 #### Avec Python 3 :
 ```bash
-cd frontend
+cd client_api
 python3 -m http.server 3000
 ```
 
 #### Avec Node.js (npx serve) :
 ```bash
-npx serve frontend -p 3000
+npx serve client_api -p 3000
 ```
 
 ---
@@ -110,8 +125,9 @@ npx serve frontend -p 3000
 
 ### Inscription (Tab "Inscription")
 1. Saisissez votre identifiant / pseudo (ex : `alice_92`).
-2. Positionnez votre visage dans l'ovale guide de la caméra.
-3. Cliquez sur **S'inscrire** :
+2. Cochez la case de **consentement** à l'analyse du visage (aucune capture sans elle).
+3. Positionnez votre visage dans l'ovale guide de la caméra.
+4. Cliquez sur **S'inscrire** :
    - Le modèle face-api extrait le vecteur descripteur à 128 dimensions.
    - Le vecteur est sauvegardé localement dans `IndexedDB` sous la base `FaceInDB` (clé `alice_92`).
    - Le descripteur est mis à l'échelle ($\times 10\,000$) et condensé via un arbre Poseidon (8×Poseidon(16) → 2×Poseidon(4) → 1×Poseidon(2)).
@@ -138,6 +154,9 @@ npx serve frontend -p 3000
 3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une passkey
    au compte (le JWT de la session est exigé par l'API). Elle devient ensuite obligatoire à
    chaque connexion de ce compte.
+4. Le bouton **Supprimer mon compte et mes données** exerce le droit à l'effacement :
+   `DELETE /api/compte` révoque l'engagement sur les nœuds et supprime les données serveur, puis le
+   vecteur facial est effacé de l'IndexedDB.
 
 ### Test de vie et passkeys : garanties et limites
 | Contrôle | Garantie côté serveur | Limite |

@@ -1,5 +1,6 @@
 # Configuration Docker Compose du réseau FaceIn
-# Comprend les noeuds de vérification distribués, l'API backend et le frontend.
+# Comprend les noeuds de vérification distribués, l'API backend et la pop-up
+# d'inscription/connexion (client_api/) ouverte par les sites partenaires.
 # Les trois services ci-dessous construisent la même image depuis le contexte
 # ./nodes, avec le Dockerfile node/Dockerfile. Ce qui les différencie, c'est
 # uniquement leur configuration via variables d'environnement.
@@ -141,12 +142,15 @@ services:
     networks:
       - reseau-verification
 
-  frontend:
+  # Pop-up FaceIN d'inscription/connexion, ouverte par les sites partenaires.
+  # Son origine (http://localhost:3000) doit figurer dans CORS_ALLOWED_ORIGINS
+  # et WEBAUTHN_ORIGINS de l'API.
+  client_api:
     image: python:3.12-slim
-    container_name: facein-frontend
+    container_name: facein-client-api
     working_dir: /app
     volumes:
-      - ./frontend:/app
+      - ./client_api:/app:ro
     command: python -m http.server 3000
     ports:
       - "3000:3000"

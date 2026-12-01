@@ -4,7 +4,7 @@
 # ==============================================================================
 # Produit de vraies preuves Groth16 pour la suite de tests cryptographiques
 # (api/tests/test_zkp_crypto.py), sans jamais toucher aux clés du dépôt :
-#   - frontend/circuit/distance.{wasm,zkey}  : NON modifiés
+#   - client_api/circuit/distance.{wasm,zkey}  : NON modifiés
 #   - nodes/shared/verification_key.json      : NON modifié
 #
 # Contenu généré dans circuits/build/test-zkp/ (ignoré par Git) :
@@ -14,7 +14,7 @@
 #   session1/{nonce.txt,proof.json,public.json}  preuve liée au nonce 1 (clé A)
 #   session2/{nonce.txt,proof.json,public.json}  preuve liée au nonce 2 (clé A)
 #   legacy/{proof.json,public.json}  preuve de l'ANCIEN circuit (2 signaux publics),
-#                                  produite avec frontend/circuit (si présent)
+#                                  produite avec client_api/circuit (si présent)
 #
 # ATTENTION : ces cérémonies sont des cérémonies de TEST à un seul contributeur,
 # avec une entropie aléatoire jetable. Elles ne remplacent en aucun cas une
@@ -82,9 +82,9 @@ done
 node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1]))[0])' \
     session1/public.json > commitment.txt
 
-echo "[5/5] Preuve de l'ancienne version du circuit (frontend/circuit, 2 signaux)..."
-LEGACY_WASM="${ROOT_DIR}/frontend/circuit/distance.wasm"
-LEGACY_ZKEY="${ROOT_DIR}/frontend/circuit/distance.zkey"
+echo "[5/5] Preuve de l'ancienne version du circuit (client_api/circuit, 2 signaux)..."
+LEGACY_WASM="${ROOT_DIR}/client_api/circuit/distance.wasm"
+LEGACY_ZKEY="${ROOT_DIR}/client_api/circuit/distance.zkey"
 if [ -f "$LEGACY_WASM" ] && [ -f "$LEGACY_ZKEY" ] \
     && [ "$(snarkjs zkey export verificationkey "$LEGACY_ZKEY" legacy/vk.json > /dev/null && \
           node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync("legacy/vk.json")).nPublic))')" = "2" ]; then
@@ -96,7 +96,7 @@ if [ -f "$LEGACY_WASM" ] && [ -f "$LEGACY_ZKEY" ] \
     snarkjs wtns calculate "$LEGACY_WASM" legacy/input.json legacy/witness.wtns > /dev/null
     snarkjs groth16 prove "$LEGACY_ZKEY" legacy/witness.wtns legacy/proof.json legacy/public.json > /dev/null
 else
-    echo "  (ignoré : frontend/circuit n'est pas l'ancien circuit à 2 signaux)"
+    echo "  (ignoré : client_api/circuit n'est pas l'ancien circuit à 2 signaux)"
     rm -rf legacy
 fi
 
