@@ -11,16 +11,17 @@
 # - La CA et les certificats doivent être régénérés hors dépôt Git (voir nodes/README.md).
 
 services:
-  haproxy-api:
+  nginx:
     ports: !override
-      - "8000:8000"
-    security_opt:
-      - no-new-privileges:true
+      - "80:80"
+      - "443:443"
+
+  haproxy-api:
+    # Aucun port hôte : seul NGINX peut joindre le proxy sur le réseau Docker.
+    ports: !override []
 
   haproxy:
     ports: !override
-      - "5000:5000"
-      - "5001:5001"
       - "127.0.0.1:7000:7000"
     security_opt:
       - no-new-privileges:true

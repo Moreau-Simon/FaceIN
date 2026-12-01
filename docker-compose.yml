@@ -1,6 +1,6 @@
 # Configuration Docker Compose de FaceIN
-# Comprend PostgreSQL HA, l'API redondée derrière HAProxy HTTP, les noeuds de
-# vérification et la pop-up client.
+# NGINX est le point d'entrée HTTP(S) ; HAProxy distribue l'API et PostgreSQL HA
+# reste accessible aux composants uniquement sur le réseau Docker.
 # Les trois noeuds applicatifs construisent la même image depuis ./nodes.
 
 x-api-common: &api-common
@@ -20,7 +20,7 @@ x-api-common: &api-common
     - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
     - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:-}
     - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
-    - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-http://localhost:3000}
+    - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-https://localhost}
     - TLS_ENABLED=true
     - TLS_CA_CERT=/app/certs/ca.crt
     - TLS_CERT=/app/certs/api-gateway.crt
@@ -233,8 +233,6 @@ services:
     image: haproxy:3.0-alpine
     container_name: facein-haproxy-api
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8000:8000"
     volumes:
       - ./api/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
@@ -246,6 +244,32 @@ services:
       - reseau-verification
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: facein-nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/nginx/fullchain.pem:ro
+      - ${NGINX_TLS_KEY_HOST_PATH:-./certs/nginx/privkey.pem}:/etc/nginx/privkey.pem:ro
+    depends_on:
+      haproxy-api:
+        condition: service_started
+      client_api:
+        condition: service_started
+    networks:
+      - reseau-verification
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -336,12 +360,11 @@ services:
   client_api:
     image: python:3.12-slim
     container_name: facein-client-api
+    restart: unless-stopped
     working_dir: /app
     volumes:
       - ./client_api:/app:ro
     command: python -m http.server 3000
-    ports:
-      - "3000:3000"
     networks:
       - reseau-verification
 

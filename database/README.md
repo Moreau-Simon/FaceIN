@@ -7,7 +7,9 @@ des volumes distincts ; Patroni élit le primaire et réplique ses données.
 ## Démarrage
 
 À la racine du dépôt, créez le fichier `.env` à partir de `.env.example`, puis
-remplacez les deux secrets PostgreSQL par des valeurs fortes et différentes :
+remplacez les deux secrets PostgreSQL par des valeurs fortes et différentes.
+Le Compose complet démarre également NGINX : installez d'abord son certificat
+HTTPS comme décrit dans [nginx/README.md](../nginx/README.md).
 
 ```powershell
 Copy-Item .env.example .env
@@ -21,20 +23,21 @@ HAProxy expose :
 - `localhost:5001` : connexions de lecture vers les réplicas (`GET /replica`).
 - `localhost:7000` : statistiques HAProxy, publiées uniquement sur l'interface locale.
 
-L'API FaceIN tourne sur deux instances internes derrière un HAProxy HTTP :
-`http://localhost:8000` reste l'adresse client. Le proxy vérifie
-`/api/health`, retire les en-têtes `X-Forwarded-For` fournis par le client et
-ajoute l'adresse source réelle. L'affinité par adresse IP conserve un même
-client sur la même instance tant qu'elle est saine. Les deux instances
-partagent PostgreSQL, les secrets `.env` et les certificats mTLS.
+L'API FaceIN tourne sur deux instances internes derrière un HAProxy HTTP,
+lui-même accessible uniquement par NGINX. Les routes et certificats HTTPS
+sont décrits dans [nginx/README.md](../nginx/README.md). HAProxy contrôle
+`/api/health` et conserve l'adresse client transmise par NGINX. L'affinité
+par adresse IP conserve un même client sur la même instance tant qu'elle est
+saine. Les deux instances partagent PostgreSQL, les secrets `.env` et les
+certificats mTLS.
 
 Les ports PostgreSQL et etcd ne sont pas publiés sur l'hôte.
 
 Pour le profil production, utilisez
 `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
-Les ports 5000/5001 sont alors publiés sur l'hôte ; le port de statistiques
-7000 reste limité à localhost. Tous les secrets requis doivent être fournis
-dans `.env`.
+Les ports PostgreSQL 5000/5001 restent internes au réseau Docker ; seul le
+port de statistiques 7000 est accessible depuis localhost. Tous les secrets
+et chemins de certificats requis doivent être fournis dans `.env`.
 
 ## Contrôle de bascule
 

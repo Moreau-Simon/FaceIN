@@ -8,8 +8,10 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 > site partenaire.
 
 ### Intégration avec l'API et les sites partenaires
-- La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
-  Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
+- La pop-up est servie par NGINX sur `/popup/` et provisoirement à la racine.
+  Elle utilise la même origine HTTPS que l'API ; configurez cette origine dans
+  `WEBAUTHN_ORIGINS`. `CORS_ALLOWED_ORIGINS` n'est nécessaire que si l'API est
+  appelée depuis une autre origine.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
 - Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
   (`window.opener.postMessage`), **uniquement** si son origine figure dans `ORIGINES_PARTENAIRES`
@@ -115,7 +117,8 @@ npx serve client_api -p 3000
 
 ### 4. Ouvrir dans le navigateur
 
-1. Rendez-vous sur [http://localhost:3000](http://localhost:3000).
+1. Démarrez NGINX avec les certificats décrits dans [nginx/README.md](../nginx/README.md), puis ouvrez
+   `https://localhost/popup/` (ou `https://localhost/` provisoirement).
 2. Autorisez l'accès à la webcam lorsque le navigateur vous le demande.
 3. Vérifiez dans le **Journal d'activité** au bas de la page que la caméra et les bibliothèques sont correctement initialisées.
 

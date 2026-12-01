@@ -1,0 +1,103 @@
+# Point d'entrée NGINX
+
+NGINX est l'unique point d'entrée HTTP/HTTPS publié par Compose. Il redirige
+HTTP vers HTTPS, sert provisoirement la pop-up existante via le service
+`client_api`, et transmet `/api/` au HAProxy API interne. La pop-up est
+accessible à `https://<hôte>/popup/` et provisoirement à la racine.
+
+Le site React de `frontend/` n'est pas encore compilable dans cet espace de
+travail : les modules `frontend/src/lib/facein/` sont absents et `npm run
+build` échoue sur ces imports. NGINX ne prétend donc pas servir un build React
+qui n'existe pas. Une fois ces modules restaurés et un build validé, le routage
+de la racine pourra être basculé vers `frontend/dist`.
+
+## Certificats HTTPS
+
+NGINX attend un certificat PEM avec sa chaîne complète et une clé privée PEM.
+Par défaut, placez-les dans `certs/nginx/fullchain.pem` et
+`certs/nginx/privkey.pem`. Ils ne doivent jamais être ajoutés à Git. Le
+répertoire `certs/` est ignoré par Git.
+
+Les chemins hôte sont configurables dans `.env` :
+
+```dotenv
+NGINX_TLS_CERT_HOST_PATH=./certs/nginx/fullchain.pem
+NGINX_TLS_KEY_HOST_PATH=./certs/nginx/privkey.pem
+```
+
+Remplacez-les par les chemins absolus ou relatifs vers vos certificats
+existants. Ne démarrez pas le service avant d'avoir installé un certificat
+valide correspondant au nom DNS utilisé. Configurez également
+`WEBAUTHN_RP_ID` et `WEBAUTHN_ORIGINS` pour ce nom. Aucun certificat de
+production n'est généré par le dépôt.
+
+## Ports et routage
+
+| Port / chemin | Usage |
+| --- | --- |
+| `80` | Redirection permanente vers HTTPS |
+| `443` | HTTPS, pop-up et API |
+| `/api/` | HAProxy API interne sur `haproxy-api:8000` |
+| `/popup/` | Service existant `client_api:3000` |
+| `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
+
+Les ports 8000, 3000, 5000 et 5001 ne sont pas publiés en production. Le port
+de statistiques PostgreSQL `7000` reste limité à localhost. NGINX écrase les
+en-têtes proxy entrants pour transmettre l'adresse du client ; HAProxy API
+conserve cette adresse et utilise celle-ci pour l'affinité des instances.
+Les réponses 4xx/5xx de l'API sont transmises sans réécriture. La taille
+maximale d'une requête est de 10 Mo et les timeouts API sont de 180 secondes.
+
+## Démarrage et vérification
+
+Créez `.env` depuis `.env.example`, renseignez les secrets, les paramètres
+WebAuthn et les chemins de certificats, puis démarrez :
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
+```
+
+Pour la publication de production sur les interfaces réseau, utilisez :
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```
+
+Contrôles :
+
+```powershell
+docker compose exec nginx nginx -t
+docker compose logs nginx haproxy-api
+curl.exe -I http://localhost/api/health
+curl.exe -k https://localhost/api/health
+docker compose port nginx 80
+docker compose port nginx 443
+docker compose ps
+```
+
+La première commande `curl` doit recevoir une redirection vers HTTPS. Le
+second appel utilise `-k` uniquement pour un certificat local non approuvé ;
+ne l'utilisez pas pour valider la confiance d'un certificat de production.
+Dans `docker compose ps`, seuls les ports 80/443 de NGINX doivent avoir une
+publication hôte ; `haproxy-api`, `client_api` et les deux API restent internes.
+
+Arrêt sans supprimer les données :
+
+```powershell
+docker compose down
+```
+
+Consultez les états et journaux avec `docker compose ps` et
+`docker compose logs nginx haproxy-api api api-2 client_api`. N'utilisez pas
+`down -v` pour un arrêt courant : cette commande supprime aussi les volumes
+persistants.
+
+## Limites
+
+NGINX est une instance unique, donc un point de défaillance unique. La
+redondance des API ne protège pas contre la panne de NGINX ou de l'hôte
+Docker. Une haute disponibilité du point d'entrée nécessite plusieurs
+instances NGINX et un répartiteur/VIP externe. Le frontend React reste en
+attente de ses modules source manquants.

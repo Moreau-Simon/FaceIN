@@ -4,7 +4,7 @@
  */
 const CONFIG = {
   // URL de base de l'API Gateway FaceIn
-  API_BASE_URL: "http://localhost:8000/api",
+  API_BASE_URL: "/api",
 
   // Facteur d'échelle pour convertir les descripteurs flottants face-api.js (-1..1) en entiers Circom
   SCALE_FACTOR: 10000,
