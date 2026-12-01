@@ -21,8 +21,14 @@ HAProxy expose :
 - `localhost:5001` : connexions de lecture vers les réplicas (`GET /replica`).
 - `localhost:7000` : statistiques HAProxy, publiées uniquement sur l'interface locale.
 
-L'API FaceIN utilise automatiquement `haproxy:5000`. Les ports PostgreSQL et
-etcd ne sont pas publiés sur l'hôte.
+L'API FaceIN tourne sur deux instances internes derrière un HAProxy HTTP :
+`http://localhost:8000` reste l'adresse client. Le proxy vérifie
+`/api/health`, retire les en-têtes `X-Forwarded-For` fournis par le client et
+ajoute l'adresse source réelle. L'affinité par adresse IP conserve un même
+client sur la même instance tant qu'elle est saine. Les deux instances
+partagent PostgreSQL, les secrets `.env` et les certificats mTLS.
+
+Les ports PostgreSQL et etcd ne sont pas publiés sur l'hôte.
 
 Pour le profil production, utilisez
 `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
@@ -53,3 +59,8 @@ pas lors d'une opération de maintenance sans sauvegarde vérifiée.
 Si vous utilisiez l'ancien service PostgreSQL `db`, son volume `postgres_data`
 n'est pas migré automatiquement vers le nouveau cluster : sauvegardez et
 restaurez ces données explicitement avant de basculer une instance existante.
+
+Le HAProxy HTTP est un point de défaillance unique : cette configuration
+redonde l'API, pas le proxy frontal lui-même. De plus, le limiteur de débit de
+l'API est en mémoire par instance ; son état n'est pas partagé et il est perdu
+si une instance redémarre ou si un client bascule vers l'autre.

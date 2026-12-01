@@ -1,7 +1,42 @@
 # Configuration Docker Compose de FaceIN
-# Comprend PostgreSQL HA (Patroni + etcd + HAProxy), les noeuds de vérification,
-# l'API backend et la pop-up client.
+# Comprend PostgreSQL HA, l'API redondée derrière HAProxy HTTP, les noeuds de
+# vérification et la pop-up client.
 # Les trois noeuds applicatifs construisent la même image depuis ./nodes.
+
+x-api-common: &api-common
+  build:
+    context: .
+    dockerfile: api/Dockerfile
+  restart: unless-stopped
+  depends_on:
+    haproxy:
+      condition: service_healthy
+  security_opt:
+    - no-new-privileges:true
+  environment:
+    - STORE_BACKEND=postgres
+    - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
+    - JWT_ENV=${JWT_ENV:-development}
+    - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+    - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:-}
+    - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
+    - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-http://localhost:3000}
+    - TLS_ENABLED=true
+    - TLS_CA_CERT=/app/certs/ca.crt
+    - TLS_CERT=/app/certs/api-gateway.crt
+    - TLS_KEY=/app/certs/api-gateway.key
+    - DATABASE_URL=postgresql://${POSTGRES_USER:-facein_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}@haproxy:5000/${POSTGRES_DB:-facein}
+    - DB_HOST=haproxy
+    - DB_PORT=5000
+    - DB_NAME=${POSTGRES_DB:-facein}
+    - DB_USER=${POSTGRES_USER:-facein_user}
+    - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+  volumes:
+    - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
+    - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
+    - ./certs/api-gateway.key:/app/certs/api-gateway.key:ro
+  networks:
+    - reseau-verification
 
 services:
   etcd-1:
@@ -194,6 +229,27 @@ services:
       timeout: 5s
       retries: 5
 
+  haproxy-api:
+    image: haproxy:3.0-alpine
+    container_name: facein-haproxy-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./api/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+    networks:
+      - reseau-verification
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   node-a:
     build:
       context: ./nodes
@@ -267,42 +323,12 @@ services:
       - reseau-verification
 
   api:
-    build:
-      context: .
-      dockerfile: api/Dockerfile
+    <<: *api-common
     container_name: facein-api
-    ports:
-      - "8000:8000"
-    depends_on:
-      haproxy:
-        condition: service_healthy
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      - STORE_BACKEND=postgres
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
-      - JWT_ENV=${JWT_ENV:-development}
-      - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
-      # Secret des défis de vie et des passkeys (vide en dev : secret aléatoire par processus)
-      - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:-}
-      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
-      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-http://localhost:3000}
-      - TLS_ENABLED=true
-      - TLS_CA_CERT=/app/certs/ca.crt
-      - TLS_CERT=/app/certs/api-gateway.crt
-      - TLS_KEY=/app/certs/api-gateway.key
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-facein_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}@haproxy:5000/${POSTGRES_DB:-facein}
-      - DB_HOST=haproxy
-      - DB_PORT=5000
-      - DB_NAME=${POSTGRES_DB:-facein}
-      - DB_USER=${POSTGRES_USER:-facein_user}
-      - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
-    volumes:
-      - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
-      - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
-      - ./certs/api-gateway.key:/app/certs/api-gateway.key:ro
-    networks:
-      - reseau-verification
+
+  api-2:
+    <<: *api-common
+    container_name: facein-api-2
 
   # Pop-up FaceIN d'inscription/connexion, ouverte par les sites partenaires.
   # Son origine (http://localhost:3000) doit figurer dans CORS_ALLOWED_ORIGINS
