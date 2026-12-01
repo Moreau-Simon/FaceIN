@@ -32,6 +32,9 @@ saine. Les deux instances partagent PostgreSQL, les secrets `.env` et les
 certificats mTLS.
 
 Les ports PostgreSQL et etcd ne sont pas publiés sur l'hôte.
+Les réseaux Docker sont segmentés : les API ne partagent pas le réseau etcd,
+et les connexions base de données passent par HAProxy. Voir la matrice des
+réseaux dans [nginx/README.md](../nginx/README.md).
 
 Pour le profil production, utilisez
 `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.

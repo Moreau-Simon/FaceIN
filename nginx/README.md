@@ -48,6 +48,24 @@ conserve cette adresse et utilise celle-ci pour l'affinité des instances.
 Les réponses 4xx/5xx de l'API sont transmises sans réécriture. La taille
 maximale d'une requête est de 10 Mo et les timeouts API sont de 180 secondes.
 
+## Segmentation des réseaux Docker
+
+Les services ne partagent plus un réseau global. Les réseaux privés sont
+déclarés `internal: true` ; seul le réseau d'entrée n'est pas marqué interne
+pour permettre la publication des ports NGINX.
+
+| Réseau | Services connectés | Flux permis |
+| --- | --- | --- |
+| `reseau-entree` | NGINX, `haproxy-api`, `client_api` | NGINX vers le proxy API et la pop-up |
+| `reseau-api` | `haproxy-api`, `api`, `api-2` | Proxy HTTP vers les deux instances API |
+| `reseau-noeuds` | `api`, `api-2`, `node-a`, `node-b`, `node-c` | API vers les nœuds gRPC et réplication entre nœuds |
+| `reseau-base-client` | `api`, `api-2`, HAProxy PostgreSQL | API vers le point d'accès PostgreSQL |
+| `reseau-postgres` | HAProxy PostgreSQL, `pg-1`, `pg-2`, `pg-3` | Proxy vers les bases et réplication Patroni |
+| `reseau-patroni` | `pg-1`, `pg-2`, `pg-3`, `etcd-1`, `etcd-2`, `etcd-3` | Patroni vers etcd et quorum etcd |
+
+Ainsi, NGINX n'a pas d'accès réseau direct à PostgreSQL, etcd ni aux nœuds
+gRPC. Les API n'accèdent à PostgreSQL qu'au travers de son HAProxy.
+
 ## Démarrage et vérification
 
 Créez `.env` depuis `.env.example`, renseignez les secrets, les paramètres

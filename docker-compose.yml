@@ -1,6 +1,6 @@
 # Configuration Docker Compose de FaceIN
-# NGINX est le point d'entrée HTTP(S) ; HAProxy distribue l'API et PostgreSQL HA
-# reste accessible aux composants uniquement sur le réseau Docker.
+# NGINX est le point d'entrée HTTP(S) ; les réseaux Docker segmentent l'edge,
+# l'API, les nœuds, PostgreSQL et le quorum Patroni/etcd.
 # Les trois noeuds applicatifs construisent la même image depuis ./nodes.
 
 x-api-common: &api-common
@@ -36,7 +36,9 @@ x-api-common: &api-common
     - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
     - ./certs/api-gateway.key:/app/certs/api-gateway.key:ro
   networks:
-    - reseau-verification
+    - reseau-api
+    - reseau-noeuds
+    - reseau-base-client
 
 services:
   etcd-1:
@@ -55,7 +57,7 @@ services:
     volumes:
       - etcd_1_data:/etcd-data
     networks:
-      - reseau-verification
+      - reseau-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -78,7 +80,7 @@ services:
     volumes:
       - etcd_2_data:/etcd-data
     networks:
-      - reseau-verification
+      - reseau-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -101,7 +103,7 @@ services:
     volumes:
       - etcd_3_data:/etcd-data
     networks:
-      - reseau-verification
+      - reseau-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -135,7 +137,8 @@ services:
       etcd-3:
         condition: service_healthy
     networks:
-      - reseau-verification
+      - reseau-postgres
+      - reseau-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -166,7 +169,8 @@ services:
       etcd-3:
         condition: service_healthy
     networks:
-      - reseau-verification
+      - reseau-postgres
+      - reseau-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -197,7 +201,8 @@ services:
       etcd-3:
         condition: service_healthy
     networks:
-      - reseau-verification
+      - reseau-postgres
+      - reseau-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -222,7 +227,8 @@ services:
       pg-3:
         condition: service_healthy
     networks:
-      - reseau-verification
+      - reseau-base-client
+      - reseau-postgres
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:7000/"]
       interval: 10s
@@ -241,7 +247,8 @@ services:
       api-2:
         condition: service_healthy
     networks:
-      - reseau-verification
+      - reseau-entree
+      - reseau-api
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8000/api/health"]
       interval: 10s
@@ -265,7 +272,7 @@ services:
       client_api:
         condition: service_started
     networks:
-      - reseau-verification
+      - reseau-entree
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -296,7 +303,7 @@ services:
       - ./certs/node-a.key:/app/certs/node-a.key:ro
       - node_a_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
 
   node-b:
     build:
@@ -320,7 +327,7 @@ services:
       - ./certs/node-b.key:/app/certs/node-b.key:ro
       - node_b_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
 
   node-c:
     build:
@@ -344,7 +351,7 @@ services:
       - ./certs/node-c.key:/app/certs/node-c.key:ro
       - node_c_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
 
   api:
     <<: *api-common
@@ -354,9 +361,7 @@ services:
     <<: *api-common
     container_name: facein-api-2
 
-  # Pop-up FaceIN d'inscription/connexion, ouverte par les sites partenaires.
-  # Son origine (http://localhost:3000) doit figurer dans CORS_ALLOWED_ORIGINS
-  # et WEBAUTHN_ORIGINS de l'API.
+  # Pop-up FaceIN, accessible uniquement via NGINX.
   client_api:
     image: python:3.12-slim
     container_name: facein-client-api
@@ -366,11 +371,26 @@ services:
       - ./client_api:/app:ro
     command: python -m http.server 3000
     networks:
-      - reseau-verification
+      - reseau-entree
 
 networks:
-  reseau-verification:
+  reseau-entree:
     driver: bridge
+  reseau-api:
+    driver: bridge
+    internal: true
+  reseau-noeuds:
+    driver: bridge
+    internal: true
+  reseau-base-client:
+    driver: bridge
+    internal: true
+  reseau-postgres:
+    driver: bridge
+    internal: true
+  reseau-patroni:
+    driver: bridge
+    internal: true
 
 volumes:
   etcd_1_data:
