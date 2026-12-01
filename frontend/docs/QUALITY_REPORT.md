@@ -1,5 +1,18 @@
 # Rapport qualité
 
+## Restauration du parcours FaceIN (2026-12-01)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | Réussi, 0 erreur |
+| `npm run build` | Réussi ; 10 entrées HTML générées |
+| Signaux publics ZKP | Le client exige les 4 signaux attendus par l’API ; WASM et zkey synchronisés avec `client_api/circuit/` |
+| API | Base `/api` relative par défaut ; aucune URL `http://localhost:8000` codée en dur |
+| Consentement | Requis avant d’ouvrir la caméra, en inscription comme en connexion |
+| Parcours réel | Non exécuté bout en bout : nécessite HTTPS/NGINX, l’API et une caméra réelle |
+
+Le rapport de présence reste un contrôle local de défense en profondeur, non une attestation cryptographique. L’identifiant `service_cible` et `/api/jetons/verifier` n’existent pas encore et n’ont pas été implémentés. La page publique reste la démonstration actuelle ; le parcours cloud conservé dans `src/features/connection/ConnectionPage.tsx` n’est pas raccordé à la route.
+
 ## Corrections du 2026-11-29 (ruban, widgets, démo, révocation, offres, espace connexion)
 
 | Vérification | Résultat |
@@ -16,12 +29,12 @@
 | WebGL | Non modifié ; budget 3D inchangé |
 
 **Réserves**
-- `src/lib/facein/` est ignoré par Git (règle `lib/` du `.gitignore` racine) : un clone neuf ne compile pas (`EspacePage`, `components/auth`, `features/connection`). À corriger dans le `.gitignore` après accord de l’équipe.
+- À cette date, `src/lib/facein/` était absent du worktree : le typecheck final dépendait de fichiers locaux non suivis. Les modules ont été reconstruits et vérifiés le 2026-12-01 (voir le rapport ci-dessus).
 - `package-lock.json` n’est pas synchronisé avec `package.json` (`npm ci` échoue : `@emnapi/*` manquants). Non modifié ici.
 - Classes sans style dans du code non rendu : `ExperienceWidget*`, `ZoomableWidget`, `language-link`. Les composants actifs sont stylés.
 - À valider sur appareil réel : fluidité de la dérive du ruban sur mobile bas de gamme, lecteurs d’écran (NVDA / VoiceOver) sur le lecteur pas à pas.
 
-- **État de fusion (2026-11-25)** : les résultats ci-dessous sont des relevés des branches avant fusion. Le parcours cloud dépend de `src/lib/facein/`, absent de l’espace de travail et ignoré par Git ; le build final doit être revalidé après récupération de ces modules.
+- **État de fusion (2026-11-25)** : les résultats ci-dessous sont des relevés des branches avant fusion. Le parcours cloud dépendait de `src/lib/facein/`, alors absent du workspace ; le build a depuis été revalidé après reconstruction des modules.
 - **Date** : 2026-11-22
 - **Périmètre** : six pages React (accueil, connexion, espace client, comment ça marche, intégrer, tarifs)
 - **Verdict** : prêt pour une première version, avec les réserves listées plus bas.
