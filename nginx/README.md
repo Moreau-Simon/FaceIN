@@ -1,15 +1,16 @@
 # Point d'entrée NGINX
 
 NGINX est l'unique point d'entrée HTTP/HTTPS publié par Compose. Il redirige
-HTTP vers HTTPS, sert provisoirement la pop-up existante via le service
-`client_api`, et transmet `/api/` au HAProxy API interne. La pop-up est
-accessible à `https://<hôte>/popup/` et provisoirement à la racine.
+HTTP vers HTTPS, sert une page d'accueil statique indépendante de React,
+transmet `/popup/` au service existant `client_api` et `/api/` au HAProxy API
+interne.
 
-Le site React de `frontend/` n'est pas encore compilable dans cet espace de
-travail : les modules `frontend/src/lib/facein/` sont absents et `npm run
-build` échoue sur ces imports. NGINX ne prétend donc pas servir un build React
-qui n'existe pas. Une fois ces modules restaurés et un build validé, le routage
-de la racine pourra être basculé vers `frontend/dist`.
+La page servie à la racine se trouve dans `nginx/static/` et est montée en
+lecture seule dans le conteneur. Elle ne nécessite ni Node.js ni build React.
+Le site React de `frontend/` reste séparé : ses modules
+`frontend/src/lib/facein/` étant absents, son build échoue et il n'est pas
+utilisé par NGINX. La pop-up FaceIN reste accessible à
+`https://<hôte>/popup/`.
 
 ## Certificats HTTPS
 
@@ -36,7 +37,8 @@ production n'est généré par le dépôt.
 | Port / chemin | Usage |
 | --- | --- |
 | `80` | Redirection permanente vers HTTPS |
-| `443` | HTTPS, pop-up et API |
+| `443` | HTTPS, page statique, pop-up et API |
+| `/` | Page d'accueil statique servie par NGINX |
 | `/api/` | HAProxy API interne sur `haproxy-api:8000` |
 | `/popup/` | Service existant `client_api:3000` |
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
@@ -117,5 +119,6 @@ persistants.
 NGINX est une instance unique, donc un point de défaillance unique. La
 redondance des API ne protège pas contre la panne de NGINX ou de l'hôte
 Docker. Une haute disponibilité du point d'entrée nécessite plusieurs
-instances NGINX et un répartiteur/VIP externe. Le frontend React reste en
-attente de ses modules source manquants.
+instances NGINX et un répartiteur/VIP externe. Le frontend React n'est pas
+servi : il reste en attente de ses modules source manquants. La page statique
+d'accueil ne remplace pas ses fonctionnalités.
