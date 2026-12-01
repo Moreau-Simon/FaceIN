@@ -144,6 +144,26 @@ jobs:
             docker compose config --quiet
           echo "Configuration de développement valide."
 
+      - name: docker-compose.monitoring.yml (supervision Zabbix)
+        env:
+          POSTGRES_PASSWORD: ci-factice
+          REPLICATION_PASSWORD: ci-factice-repl
+          FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ZABBIX_DB_PASSWORD: ci-factice-zabbix
+          MONITORING_DB_PASSWORD: ci-factice-monitor
+        run: |
+          # Configuration valide, et aucune clé privée montée dans l'agent Zabbix
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --format json \
+            | python3 -c "
+          import json, sys
+          volumes = json.load(sys.stdin)['services']['zabbix-agent']['volumes']
+          cles = [v['source'] for v in volumes if v['source'].endswith('.key') or 'privkey' in v['source']]
+          if cles:
+              print('::error::Clé privée montée dans l agent Zabbix :', cles)
+              sys.exit(1)
+          print('Configuration de supervision valide, aucune clé privée dans l agent.')
+          "
+
       # Variables factices : vérifie seulement que la surcharge de production est
       # valide, qu'aucune variable obligatoire n'y manque et qu'aucune simulation
       # n'y est active.
@@ -165,6 +185,38 @@ jobs:
             exit 1
           fi
           echo "Configuration de production valide."
+
+  # ---------------------------------------------------------------------------
+  supervision:
+    name: Supervision Zabbix (collecteur, proxy Docker, template)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: monitoring/zabbix
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Installer les dépendances
+        run: pip install -r requirements-dev.txt
+
+      - name: Erreurs Python (flake8 E9,F)
+        run: make lint
+
+      - name: Tests unitaires (collecteur et proxy Docker)
+        run: make test
+
+      # Le template et la documentation des métriques/alertes sont générés :
+      # les fichiers livrés doivent correspondre au générateur.
+      - name: Template et documentation à jour
+        run: |
+          (cd templates && python generate_template.py --doc)
+          git diff --exit-code -- templates/facein_template.yaml ../docs/METRICS.md ../docs/ALERTS.md \
+            || { echo "::error::Régénérer avec : cd monitoring/zabbix/templates && python generate_template.py --doc"; exit 1; }
 
   # ---------------------------------------------------------------------------
   audit:
