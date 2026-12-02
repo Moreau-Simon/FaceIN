@@ -60,6 +60,8 @@ services:
       - --initial-cluster-token=facein-etcd
     volumes:
       - etcd_1_data:/etcd-data
+    ports:
+      - "127.0.0.1:12379:2379"
     networks:
       - reseau-patroni
     healthcheck:
@@ -83,6 +85,8 @@ services:
       - --initial-cluster-token=facein-etcd
     volumes:
       - etcd_2_data:/etcd-data
+    ports:
+      - "127.0.0.1:12380:2379"
     networks:
       - reseau-patroni
     healthcheck:
@@ -106,6 +110,8 @@ services:
       - --initial-cluster-token=facein-etcd
     volumes:
       - etcd_3_data:/etcd-data
+    ports:
+      - "127.0.0.1:12381:2379"
     networks:
       - reseau-patroni
     healthcheck:
@@ -133,6 +139,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
     volumes:
       - pg_1_data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:18008:8008"
     depends_on:
       etcd-1:
         condition: service_healthy
@@ -165,6 +173,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
     volumes:
       - pg_2_data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:18009:8008"
     depends_on:
       etcd-1:
         condition: service_healthy
@@ -197,6 +207,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
     volumes:
       - pg_3_data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:18010:8008"
     depends_on:
       etcd-1:
         condition: service_healthy
@@ -243,6 +255,8 @@ services:
     image: haproxy:3.0-alpine
     container_name: facein-haproxy-api
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:18404:8404"
     volumes:
       - ./api/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
@@ -266,6 +280,7 @@ services:
     ports:
       - "127.0.0.1:80:80"
       - "127.0.0.1:443:443"
+      - "127.0.0.1:18080:8080"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/static:/usr/share/nginx/html:ro
@@ -293,6 +308,9 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-a
+    ports:
+      - "127.0.0.1:15051:50051"
+      - "127.0.0.1:19101:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -317,6 +335,9 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-b
+    ports:
+      - "127.0.0.1:15052:50052"
+      - "127.0.0.1:19102:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -341,6 +362,9 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-c
+    ports:
+      - "127.0.0.1:15053:50053"
+      - "127.0.0.1:19103:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -363,10 +387,14 @@ services:
   api:
     <<: *api-common
     container_name: facein-api
+    ports:
+      - "127.0.0.1:18000:8000"
 
   api-2:
     <<: *api-common
     container_name: facein-api-2
+    ports:
+      - "127.0.0.1:18001:8000"
 
   # Pop-up FaceIN, accessible uniquement via NGINX.
   client_api:

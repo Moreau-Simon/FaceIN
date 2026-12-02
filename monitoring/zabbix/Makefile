@@ -13,7 +13,7 @@ help:
 	@echo "verifier-template  échoue si le template livré n'est pas à jour"
 	@echo "config             valide docker-compose.yml + docker-compose.monitoring.yml"
 	@echo "setup              importe le template et crée l'hôte (ZABBIX_URL, ZABBIX_PASSWORD)"
-	@echo "collecte           exécute chaque collecte dans le conteneur de l'agent"
+	@echo "collecte           exécute chaque collecte avec le collecteur natif"
 	@echo "integration        tests DESTRUCTIFS (FACEIN_TESTS_DESTRUCTIFS=1, test/préprod uniquement)"
 
 installer:
@@ -41,7 +41,7 @@ setup:
 
 collecte:
 	@for c in api nodes patroni postgres etcd haproxy nginx docker tls; do \
-		echo "== $$c"; $(COMPOSE) exec -T zabbix-agent python3 /usr/local/lib/facein/facein_check.py $$c; echo; \
+		echo "== $$c"; $(PYTHON) facein_check.py $$c; echo; \
 	done
 
 integration:

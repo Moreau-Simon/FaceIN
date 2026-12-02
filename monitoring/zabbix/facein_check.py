@@ -42,22 +42,24 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 COMPOSANTS = ("api", "nodes", "patroni", "postgres", "etcd", "haproxy", "nginx", "docker", "tls")
 
 DEFAUTS = {
-    "FACEIN_API_URLS": "api=http://api:8000,api-2=http://api-2:8000",
-    "FACEIN_NODES": "node-a=node-a:50051,node-b=node-b:50052,node-c=node-c:50053",
-    "FACEIN_NODE_STATUS_PORT": "9101",
-    "FACEIN_PATRONI_URLS": "pg-1=http://pg-1:8008,pg-2=http://pg-2:8008,pg-3=http://pg-3:8008",
-    "FACEIN_ETCD_URLS": "etcd-1=http://etcd-1:2379,etcd-2=http://etcd-2:2379,etcd-3=http://etcd-3:2379",
-    "FACEIN_HAPROXY_STATS": "db=http://haproxy:7000/;csv,api=http://haproxy-api:8404/;csv",
-    "FACEIN_NGINX_HOST": "nginx",
-    "FACEIN_NGINX_STATUS_URL": "http://nginx:8080/nginx_status",
-    "FACEIN_NGINX_CA": "/etc/facein/certs/nginx/fullchain.pem",
+    "FACEIN_API_URLS": "api=http://127.0.0.1:18000,api-2=http://127.0.0.1:18001",
+    "FACEIN_NODES": "node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
+    "FACEIN_NODE_STATUS_URLS": "node-a=http://127.0.0.1:19101/status,node-b=http://127.0.0.1:19102/status,node-c=http://127.0.0.1:19103/status",
+    "FACEIN_PATRONI_URLS": "pg-1=http://127.0.0.1:18008,pg-2=http://127.0.0.1:18009,pg-3=http://127.0.0.1:18010",
+    "FACEIN_ETCD_URLS": "etcd-1=http://127.0.0.1:12379,etcd-2=http://127.0.0.1:12380,etcd-3=http://127.0.0.1:12381",
+    "FACEIN_HAPROXY_STATS": "db=http://127.0.0.1:17000/;csv,api=http://127.0.0.1:18404/;csv",
+    "FACEIN_NGINX_HOST": "127.0.0.1",
+    "FACEIN_NGINX_STATUS_URL": "http://127.0.0.1:18080/nginx_status",
+    "FACEIN_NGINX_HTTPS_PORT": "18443",
+    "FACEIN_NGINX_CA": "./certs/nginx/fullchain.pem",
     "FACEIN_NGINX_SERVER_NAME": "localhost",
-    "FACEIN_DOCKER_URL": "http://docker-proxy:2375",
-    "FACEIN_CERT_GLOB": "/etc/facein/certs/*.crt,/etc/facein/certs/nginx/fullchain.pem",
-    "FACEIN_CA_CERT": "/etc/facein/certs/ca.crt",
-    "FACEIN_TLS_ENDPOINTS": "nginx=nginx:443,node-a=node-a:50051,node-b=node-b:50052,node-c=node-c:50053",
-    "FACEIN_PG_HOST": "haproxy",
-    "FACEIN_PG_PORT": "5000",
+    "FACEIN_DOCKER_URL": "http://127.0.0.1:2375",
+    "FACEIN_DOCKER_PROJECT": "facein",
+    "FACEIN_CERT_GLOB": "./certs/*.crt,./nodes/infra/tls/ca.crt,./certs/nginx/fullchain.pem",
+    "FACEIN_CA_CERT": "./nodes/infra/tls/ca.crt",
+    "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:18443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
+    "FACEIN_PG_HOST": "127.0.0.1",
+    "FACEIN_PG_PORT": "15000",
     "FACEIN_PG_DB": "facein",
     "FACEIN_PG_USER": "zabbix_monitor",
 }
@@ -191,12 +193,14 @@ def collecter_api() -> Dict[str, Any]:
 # Nœuds gRPC et consensus (transport TCP + GET /status publié par chaque nœud)
 # ---------------------------------------------------------------------------
 def url_etat_noeud(hote: str, port_grpc: int) -> str:
-    """Route /status publiée par le nœud (monitoring/etat.py), port interne."""
-    port_etat = int(conf("FACEIN_NODE_STATUS_PORT") or "9101")
-    return f"http://{hote}:{port_etat}/status"
+    """Route /status publiée indépendamment pour chaque nœud."""
+    return f"http://{hote}:{int(conf('FACEIN_NODE_STATUS_PORT') or '19101')}/status"
 
 
 def collecter_nodes() -> Dict[str, Any]:
+    statut_config = os.getenv("FACEIN_NODE_STATUS_URLS", "")
+    statuts = dict(couples(statut_config)) if statut_config else {}
+
     def un(nom_cible):
         nom, cible = nom_cible
         hote, port = hote_port(cible)
@@ -211,7 +215,8 @@ def collecter_nodes() -> Dict[str, Any]:
              "vu_en_ligne_par": 0, "derniere_participation_age_s": None, "error": None,
              "_peers": []}
         try:
-            code, corps, _ = http_get(url_etat_noeud(hote, port))
+            url_status = statuts.get(nom) or url_etat_noeud(hote, port)
+            code, corps, _ = http_get(url_status)
             if code != 200:
                 raise RuntimeError(f"HTTP {code}")
             etat = json.loads(corps)
@@ -535,6 +540,7 @@ def contexte_tls(ca: Optional[str]) -> ssl.SSLContext:
 def collecter_nginx() -> Dict[str, Any]:
     hote = conf("FACEIN_NGINX_HOST")
     nom_serveur = conf("FACEIN_NGINX_SERVER_NAME")
+    port_https = int(conf("FACEIN_NGINX_HTTPS_PORT") or "443")
     contexte = contexte_tls(conf("FACEIN_NGINX_CA"))
     r = {"http_redirect": 0, "http_code": None, "https_up": 0, "https_code": None,
          "https_latency_ms": None, "api_via_nginx": 0, "api_code": None, "popup_code": None,
@@ -545,7 +551,7 @@ def collecter_nginx() -> Dict[str, Any]:
     def https(chemin):
         # Le nom de serveur attendu par le certificat (SNI + vérification) est
         # conservé en se connectant à l'adresse du service Docker.
-        connexion = ssl_connexion(hote, 443, contexte, nom_serveur)
+        connexion = ssl_connexion(hote, port_https, contexte, nom_serveur)
         try:
             requete = f"GET {chemin} HTTP/1.1\r\nHost: {nom_serveur}\r\nConnection: close\r\n\r\n"
             connexion.sendall(requete.encode("ascii"))
@@ -569,7 +575,7 @@ def collecter_nginx() -> Dict[str, Any]:
         r["api_code"] = https("/api/health")
         r["api_via_nginx"] = int(r["api_code"] == 200)
         r["popup_code"] = https("/popup/")
-        r["cert_jours_restants"] = jours_restants_certificat_servi(hote, 443, contexte, nom_serveur)
+        r["cert_jours_restants"] = jours_restants_certificat_servi(hote, port_https, contexte, nom_serveur)
     except Exception as exc:
         erreurs.append(erreur_courte(exc))
     try:
@@ -627,9 +633,9 @@ def collecter_docker() -> Dict[str, Any]:
     resultat = {"up": 0, "projet": None, "containers": [], "total": 0, "running": 0,
                 "unhealthy": 0, "error": None}
     try:
-        # Projet Compose de l'agent lui-même (son nom d'hôte est son identifiant de conteneur)
-        moi = get_json(f"/containers/{socket.gethostname()}/json")
-        projet = (moi.get("Config", {}).get("Labels") or {}).get("com.docker.compose.project")
+        projet = conf("FACEIN_DOCKER_PROJECT")
+        if not projet:
+            raise ValueError("FACEIN_DOCKER_PROJECT non configuré")
         resultat["projet"] = projet
         filtre = urllib.request.quote(json.dumps({"label": [f"com.docker.compose.project={projet}"]}))
         liste = get_json(f"/containers/json?all=1&filters={filtre}")

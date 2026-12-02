@@ -53,17 +53,17 @@ def importer_template(z):
     with open(TEMPLATE, encoding="utf-8") as f:
         source = f.read()
     regle = {"createMissing": True, "updateExisting": True}
-    regle_suppr = {"createMissing": True, "updateExisting": True, "deleteMissing": True}
+    regle_non_destructive = {"createMissing": True, "updateExisting": True}
     z.appel("configuration.import", {
         "format": "yaml",
         "source": source,
         "rules": {
             "template_groups": regle,
             "templates": regle,
-            "items": regle_suppr,
-            "triggers": regle_suppr,
-            "discoveryRules": regle_suppr,
-            "templateDashboards": regle_suppr,
+            "items": regle_non_destructive,
+            "triggers": regle_non_destructive,
+            "discoveryRules": regle_non_destructive,
+            "templateDashboards": regle_non_destructive,
             "templateLinkage": {"createMissing": True},
         },
     })
@@ -73,10 +73,14 @@ def importer_template(z):
 def creer_hote(z, templateid):
     groupes = z.appel("hostgroup.get", {"filter": {"name": ["FaceIN"]}, "output": ["groupid"]})
     groupid = groupes[0]["groupid"] if groupes else z.appel("hostgroup.create", {"name": "FaceIN"})["groupids"][0]
-    existants = z.appel("host.get", {"filter": {"host": [HOTE]}, "output": ["hostid"]})
+    existants = z.appel("host.get", {"filter": {"host": [HOTE]},
+                                     "output": ["hostid"], "selectParentTemplates": ["templateid"]})
     if existants:
         hostid = existants[0]["hostid"]
-        z.appel("host.update", {"hostid": hostid, "templates": [{"templateid": templateid}]})
+        templates = [{ "templateid": t["templateid"] } for t in existants[0].get("parentTemplates", [])]
+        if not any(t["templateid"] == templateid for t in templates):
+            templates.append({"templateid": templateid})
+            z.appel("host.update", {"hostid": hostid, "templates": templates})
         return hostid, groupid
     hostid = z.appel("host.create", {
         "host": HOTE,
@@ -91,10 +95,11 @@ def creer_hote(z, templateid):
 
 def creer_tableau_alertes(z, hostid, groupid):
     nom = "FaceIN — alertes"
-    for d in z.appel("dashboard.get", {"filter": {"name": [nom]}, "output": ["dashboardid"]}):
-        z.appel("dashboard.delete", [d["dashboardid"]])
+    tableaux = z.appel("dashboard.get", {"filter": {"name": [nom]}, "output": ["dashboardid"]})
+    if tableaux:
+        return tableaux[0]["dashboardid"]
     # Types de champs de l'API : 2 = groupe d'hôtes, 3 = hôte, 0 = entier
-    z.appel("dashboard.create", {
+    return z.appel("dashboard.create", {
         "name": nom,
         "display_period": 30,
         "auto_start": 1,

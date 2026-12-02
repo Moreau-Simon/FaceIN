@@ -4,38 +4,38 @@ Toutes les commandes se lancent depuis la racine du dépôt, sauf mention contra
 
 ## 1. Prérequis
 
+- L'agent Zabbix existant sur VM1. Ne pas installer ou remplacer cet agent.
 - La stack FaceIN de la branche `HA` (`docker-compose.yml`) et ses certificats :
   `certs/node-a.crt`, `node-b.crt`, `node-c.crt`, `api-gateway.crt`, la CA
   (`TLS_CA_CERT_HOST_PATH`) et le certificat NGINX (`NGINX_TLS_CERT_HOST_PATH`).
-- Un fichier `.env` créé depuis `.env.example`, avec en plus :
+- Un fichier d'environnement externe sur VM1, chargé par systemd ou placé sous
+  `/etc/zabbix`, contenant les variables décrites ci-dessous.
+
+## 2. Serveur Zabbix existant
+
+Le serveur Zabbix, sa base et son interface de VM2 sont déjà opérationnels. Réutiliser
+l'hôte technique déjà supervisé sur VM2. Ne pas créer de PSK, modifier TLS, ou changer
+son hostname technique. Le template FaceIN doit être ajouté à cet hôte existant.
+
+## 3. Installation native sur VM1
+
+1. Copier le collecteur vers un emplacement absolu choisi sur VM1, par exemple
+   `<FACEIN_CHECK_ABSOLUTE_PATH>`.
+2. Installer `psycopg2` et `cryptography` dans l'environnement Python appelé par
+   Zabbix, puis vérifier les dépendances avec `python3 -c "import psycopg2,cryptography"`.
+3. Copier `agent2/facein.conf` dans le répertoire d'inclusion réellement utilisé par
+   l'agent : `/etc/zabbix/zabbix_agentd.conf.d`, `/etc/zabbix/zabbix_agent2.d`,
+   `/etc/zabbix/zabbix_agentd.d` ou un autre emplacement, selon la distribution. Remplacer
+   `<FACEIN_CHECK_ABSOLUTE_PATH>` dans la copie.
+4. Configurer un `EnvironmentFile` pour `FACEIN_*` sans inscrire de secret dans le dépôt.
+5. Conserver la configuration générale, PSK, `Server`, `ServerActive`, `Hostname`,
+   `TLSConnect`, `TLSAccept`, `TLSPSKIdentity` et `TLSPSKFile` existantes.
+
+Tester localement sur VM1 :
 
 ```bash
-ZABBIX_DB_PASSWORD=...          # base du serveur Zabbix de test
-MONITORING_DB_PASSWORD=...      # rôle PostgreSQL zabbix_monitor (vide = pas de métriques SQL)
-```
-
-## 2. Serveur Zabbix
-
-**Test / préproduction** : `docker-compose.monitoring.yml` fournit `zabbix-db`
-(PostgreSQL 16), `zabbix-server` et `zabbix-web` (Zabbix 7.0, interface sur
-`http://127.0.0.1:8081` uniquement).
-
-**Production** : utiliser le serveur Zabbix 7.0 de l'organisation et ne déployer que
-`zabbix-agent` et `docker-proxy` ; remplacer `ZBX_SERVER_HOST` de l'agent par l'adresse
-du serveur ou du proxy Zabbix, qui doit pouvoir joindre l'agent sur le port 10050.
-
-## 3. Démarrage de l'agent (et du serveur de test)
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build
-```
-
-L'agent (`facein-zabbix-agent`) rejoint les réseaux internes de FaceIN, sans port publié.
-Vérifier une collecte directement dans le conteneur :
-
-```bash
-docker exec facein-zabbix-agent zabbix_agent2 -t "facein.check[api]"
-cd monitoring/zabbix && make collecte      # les 9 composants
+zabbix_agent2 -t "facein.check[api]"
+python3 <FACEIN_CHECK_ABSOLUTE_PATH> api
 ```
 
 ## 4. Rôle PostgreSQL de supervision

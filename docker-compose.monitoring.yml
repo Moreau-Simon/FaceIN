@@ -1,22 +1,6 @@
-# Supervision Zabbix 7.0 de FaceIN (surcharge de docker-compose.yml).
-#
-# Usage :
-#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build
-#
-# Ajoute :
-# - zabbix-db, zabbix-server, zabbix-web : serveur Zabbix de test/préproduction
-#   (interface sur http://127.0.0.1:8081 uniquement) ; en production, utiliser
-#   un serveur Zabbix existant et ne déployer que zabbix-agent et docker-proxy ;
-# - zabbix-agent : Zabbix Agent 2 + collecteur FaceIN (monitoring/zabbix) ;
-# - docker-proxy : seul conteneur qui monte le socket Docker, n'expose que des
-#   routes GET filtrées (jamais les variables d'environnement des conteneurs).
-#
-# L'agent rejoint les réseaux internes de FaceIN en lecture seule : il ne
-# publie aucun port et ne reçoit ni clé privée ni certificat client mTLS.
-#
-# Modifie aussi pg-1..3 : MONITORING_DB_PASSWORD permet au bootstrap Patroni de
-# créer le rôle zabbix_monitor (pg_monitor, lecture seule) sur un NOUVEAU
-# cluster. Sur un cluster existant, voir monitoring/docs/INSTALLATION.md.
+# Surcharge de supervision FaceIN.
+# Le serveur Zabbix et l'agent natif existants ne sont pas déployés par ce
+# fichier. docker-proxy est le seul conteneur autorisé à monter le socket Docker.
 
 x-pg-supervision: &pg-supervision
   environment:
@@ -27,104 +11,13 @@ services:
   pg-2: *pg-supervision
   pg-3: *pg-supervision
 
-  zabbix-db:
-    image: postgres:16-alpine
-    container_name: facein-zabbix-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: zabbix
-      POSTGRES_USER: zabbix
-      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:?ZABBIX_DB_PASSWORD requis dans .env}
-    volumes:
-      - zabbix_db_data:/var/lib/postgresql/data
-    networks:
-      - reseau-supervision
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zabbix -d zabbix"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  zabbix-server:
-    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
-    container_name: facein-zabbix-server
-    restart: unless-stopped
-    environment:
-      DB_SERVER_HOST: zabbix-db
-      POSTGRES_DB: zabbix
-      POSTGRES_USER: zabbix
-      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:?ZABBIX_DB_PASSWORD requis dans .env}
-      ZBX_TIMEOUT: "30"
-    depends_on:
-      zabbix-db:
-        condition: service_healthy
-    networks:
-      - reseau-supervision
-    security_opt:
-      - no-new-privileges:true
-
-  zabbix-web:
-    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
-    container_name: facein-zabbix-web
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8081:8080"
-    environment:
-      ZBX_SERVER_HOST: zabbix-server
-      DB_SERVER_HOST: zabbix-db
-      POSTGRES_DB: zabbix
-      POSTGRES_USER: zabbix
-      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:?ZABBIX_DB_PASSWORD requis dans .env}
-      PHP_TZ: Europe/Paris
-    depends_on:
-      - zabbix-server
-    networks:
-      - reseau-supervision
-      - reseau-supervision-web
-    security_opt:
-      - no-new-privileges:true
-
-  zabbix-agent:
-    build:
-      context: ./monitoring/zabbix
-      dockerfile: agent2/Dockerfile
-    container_name: facein-zabbix-agent
-    restart: unless-stopped
-    environment:
-      ZBX_HOSTNAME: facein
-      ZBX_SERVER_HOST: zabbix-server
-      ZBX_ACTIVE_ALLOW: "false"
-      ZBX_TIMEOUT: "30"
-      # Collecte SQL facultative (rôle zabbix_monitor, lecture seule)
-      FACEIN_PG_PASSWORD: ${MONITORING_DB_PASSWORD:-}
-      FACEIN_PG_DB: ${POSTGRES_DB:-facein}
-    volumes:
-      # Certificats PUBLICS uniquement (jamais de fichier .key)
-      - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/etc/facein/certs/ca.crt:ro
-      - ./certs/node-a.crt:/etc/facein/certs/node-a.crt:ro
-      - ./certs/node-b.crt:/etc/facein/certs/node-b.crt:ro
-      - ./certs/node-c.crt:/etc/facein/certs/node-c.crt:ro
-      - ./certs/api-gateway.crt:/etc/facein/certs/api-gateway.crt:ro
-      - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/facein/certs/nginx/fullchain.pem:ro
-    depends_on:
-      - docker-proxy
-    networks:
-      - reseau-supervision
-      - reseau-entree
-      - reseau-api
-      - reseau-noeuds
-      - reseau-postgres
-      - reseau-patroni
-    security_opt:
-      - no-new-privileges:true
-
   docker-proxy:
     build:
       context: ./monitoring/zabbix/docker-proxy
     container_name: facein-docker-proxy
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FACEIN_DOCKER_PROXY_PORT:-2375}:2375"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
@@ -133,13 +26,6 @@ services:
       - no-new-privileges:true
 
 networks:
-  # Interne : serveur, base et agent Zabbix, proxy Docker
   reseau-supervision:
     driver: bridge
     internal: true
-  # Uniquement pour publier l'interface web sur 127.0.0.1
-  reseau-supervision-web:
-    driver: bridge
-
-volumes:
-  zabbix_db_data:

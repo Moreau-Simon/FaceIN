@@ -32,6 +32,7 @@ def maitre(composant, delai="1m", timeout="25s", historique="1d"):
     return {
         "uuid": uid("item", composant),
         "name": f"FaceIN : collecte {composant}",
+        "type": "ZABBIX_AGENT",
         "key": f"facein.check[{composant}]",
         "delay": delai,
         "history": historique,

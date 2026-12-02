@@ -17,6 +17,7 @@ zabbix_export:
     items:
     - uuid: 04ea4e70c75a47e6834295f62b0f49dd
       name: 'FaceIN : collecte api'
+      type: ZABBIX_AGENT
       key: facein.check[api]
       delay: 1m
       history: 1d
@@ -61,6 +62,7 @@ zabbix_export:
       units: ms
     - uuid: 3a2b026279174414bbdbb0a05f07e037
       name: 'FaceIN : collecte nodes'
+      type: ZABBIX_AGENT
       key: facein.check[nodes]
       delay: 1m
       history: 1d
@@ -105,6 +107,7 @@ zabbix_export:
       units: ms
     - uuid: bcf174c222cc4c8cbae1460f76b1c942
       name: 'FaceIN : collecte patroni'
+      type: ZABBIX_AGENT
       key: facein.check[patroni]
       delay: 1m
       history: 1d
@@ -149,6 +152,7 @@ zabbix_export:
       units: ms
     - uuid: 13a92e08241548c1ae69a5c0816b94d8
       name: 'FaceIN : collecte postgres'
+      type: ZABBIX_AGENT
       key: facein.check[postgres]
       delay: 1m
       history: 1d
@@ -193,6 +197,7 @@ zabbix_export:
       units: ms
     - uuid: 0b3a4f5fd8ac4f6a914ea2e8209478d7
       name: 'FaceIN : collecte etcd'
+      type: ZABBIX_AGENT
       key: facein.check[etcd]
       delay: 1m
       history: 1d
@@ -237,6 +242,7 @@ zabbix_export:
       units: ms
     - uuid: 03e1875769924e80b230e18e363a81e8
       name: 'FaceIN : collecte haproxy'
+      type: ZABBIX_AGENT
       key: facein.check[haproxy]
       delay: 1m
       history: 1d
@@ -281,6 +287,7 @@ zabbix_export:
       units: ms
     - uuid: a092ff0e3eca4f5681d943a8cd33e2c8
       name: 'FaceIN : collecte nginx'
+      type: ZABBIX_AGENT
       key: facein.check[nginx]
       delay: 1m
       history: 1d
@@ -325,6 +332,7 @@ zabbix_export:
       units: ms
     - uuid: 19934886d07c4e93bd5d1f41cdf3b65e
       name: 'FaceIN : collecte docker'
+      type: ZABBIX_AGENT
       key: facein.check[docker]
       delay: 1m
       history: 1d
@@ -369,6 +377,7 @@ zabbix_export:
       units: ms
     - uuid: 88c2498a45da4f8b9d887b4c8b437058
       name: 'FaceIN : collecte tls'
+      type: ZABBIX_AGENT
       key: facein.check[tls]
       delay: 1h
       history: 1d
