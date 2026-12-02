@@ -383,8 +383,8 @@ zabbix_export:
         value: facein
       triggers:
       - uuid: a3753f9ffb2f485a94c114f466af8d96
-        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[tls],{$FACEIN.NODATA})=1
-        name: 'FaceIN : aucune donnée de collecte « tls » depuis {$FACEIN.NODATA}'
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[tls],{$FACEIN.NODATA.TLS})=1
+        name: 'FaceIN : aucune donnée de collecte « tls » depuis {$FACEIN.NODATA.TLS}'
         priority: WARNING
         description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
     - uuid: daed480d0c124c52b0792343fe35e561
@@ -3673,6 +3673,9 @@ zabbix_export:
     - macro: '{$FACEIN.NODATA}'
       value: 5m
       description: Délai sans donnée avant alerte de collecte
+    - macro: '{$FACEIN.NODATA.TLS}'
+      value: 3h
+      description: Délai sans donnée pour les certificats (collectés toutes les heures)
     - macro: '{$FACEIN.API.LATENCY.WARN}'
       value: '1000'
       description: Latence /api/health (ms) déclenchant un avertissement

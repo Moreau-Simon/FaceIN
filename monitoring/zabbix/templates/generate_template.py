@@ -116,9 +116,11 @@ for composant, delai in (("api", "1m"), ("nodes", "1m"), ("patroni", "1m"), ("po
                          ("etcd", "1m"), ("haproxy", "1m"), ("nginx", "1m"), ("docker", "1m"),
                          ("tls", "1h")):
     m = maitre(composant, delai)
+    # Le délai sans donnée doit dépasser l'intervalle de collecte (certificats : 1 h)
+    macro_nodata = "{$FACEIN.NODATA.TLS}" if composant == "tls" else "{$FACEIN.NODATA}"
     m["triggers"] = [declencheur(
-        f"nodata-{composant}", f"nodata(/{T}/facein.check[{composant}],{{$FACEIN.NODATA}})=1",
-        f"FaceIN : aucune donnée de collecte « {composant} » depuis {{$FACEIN.NODATA}}", "WARNING",
+        f"nodata-{composant}", f"nodata(/{T}/facein.check[{composant}],{macro_nodata})=1",
+        f"FaceIN : aucune donnée de collecte « {composant} » depuis {macro_nodata}", "WARNING",
         "L'agent n'a pas renvoyé de document : agent, script ou réseau de supervision en défaut.")]
     items.append(m)
     items.append(dep(composant, f"facein.{composant}.collecte_ms", f"FaceIN : durée de collecte {composant}",
@@ -654,6 +656,7 @@ regles.append({
 
 MACROS = [
     ("{$FACEIN.NODATA}", "5m", "Délai sans donnée avant alerte de collecte"),
+    ("{$FACEIN.NODATA.TLS}", "3h", "Délai sans donnée pour les certificats (collectés toutes les heures)"),
     ("{$FACEIN.API.LATENCY.WARN}", "1000", "Latence /api/health (ms) déclenchant un avertissement"),
     ("{$FACEIN.HEARTBEAT.AGE.MAX}", "30", "Âge maximal d'un heartbeat (s)"),
     ("{$FACEIN.CONSENSUS.LATENCY.WARN}", "5000", "Latence d'une décision de consensus (ms)"),

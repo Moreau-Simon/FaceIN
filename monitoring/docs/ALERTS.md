@@ -9,6 +9,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | Macro | Valeur par défaut | Rôle |
 |---|---|---|
 | `{$FACEIN.NODATA}` | `5m` | Délai sans donnée avant alerte de collecte |
+| `{$FACEIN.NODATA.TLS}` | `3h` | Délai sans donnée pour les certificats (collectés toutes les heures) |
 | `{$FACEIN.API.LATENCY.WARN}` | `1000` | Latence /api/health (ms) déclenchant un avertissement |
 | `{$FACEIN.HEARTBEAT.AGE.MAX}` | `30` | Âge maximal d'un heartbeat (s) |
 | `{$FACEIN.CONSENSUS.LATENCY.WARN}` | `5000` | Latence d'une décision de consensus (ms) |
@@ -95,7 +96,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | FaceIN : aucune donnée de collecte « haproxy » depuis {$FACEIN.NODATA} | `nodata(/facein.check[haproxy],{$FACEIN.NODATA})=1` | — |
 | FaceIN : aucune donnée de collecte « nginx » depuis {$FACEIN.NODATA} | `nodata(/facein.check[nginx],{$FACEIN.NODATA})=1` | — |
 | FaceIN : aucune donnée de collecte « docker » depuis {$FACEIN.NODATA} | `nodata(/facein.check[docker],{$FACEIN.NODATA})=1` | — |
-| FaceIN : aucune donnée de collecte « tls » depuis {$FACEIN.NODATA} | `nodata(/facein.check[tls],{$FACEIN.NODATA})=1` | — |
+| FaceIN : aucune donnée de collecte « tls » depuis {$FACEIN.NODATA.TLS} | `nodata(/facein.check[tls],{$FACEIN.NODATA.TLS})=1` | — |
 | API : vérification ZKP SIMULÉE (MOCK_ZKP_VERIFICATION) | `last(/facein.api.zkp_simulation)=1` | — |
 | Consensus : erreurs pendant une décision | `change(/facein.nodes.erreurs_total)>0` | — |
 | PostgreSQL : retard de réplication élevé (> {$FACEIN.PG.LAG.WARN} octets) | `min(/facein.patroni.max_lag,5m)>{$FACEIN.PG.LAG.WARN}` | — |
