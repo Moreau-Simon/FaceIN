@@ -83,6 +83,46 @@ class DeleteAccountResponse(BaseModel):
 
 
 # =====================================================================
+# Modèles de révocation (Revoke)
+# =====================================================================
+class RevokeRequest(BaseModel):
+    user_id: str = Field(..., description="Identifiant de l'utilisateur dont l'engagement est révoqué")
+    raison: str = Field("", max_length=255, description="Motif de la révocation (facultatif)")
+
+    @field_validator("user_id")
+    @classmethod
+    def check_user_id(cls, v: str) -> str:
+        return validate_user_id_format(v)
+
+
+class RevokeResponse(BaseModel):
+    success: bool = Field(True, description="Statut de l'opération")
+    message: str = Field(..., description="Message informatif pour le client")
+
+
+# =====================================================================
+# Modèles Merkle (consensus des racines entre nœuds)
+# =====================================================================
+class RacineNoeud(BaseModel):
+    racine_hash: str = Field(..., description="Racine de Merkle SHA-256 (64 caractères hexadécimaux)")
+    nb_feuilles: int = Field(..., description="Nombre d'engagements actifs couverts par la racine")
+    calculee_le: Optional[str] = Field(None, description="Date du calcul (ISO 8601)")
+
+
+class MerkleConsensusResponse(BaseModel):
+    consensus: bool = Field(..., description="Tous les nœuds actifs publient la racine de référence")
+    quorum_atteint: bool = Field(..., description="Une majorité de nœuds publie la racine de référence")
+    racine_reference: str = Field(..., description="Racine calculée sur les engagements actifs du store")
+    nb_feuilles_reference: int = Field(..., description="Nombre d'engagements actifs de référence")
+    nb_noeuds: int = Field(..., description="Nombre de nœuds actifs comparés")
+    noeuds_concordants: List[str] = Field(default_factory=list, description="Nœuds à jour")
+    noeuds_divergents: List[str] = Field(default_factory=list, description="Nœuds en retard, sans racine ou divergents")
+    racines: Dict[str, Optional[RacineNoeud]] = Field(
+        default_factory=dict, description="Dernière racine publiée par chaque nœud actif"
+    )
+
+
+# =====================================================================
 # Modèles de Nonce
 # =====================================================================
 class NonceResponse(BaseModel):
