@@ -335,7 +335,7 @@ class TestIdempotenceAndFailover(unittest.TestCase):
             {"id": "node-b", "host": "127.0.0.1", "port": 50052},
         ]
 
-        def faux_verifier_unitaire(node, user_id, proof_json_str, nonce, public_signals=None):
+        def faux_verifier_unitaire(node, user_id, proof_json_str, nonce, public_signals=None, service_cible=None):
             if node["id"] == "node-a":
                 return None  # node-a injoignable
             return {
@@ -374,7 +374,7 @@ class TestIdempotenceAndFailover(unittest.TestCase):
 
         appels = []
 
-        def faux_verifier_unitaire(node, user_id, proof_json_str, nonce, public_signals=None):
+        def faux_verifier_unitaire(node, user_id, proof_json_str, nonce, public_signals=None, service_cible=None):
             appels.append(node["id"])
             return {
                 "node_id": "node-a",

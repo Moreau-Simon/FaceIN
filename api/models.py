@@ -14,6 +14,22 @@ BN254_FIELD_ORDER = (
 )
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
+SERVICE_CIBLE_REGEX = re.compile(r"^[a-zA-Z0-9._-]{3,64}$")
+
+
+def validate_service_cible_format(value: Optional[str]) -> Optional[str]:
+    """Valide l'identifiant d'un service partenaire (None ou vide = site FaceIN)."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if not SERVICE_CIBLE_REGEX.match(cleaned):
+        raise ValueError(
+            "Le service cible doit contenir entre 3 et 64 caractères "
+            "alphanumériques, points, tirets ou underscores uniquement."
+        )
+    return cleaned
 
 
 def validate_user_id_format(value: str) -> str:
@@ -186,11 +202,23 @@ class AuthenticateRequest(BaseModel):
         None,
         description="Assertion WebAuthn (PublicKeyCredential JSON), obligatoire si le compte a une passkey",
     )
+    service_cible: Optional[str] = Field(
+        None,
+        description=(
+            "Service partenaire demandant la connexion (identique à celui passé à /nonce). "
+            "Absent : connexion au site FaceIN. Il devient l'audience du jeton émis."
+        ),
+    )
 
     @field_validator("user_id")
     @classmethod
     def check_user_id(cls, v: str) -> str:
         return validate_user_id_format(v)
+
+    @field_validator("service_cible")
+    @classmethod
+    def check_service_cible(cls, v: Optional[str]) -> Optional[str]:
+        return validate_service_cible_format(v)
 
     @field_validator("nonce")
     @classmethod

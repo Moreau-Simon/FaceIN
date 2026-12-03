@@ -18,6 +18,13 @@ Contrôles de présence (chantier 11) :
 - Assertion WebAuthn OBLIGATOIRE dès que le compte possède une passkey active
   (services/webauthn_service.py) : attestation matérielle avec vérification de
   l'utilisateur, challenge dérivé du nonce.
+
+Service cible (connexion à un site client) :
+- ``payload.service_cible`` absent → site FaceIN (SERVICE_CIBLE, audience JWT par défaut) ;
+- présent → l'autorisation de l'utilisateur pour ce service est contrôlée AVANT toute
+  vérification coûteuse (le nonce n'est donc pas consommé), puis le même service est
+  exigé pour les défis de vie, la passkey et la consommation du nonce par le nœud.
+  Le jeton émis porte ce service en audience.
 """
 
 import json
@@ -80,9 +87,11 @@ def _refus(raison: str, message: str) -> AuthenticateResponse:
     )
 
 
-def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -> Optional[AuthenticateResponse]:
+def _verifier_presence(
+    user_id: str, nonce: str, payload: AuthenticateRequest, service: str
+) -> Optional[AuthenticateResponse]:
     """Défis de vie puis passkey. Retourne une réponse de refus, ou None si conforme."""
-    ok_liveness, err_liveness = verifier_rapport(user_id, nonce, payload.liveness)
+    ok_liveness, err_liveness = verifier_rapport(user_id, nonce, payload.liveness, service=service)
     if not ok_liveness:
         logger.warning("[%s] Échec auth - Défis de vie : %s", user_id, err_liveness)
         return _refus(err_liveness, "Échec de l'authentification : test de vie non conforme.")
@@ -101,7 +110,7 @@ def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -
 
     try:
         credential_id, ancien, nouveau = verifier_assertion(
-            user_id, nonce, SERVICE_CIBLE, payload.webauthn, credentials
+            user_id, nonce, service, payload.webauthn, credentials
         )
     except ErreurWebAuthn as exc:
         logger.warning("[%s] Échec auth - Passkey : %s", user_id, exc)
@@ -164,6 +173,20 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
             message="Échec de l'authentification : le défi cryptographique est malformé.",
         )
 
+    # Étape 1 bis : Service demandeur. Refus avant toute vérification coûteuse :
+    # le nonce n'est pas consommé et le compteur de passkey n'est pas modifié.
+    service_partenaire = payload.service_cible
+    service = service_partenaire or SERVICE_CIBLE
+    if service_partenaire and not is_service_authorized(user_id, service_partenaire):
+        logger.warning("[%s] Échec auth : accès au service '%s' non autorisé.", user_id, service_partenaire)
+        return AuthenticateResponse(
+            success=False,
+            authenticated=False,
+            reason=f"Accès au service '{service_partenaire}' non autorisé",
+            raison_refus="Accès service refusé",
+            message="Échec de l'authentification : accès au service cible non autorisé.",
+        )
+
     # Étape 2 : Vérification de l'utilisateur et validation stricte des signaux publics
     expected_commitment = get_commitment(user_id)
     if not expected_commitment:
@@ -193,7 +216,7 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
         )
 
     # Étape 2 bis : Présence réelle (défis de vie liés à la session + passkey si enregistrée)
-    refus_presence = _verifier_presence(user_id, nonce, payload)
+    refus_presence = _verifier_presence(user_id, nonce, payload, service)
     if refus_presence is not None:
         return refus_presence
 
@@ -230,6 +253,7 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
             proof_json_str=proof_json_str,
             nonce=nonce,
             public_signals=payload.public_signals,
+            service_cible=service,
         )
     except Exception as exc:
         logger.error("[%s] Erreur de communication avec le réseau gRPC : %s", user_id, type(exc).__name__)
@@ -249,20 +273,9 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
             message="Échec de l'authentification : le quorum de vérification n'a pas été atteint.",
         )
 
-    # Étape 5 : Vérification d'autorisation de service et génération du jeton JWT
-    service_cible = getattr(payload, "service_cible", None) or None
-    if service_cible and not is_service_authorized(user_id, service_cible):
-        logger.warning("[%s] Échec auth : accès au service '%s' non autorisé.", user_id, service_cible)
-        return AuthenticateResponse(
-            success=False,
-            authenticated=False,
-            reason=f"Accès au service '{service_cible}' non autorisé",
-            raison_refus="Accès service refusé",
-            message="Échec de l'authentification : accès au service cible non autorisé.",
-        )
-
+    # Étape 5 : Génération du jeton JWT (audience = service partenaire, sinon défaut FaceIN)
     try:
-        token = generate_token(user_id=user_id, audience=service_cible)
+        token = generate_token(user_id=user_id, audience=service_partenaire)
     except Exception as exc:
         logger.error("[%s] Erreur lors de la génération du JWT : %s", user_id, type(exc).__name__)
         raise HTTPException(

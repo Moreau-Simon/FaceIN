@@ -75,6 +75,7 @@ def main():
             nonce = stub.DemanderNonce(
                 verification_pb2.DemandeNonce(
                     utilisateur_id=args.utilisateur_id,
+                    service_cible=args.service_cible,
                 ),
                 timeout=2,
             )

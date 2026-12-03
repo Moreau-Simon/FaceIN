@@ -46,6 +46,11 @@ from network.peer_client import propager_revocation
 
 logger = logging.getLogger(__name__)
 
+# Raison de refus lorsque le nonce est inconnu, déjà consommé, expiré ou émis
+# pour un autre utilisateur / service. Valeur reconnue par l'API Gateway
+# (api/services/grpc_bridge.py) pour basculer vers le nœud émetteur.
+RAISON_NONCE_INVALIDE = "nonce invalide ou expiré"
+
 GRPC_SERVER_OPTIONS = (
     ("grpc.keepalive_permit_without_calls", 1),
     ("grpc.http2.min_ping_interval_without_data_ms", 300_000),
@@ -351,9 +356,12 @@ class VerificationService(_VerificationServicer):
         """Consomme le nonce et déclenche le consensus ZKP.
 
         La consommation du nonce est ATOMIQUE et unique :
-        - vérification propriétaire + service_cible + expiry avant suppression
-        - un nonce invalide n'est PAS supprimé (log possible) mais refusé
+        - le nonce est retiré dès sa présentation (même en cas de refus)
+        - propriétaire, service_cible (égalité stricte) et expiration sont vérifiés
         L'API ne doit PAS consommer le nonce localement ; c'est fait ici.
+
+        Le nonce n'existe que sur le nœud qui l'a émis : la raison de refus
+        RAISON_NONCE_INVALIDE permet à l'API de tenter le nœud suivant.
         """
         # Validation de format et consommation atomique
         nonce = request.nonce or ""
@@ -366,10 +374,10 @@ class VerificationService(_VerificationServicer):
         ):
             if verification_pb2:
                 return verification_pb2.ReponseVerification(
-                    accepte=False, raison_refus="nonce invalide ou expiré"
+                    accepte=False, raison_refus=RAISON_NONCE_INVALIDE
                 )
             return SimpleNamespace(
-                accepte=False, raison_refus="nonce invalide ou expiré", token="", score_anomalie=0
+                accepte=False, raison_refus=RAISON_NONCE_INVALIDE, token="", score_anomalie=0
             )
 
         # Les signaux publics ZKP voyagent avec la preuve dans le champ
