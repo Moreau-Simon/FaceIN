@@ -29,6 +29,7 @@ peut pas réussir grâce à un mock positif.
 | Catégorie | Fichiers |
 |---|---|
 | Unitaires (validation API, nonces, stockage, JWT, signaux publics) | `api/tests/test_gateway.py` |
+| Administration (autorisation, tableau de bord, révocation avec quorum, purge des nonces) | `api/tests/test_admin.py` |
 | Anti-mock en production, concurrence | `api/tests/test_security_hardening.py` |
 | Cryptographie Groth16 réelle | `api/tests/test_zkp_crypto.py` |
 | Défis de vie liés à la session (B) | `api/tests/test_liveness.py` |

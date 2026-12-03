@@ -15,6 +15,14 @@ navigateur.
 Les routes acceptent le jeton avec `Authorization: Bearer <jeton>`. Utiliser
 HTTPS hors d'un environnement local.
 
+## Routes utilisées
+
+| Méthode et route | Fonction |
+|---|---|
+| `GET /api/admin/overview` | Agrégats, utilisateurs, journal récent, disponibilité des nœuds et compteurs de nonces |
+| `POST /api/admin/engagements/{user_id}/revoke` | Révocation propagée aux nœuds ; exige le quorum avant la mise à jour du stockage |
+| `POST /api/admin/nonces/purge` | Suppression des métadonnées de nonces expirées |
+
 ## Données affichées
 
 - Utilisateurs et engagements : données de PostgreSQL, avec statut et date du

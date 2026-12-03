@@ -74,10 +74,14 @@ client_api/
 │   ├── face-mesh.js        # Chargeur MediaPipe Face Landmarker (468 points 3D, blendshapes, pose)
 │   ├── anti-spoof.js       # Analyse passive : texture/moiré, profondeur 3D, micro-mouvement
 │   ├── liveness.js         # Défis actifs : clignement, rotations, sourire, tête haut/bas
+│   ├── face-glyph.js       # Visage animé et consigne visuelle du défi en cours
+│   ├── face-overlay.js     # Maillage facial superposé à l’aperçu caméra
 │   ├── passkey.js          # Passkeys WebAuthn
 │   └── facein-core.js      # Orchestrateur liant l'UI, l'IA, la crypto et les appels API Gateway
-├── models/                 # Modèles face-api.js + face_landmarker.task (MediaPipe)
+├── models/                 # Modèles face-api.js et face_landmarker.task (MediaPipe)
 ├── circuit/                # Fichiers compilés du circuit Circom (distance.wasm, distance.zkey)
+├── serve.py                # Serveur local avec en-têtes de cache adaptés au développement
+├── tests/                  # Tests automatisés des défis de vie côté client
 └── README.md               # Ce guide d'installation et d'exécution
 ```
 
