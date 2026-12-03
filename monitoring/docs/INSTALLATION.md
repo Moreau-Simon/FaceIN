@@ -12,7 +12,9 @@ Toutes les commandes se lancent depuis la racine du dépôt, sauf mention contra
   dédiée et un certificat serveur `CN=nginx` / `SAN=DNS:nginx,DNS:localhost` dans
   `certs/nginx/`. Ces fichiers ne sont pas versionnés ; conserver `certs/nginx/ca.key`
   en lieu sûr. Le script refuse de remplacer les clés/certificats existants ; ne
-  passer `--force` / `-Force` qu'en cas de rotation planifiée de la CA.
+  passer `--force` / `-Force` qu'en cas de rotation planifiée de la CA. Sous Windows,
+  le générateur PowerShell limite les ACL des clés à l'identité de déploiement et à
+  `SYSTEM`; pour la production Linux, utiliser le générateur Bash et des modes POSIX.
 - Un fichier d'environnement externe sur VM1, chargé par systemd ou placé sous
   `/etc/zabbix`, contenant les variables décrites ci-dessous.
 
@@ -86,17 +88,18 @@ ZABBIX_URL='https://<serveur-zabbix>' FACEIN_ZABBIX_HOST='<hôte-technique>' \
 `ZABBIX_URL` est l'URL de base du serveur Zabbix joignable depuis la machine qui lance
 le script (sans `/api_jsonrpc.php`). Il importe le template et le lie à l'hôte dont le nom
 technique est indiqué par `FACEIN_ZABBIX_HOST` (par défaut `facein`), puis crée le groupe
-`FaceIN` et le tableau de bord **public** « FaceIN — alertes ». Il **corrige aussi l'interface
-agent** de l'hôte existant (IP via `FACEIN_ZABBIX_AGENT_IP`, sinon DNS via
+`FaceIN` et le tableau de bord « FaceIN — alertes », privé par défaut pour les nouveaux
+tableaux. Il **corrige aussi l'interface agent** de l'hôte existant (IP via
+`FACEIN_ZABBIX_AGENT_IP`, sinon DNS via
 `FACEIN_ZABBIX_AGENT_DNS`) et applique le PSK si `ZABBIX_TLS_PSK_IDENTITY` et
 `ZABBIX_TLS_PSK_FILE` sont fournis.
 
-Le tableau de bord est rendu **public** (`private=0`) et mis à jour s'il existe déjà. Son
-propriétaire est le compte défini par `FACEIN_ZABBIX_DASHBOARD_OWNER` (nom d'utilisateur
-Zabbix réel, par exemple `Admin`). Pour un nouveau tableau de bord, Zabbix attribue par
-défaut le compte utilisé par le script ; si le tableau existe déjà et que cette variable
-est vide, son propriétaire actuel est conservé. Changer le propriétaire vers un autre
-compte exige un compte **super-admin**. La cible `make setup` charge automatiquement
+Par défaut, un nouveau tableau est **privé** (`private=1`) et la visibilité d'un tableau
+existant est conservée. `FACEIN_ZABBIX_DASHBOARD_PUBLIC=1` le rend public; `=0` le rend
+privé; `=preserve` conserve la visibilité existante (valeur par défaut). Le script ne
+modifie que le tableau appartenant au compte défini par `FACEIN_ZABBIX_DASHBOARD_OWNER`
+ou, si vide, au compte API utilisé. Changer le propriétaire vers un autre compte exige
+un compte **super-admin**. La cible `make setup` charge automatiquement
 `../../.env` ; en lancement direct, exporter la variable ou charger `.env` :
 
 ```bash
@@ -121,7 +124,7 @@ FACEIN_PG_PASSWORD=<même valeur que MONITORING_DB_PASSWORD>
 FACEIN_HAPROXY_STATS="db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv"
 FACEIN_NGINX_HTTPS_PORT=443
 FACEIN_NGINX_SERVER_NAME=localhost
-FACEIN_TLS_ENDPOINTS="nginx=127.0.0.1:443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053"
+FACEIN_TLS_ENDPOINTS=nginx=127.0.0.1:443
 FACEIN_CERT_GLOB="/opt/facein/certs/*.crt,/opt/facein/certs/nginx/fullchain.pem,/opt/facein/certs/nginx/ca.crt,/opt/facein/nodes/infra/tls/ca.crt"
 FACEIN_CA_CERT=/opt/facein/nodes/infra/tls/ca.crt
 FACEIN_NGINX_CA=/opt/facein/certs/nginx/ca.crt
@@ -133,7 +136,14 @@ COMPOSE_PROJECT_NAME=facein
 jamais vers `fullchain.pem`. Pour un certificat émis par une CA publique, laisser la
 variable vide afin d'utiliser le trust store système. Le collecteur ajoute la CA
 explicite au trust store système ; si le fichier est absent ou invalide, il le signale
-dans `error` et poursuit avec le trust store système.
+dans `error` et poursuit avec le trust store système. `FACEIN_TLS_ENDPOINTS` ne doit
+contenir que des services TLS accessibles sans certificat client. Les nœuds gRPC
+exigent le mTLS et sont contrôlés par `/status` et les certificats publics locaux.
+
+Les appels de supervision à Patroni et etcd passent par `monitoring-readonly-proxy`,
+publié uniquement sur `127.0.0.1:18111`. Le proxy n'accepte que `GET /cluster`,
+`GET /history`, `GET /health` et `GET /metrics` pour les membres connus; les ports
+directs de leurs API ne sont pas publiés sur l'hôte.
 
 Déclarer ce fichier dans le drop-in systemd de l'agent :
 `EnvironmentFile=/etc/zabbix/facein.env`. Adapter `/opt/facein` au chemin réel de
@@ -148,7 +158,8 @@ certificats et les ressources de l'hôte.
 
 ### 5ter. Déploiement de production
 
-`docker-compose.prod.yml` ajoute automatiquement le service `docker-proxy` (via
+`docker-compose.prod.yml` ajoute automatiquement les services `docker-proxy` et
+`monitoring-readonly-proxy` (via
 `extends` depuis `docker-compose.monitoring.yml`) et exige
 `MONITORING_DB_PASSWORD` : la supervision fait partie du chemin de déploiement de
 production. Il suffit de lancer :
@@ -186,6 +197,7 @@ avec une condition `Tag service equals facein` et, par exemple, gravité ≥ Hau
 | `postgres` : `authentication failed` | Rôle `zabbix_monitor` absent ou mot de passe différent (étape 4) |
 | `postgres` : `configure=0` | `FACEIN_PG_PASSWORD` et `MONITORING_DB_PASSWORD` absents de l'EnvironmentFile de l'agent |
 | `docker` : `up` = 0 | `docker logs facein-docker-proxy` ; socket `/var/run/docker.sock` monté |
+| `patroni` ou `etcd` sans données | Vérifier `docker logs facein-monitoring-readonly-proxy` et tester les routes autorisées sur `127.0.0.1:18111` |
 | `nginx` : `error` contient « CA NGINX introuvable » ou « invalide » | Vérifier `FACEIN_NGINX_CA` : CA racine, pas `fullchain.pem` |
 | `facein.tls.ca_config_ok` = 0 | Vérifier `FACEIN_CA_CERT` et `FACEIN_NGINX_CA` : fichiers CA valides, lisibles et répertoires parents traversables ; lire `facein.tls.ca_errors` |
 | Certificat « hors période de validité » | `openssl x509 -in <chemin-certificat> -noout -dates` |
@@ -218,5 +230,5 @@ variables si le déploiement utilise un nom de projet différent.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.monitoring.yml rm -sf \
-  docker-proxy
+  docker-proxy monitoring-readonly-proxy
 ```

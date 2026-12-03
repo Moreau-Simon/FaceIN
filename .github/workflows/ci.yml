@@ -49,7 +49,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "develop", "gestion_backend"]
+    branches: ["main", "develop", "gestion_backend", "HA"]
   pull_request:
   workflow_dispatch:
 
@@ -151,33 +151,55 @@ jobs:
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
-          # Configuration valide, aucune clé privée montée, et proxy isolé sur
-          # son réseau de publication loopback.
+          # Configuration valide, aucun accès direct aux API de gestion et
+          # collecteur relié uniquement aux réseaux internes.
           docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --format json \
             | python3 -c "
           import json, sys
-          services = json.load(sys.stdin)['services']
+          configuration = json.load(sys.stdin)
+          services = configuration['services']
+          networks = configuration.get('networks', {})
           volumes = services['docker-proxy']['volumes']
           cles = [v['source'] for v in volumes if v['source'].endswith('.key') or 'privkey' in v['source']]
           reseaux_attendus = {
-              'api': {'reseau-pub-noeuds'},
-              'api-2': {'reseau-pub-noeuds'},
-              'node-a': {'reseau-pub-noeuds'},
-              'node-b': {'reseau-pub-noeuds'},
-              'node-c': {'reseau-pub-noeuds'},
-              'haproxy': {'reseau-pub-postgres'},
-              'pg-1': {'reseau-pub-postgres', 'reseau-pub-patroni'},
-              'pg-2': {'reseau-pub-postgres', 'reseau-pub-patroni'},
-              'pg-3': {'reseau-pub-postgres', 'reseau-pub-patroni'},
-              'etcd-1': {'reseau-pub-patroni'},
-              'etcd-2': {'reseau-pub-patroni'},
-              'etcd-3': {'reseau-pub-patroni'},
+              'api': {'reseau-api', 'reseau-noeuds', 'reseau-base-client'},
+              'api-2': {'reseau-api', 'reseau-noeuds', 'reseau-base-client'},
+              'node-a': {'reseau-noeuds'},
+              'node-b': {'reseau-noeuds'},
+              'node-c': {'reseau-noeuds'},
+              'haproxy': {'reseau-base-client', 'reseau-postgres'},
+              'pg-1': {'reseau-postgres', 'reseau-patroni'},
+              'pg-2': {'reseau-postgres', 'reseau-patroni'},
+              'pg-3': {'reseau-postgres', 'reseau-patroni'},
+              'etcd-1': {'reseau-patroni'},
+              'etcd-2': {'reseau-patroni'},
+              'etcd-3': {'reseau-patroni'},
           }
           erreurs = []
           if cles:
               erreurs.append(f'clé privée montée dans docker-proxy : {cles}')
-          if set(services['docker-proxy']['networks']) != {'reseau-supervision', 'reseau-pub-docker'}:
-              erreurs.append('docker-proxy doit rester isolé sur ses deux réseaux')
+          if set(services['docker-proxy']['networks']) != {'reseau-supervision'}:
+              erreurs.append('docker-proxy doit rester sur le réseau de supervision interne')
+          if set(services.get('monitoring-readonly-proxy', {}).get('networks', {})) != {
+              'reseau-supervision', 'reseau-patroni'
+          }:
+              erreurs.append('le proxy Patroni/etcd doit joindre uniquement ses réseaux internes')
+          services_gestion = [f'pg-{i}' for i in range(1, 4)] + [f'etcd-{i}' for i in range(1, 4)]
+          for service in services_gestion:
+              if services[service].get('ports'):
+                  erreurs.append(f'{service}: publication de port interdite')
+          ports_proxy = {
+              (p.get('host_ip'), str(p.get('published')), p.get('target'), p.get('protocol'))
+              for p in services['monitoring-readonly-proxy'].get('ports', [])
+          }
+          if ports_proxy != {('127.0.0.1', '18111', 8000, 'tcp')}:
+              erreurs.append('le proxy Patroni/etcd doit etre publie uniquement sur 127.0.0.1:18111')
+          if any(p.get('host_ip') != '127.0.0.1' for service in (
+              'docker-proxy', 'monitoring-readonly-proxy'
+          ) for p in services[service].get('ports', [])):
+              erreurs.append('les ports des proxies doivent être liés au loopback')
+          if any(not network.get('internal') for network in networks.values()):
+              erreurs.append('tous les réseaux Compose doivent être internes')
           for service, reseaux in reseaux_attendus.items():
               manquants = reseaux - set(services[service]['networks'])
               if manquants:
@@ -187,7 +209,7 @@ jobs:
           if erreurs:
               print('::error::' + ' ; '.join(erreurs))
               sys.exit(1)
-          print('Configuration de supervision valide, aucune clé privée dans le proxy.')
+          print('Réseaux internes et proxy de supervision conformes.')
           "
 
       # Variables factices : vérifie seulement que la surcharge de production est
@@ -221,12 +243,31 @@ jobs:
           fi
           echo "$rendu_json" | python3 -c "
           import json, sys
-          services = json.load(sys.stdin)['services']
+          configuration = json.load(sys.stdin)
+          services = configuration['services']
           erreurs = []
-          if 'docker-proxy' not in services:
-              erreurs.append('docker-proxy absent : supervision non incluse')
-          elif set(services['docker-proxy'].get('networks', {})) != {'reseau-supervision', 'reseau-pub-docker'}:
-              erreurs.append('docker-proxy doit rester isolé sur ses deux réseaux')
+          if 'docker-proxy' not in services or 'monitoring-readonly-proxy' not in services:
+              erreurs.append('proxy de supervision absent de la production')
+          elif set(services['docker-proxy'].get('networks', {})) != {'reseau-supervision'}:
+              erreurs.append('docker-proxy doit rester sur le réseau de supervision interne')
+          if set(services.get('monitoring-readonly-proxy', {}).get('networks', {})) != {
+              'reseau-supervision', 'reseau-patroni'
+          }:
+              erreurs.append('le proxy Patroni/etcd doit joindre uniquement ses réseaux internes')
+          services_gestion = [f'pg-{i}' for i in range(1, 4)] + [f'etcd-{i}' for i in range(1, 4)]
+          for service in services_gestion:
+              if services.get(service, {}).get('ports'):
+                  erreurs.append(f'{service}: publication de port interdite')
+          ports_proxy = {
+              (p.get('host_ip'), str(p.get('published')), p.get('target'), p.get('protocol'))
+              for p in services.get('monitoring-readonly-proxy', {}).get('ports', [])
+          }
+          if ports_proxy != {('127.0.0.1', '18111', 8000, 'tcp')}:
+              erreurs.append('le proxy Patroni/etcd doit etre publie uniquement sur 127.0.0.1:18111')
+          if any(p.get('host_ip') != '127.0.0.1' for service in (
+              'docker-proxy', 'monitoring-readonly-proxy'
+          ) for p in services.get(service, {}).get('ports', [])):
+              erreurs.append('les ports des proxies doivent être liés au loopback')
           for pg in ('pg-1', 'pg-2', 'pg-3'):
               if not (services.get(pg, {}).get('environment') or {}).get('MONITORING_DB_PASSWORD'):
                   erreurs.append(f'{pg} sans MONITORING_DB_PASSWORD')
@@ -268,6 +309,35 @@ jobs:
           (cd templates && python generate_template.py --doc)
           git diff --exit-code -- templates/facein_template.yaml ../docs/METRICS.md ../docs/ALERTS.md \
             || { echo "::error::Régénérer avec : cd monitoring/zabbix/templates && python generate_template.py --doc"; exit 1; }
+
+  supervision-windows:
+    name: ACL Windows des certificats NGINX
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: monitoring/zabbix
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Ajouter OpenSSL fourni par Git for Windows
+        shell: pwsh
+        run: |
+          $opensslDirectory = "C:\Program Files\Git\usr\bin"
+          if (-not (Test-Path (Join-Path $opensslDirectory "openssl.exe"))) {
+            throw "OpenSSL est introuvable dans l'installation Git for Windows."
+          }
+          $opensslDirectory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Installer pytest et cryptography
+        run: python -m pip install pytest cryptography
+
+      - name: Vérifier les ACL des clés privées générées
+        run: python -m pytest tests/test_nginx_cert_script.py -q
 
   # ---------------------------------------------------------------------------
   audit:

@@ -18,10 +18,42 @@ $cnf = Join-Path $outDir "nginx.cnf"
 $ext = Join-Path $outDir "nginx.ext"
 $fullchain = Join-Path $outDir "fullchain.pem"
 
+function Set-PrivateKeyAcl {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][System.Security.AccessControl.FileSystemRights]$UserRights
+    )
+
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    $systemSid = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-18")
+    $acl = New-Object System.Security.AccessControl.FileSecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.SetOwner($identity.User)
+    $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+        $identity.User,
+        $UserRights,
+        [System.Security.AccessControl.AccessControlType]::Allow
+    ))
+    $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+        $systemSid,
+        [System.Security.AccessControl.FileSystemRights]::FullControl,
+        [System.Security.AccessControl.AccessControlType]::Allow
+    ))
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+
 $existingFiles = @($caKey, $caCrt, $key, $crt, $fullchain) |
     Where-Object { Test-Path -LiteralPath $_ }
 if (-not $Force -and $existingFiles.Count -gt 0) {
     throw "Refus de remplacer des certificats existants : $($existingFiles -join ', '). La régénération remplace la CA et invalide ses certificats ; utilisez -Force explicitement."
+}
+if ($Force) {
+    foreach ($privateKey in @($caKey, $key)) {
+        if (Test-Path -LiteralPath $privateKey) {
+            Set-PrivateKeyAcl -Path $privateKey `
+                -UserRights ([System.Security.AccessControl.FileSystemRights]::FullControl)
+        }
+    }
 }
 
 New-Item -ItemType Directory -Force $outDir | Out-Null
@@ -44,6 +76,8 @@ authorityKeyIdentifier = keyid:always
 openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes `
     -keyout $caKey -out $caCrt -config $caCnf
 if ($LASTEXITCODE -ne 0) { throw "Echec de generation de la CA NGINX" }
+Set-PrivateKeyAcl -Path $caKey `
+    -UserRights ([System.Security.AccessControl.FileSystemRights]::FullControl)
 
 # Certificat serveur NGINX, signe par la CA dediee.
 @"
@@ -59,6 +93,8 @@ subjectAltName=DNS:$serverName,DNS:localhost
 
 openssl genrsa -out $key 2048
 if ($LASTEXITCODE -ne 0) { throw "Echec de generation de $key" }
+Set-PrivateKeyAcl -Path $key `
+    -UserRights ([System.Security.AccessControl.FileSystemRights]::Read)
 
 openssl req -new -key $key -out $csr -config $cnf
 if ($LASTEXITCODE -ne 0) { throw "Echec de creation du CSR NGINX" }

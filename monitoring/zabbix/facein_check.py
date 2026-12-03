@@ -24,6 +24,7 @@ services de docker-compose.yml) : voir DEFAUTS ci-dessous et monitoring/README.m
 
 import calendar
 import csv
+import datetime
 import glob
 import hashlib
 import io
@@ -46,8 +47,8 @@ DEFAUTS = {
     "FACEIN_NODES": "node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
     "FACEIN_NODE_STATUS_URLS": "node-a=http://127.0.0.1:19101/status,node-b=http://127.0.0.1:19102/status,node-c=http://127.0.0.1:19103/status",
     "FACEIN_NODE_STATUS_PORTS": "node-a=19101,node-b=19102,node-c=19103",
-    "FACEIN_PATRONI_URLS": "pg-1=http://127.0.0.1:18008,pg-2=http://127.0.0.1:18009,pg-3=http://127.0.0.1:18010",
-    "FACEIN_ETCD_URLS": "etcd-1=http://127.0.0.1:12379,etcd-2=http://127.0.0.1:12380,etcd-3=http://127.0.0.1:12381",
+    "FACEIN_PATRONI_URLS": "pg-1=http://127.0.0.1:18111/patroni/pg-1,pg-2=http://127.0.0.1:18111/patroni/pg-2,pg-3=http://127.0.0.1:18111/patroni/pg-3",
+    "FACEIN_ETCD_URLS": "etcd-1=http://127.0.0.1:18111/etcd/etcd-1,etcd-2=http://127.0.0.1:18111/etcd/etcd-2,etcd-3=http://127.0.0.1:18111/etcd/etcd-3",
     "FACEIN_HAPROXY_STATS": "db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv",
     "FACEIN_NGINX_HOST": "127.0.0.1",
     "FACEIN_NGINX_STATUS_URL": "http://127.0.0.1:18080/nginx_status",
@@ -58,7 +59,7 @@ DEFAUTS = {
     "FACEIN_DOCKER_PROJECT": os.getenv("COMPOSE_PROJECT_NAME", "facein"),
     "FACEIN_CERT_GLOB": "./certs/*.crt,./nodes/infra/tls/ca.crt,./certs/nginx/ca.crt,./certs/nginx/fullchain.pem",
     "FACEIN_CA_CERT": "./nodes/infra/tls/ca.crt",
-    "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
+    "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:443",
     "FACEIN_PG_HOST": "127.0.0.1",
     "FACEIN_PG_PORT": "5000",
     "FACEIN_PG_DB": "facein",
@@ -714,6 +715,28 @@ def charger_certificat(chemin: str):
     return x509.load_pem_x509_certificate(donnees)
 
 
+def verifier_ca(certificat) -> None:
+    from cryptography import x509
+
+    try:
+        contraintes = certificat.extensions.get_extension_for_class(x509.BasicConstraints).value
+    except x509.ExtensionNotFound as exc:
+        raise ValueError("extension BasicConstraints absente") from exc
+    if not contraintes.ca:
+        raise ValueError("BasicConstraints n'autorise pas le rôle CA")
+
+    try:
+        usage = certificat.extensions.get_extension_for_class(x509.KeyUsage).value
+    except x509.ExtensionNotFound:
+        usage = None
+    if usage is not None and not usage.key_cert_sign:
+        raise ValueError("KeyUsage n'autorise pas la signature de certificats")
+
+    maintenant = datetime.datetime.now(datetime.timezone.utc)
+    if not certificat.not_valid_before_utc <= maintenant <= certificat.not_valid_after_utc:
+        raise ValueError("CA expirée ou pas encore valide")
+
+
 def nom_commun(certificat) -> str:
     from cryptography.x509.oid import NameOID
     attributs = certificat.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
@@ -736,7 +759,9 @@ def collecter_tls() -> Dict[str, Any]:
         if not chemin_ca:
             continue
         try:
-            cas.append(charger_certificat(chemin_ca))
+            ca = charger_certificat(chemin_ca)
+            verifier_ca(ca)
+            cas.append(ca)
         except (OSError, ValueError) as exc:
             erreurs_ca.append(f"{variable} ({chemin_ca}) : {erreur_courte(exc)}")
     if not cas and not erreurs_ca:

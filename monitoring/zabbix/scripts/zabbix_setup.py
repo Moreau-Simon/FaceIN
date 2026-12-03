@@ -30,6 +30,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(ICI, "..", "templates", "facein_template.yaml")
 NOM_TEMPLATE = "Template FaceIN Advanced Monitoring"
 HOTE = os.getenv("FACEIN_ZABBIX_HOST", "facein")
+UTILISATEUR_API = os.getenv("ZABBIX_USER", "Admin")
 AGENT_DNS = os.getenv("FACEIN_ZABBIX_AGENT_DNS")
 AGENT_IP = os.getenv("FACEIN_ZABBIX_AGENT_IP")
 PSK_IDENTITY = os.getenv("ZABBIX_TLS_PSK_IDENTITY", "").strip()
@@ -177,28 +178,47 @@ def id_utilisateur(z, nom):
     return utilisateurs[0]["userid"]
 
 
+def visibilite_tableau():
+    valeur = os.getenv("FACEIN_ZABBIX_DASHBOARD_PUBLIC", "preserve").strip().lower()
+    if valeur == "preserve":
+        return None
+    if valeur == "1":
+        return 0
+    if valeur == "0":
+        return 1
+    raise ValueError("FACEIN_ZABBIX_DASHBOARD_PUBLIC doit valoir preserve, 0 ou 1.")
+
+
 def creer_tableau_alertes(z, hostid, groupid):
     nom = "FaceIN — alertes"
-    proprietaire = id_utilisateur(z, PROPRIETAIRE_TABLEAU)
+    nom_proprietaire = PROPRIETAIRE_TABLEAU or UTILISATEUR_API
+    proprietaire = id_utilisateur(z, nom_proprietaire)
+    private = visibilite_tableau()
     tableaux = z.appel("dashboard.get", {
         "filter": {"name": [nom]},
         "output": ["dashboardid", "private", "userid"],
     })
-    # Toujours public (visible par tous) : ce n'est pas un tableau de bord personnel.
-    champs = {"private": 0}
+    tableau = next(
+        (t for t in tableaux if str(t.get("userid")) == str(proprietaire)),
+        None,
+    )
+    champs = {}
+    if private is not None:
+        champs["private"] = private
     if proprietaire:
-        champs["userid"] = proprietaire
-    if tableaux:
-        tableau = tableaux[0]
-        deja_public = int(tableau.get("private", 1)) == 0
-        proprietaire_ok = not proprietaire or str(tableau.get("userid")) == str(proprietaire)
-        if deja_public and proprietaire_ok:
-            return tableau["dashboardid"], "déjà public"
+        if PROPRIETAIRE_TABLEAU:
+            champs["userid"] = proprietaire
+    if tableau:
+        if not champs:
+            etat = "public" if int(tableau.get("private", 1)) == 0 else "privé"
+            return tableau["dashboardid"], f"conservé ({etat})"
+        etat = "public" if private == 0 else "privé" if private == 1 else "visibilité conservée"
         z.appel("dashboard.update", {"dashboardid": tableau["dashboardid"], **champs})
-        return tableau["dashboardid"], "mis à jour (public)"
+        return tableau["dashboardid"], f"mis à jour ({etat})"
     # Types de champs de l'API : 2 = groupe d'hôtes, 3 = hôte, 0 = entier
     champs.update({
         "name": nom,
+        "private": 1 if private is None else private,
         "display_period": 30,
         "auto_start": 1,
         "pages": [{"widgets": [
@@ -209,12 +229,13 @@ def creer_tableau_alertes(z, hostid, groupid):
                         {"type": 0, "name": "show_tags", "value": 3}]},
         ]}],
     })
-    return z.appel("dashboard.create", champs)["dashboardids"][0], "créé (public)"
+    etat = "public" if champs["private"] == 0 else "privé"
+    return z.appel("dashboard.create", champs)["dashboardids"][0], f"créé ({etat})"
 
 
 def main():
     url = os.getenv("ZABBIX_URL")
-    utilisateur = os.getenv("ZABBIX_USER", "Admin")
+    utilisateur = UTILISATEUR_API
     mot_de_passe = os.getenv("ZABBIX_PASSWORD")
     if not url:
         print("ZABBIX_URL est requis (URL de base du serveur Zabbix).", file=sys.stderr)

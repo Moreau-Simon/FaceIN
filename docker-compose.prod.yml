@@ -1,7 +1,7 @@
 # Surcharge Docker Compose pour l'environnement de PRODUCTION.
 # Usage : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# La supervision est ajoutée automatiquement : docker-proxy est étendu depuis
-# docker-compose.monitoring.yml et MONITORING_DB_PASSWORD est obligatoire.
+# La supervision est ajoutée automatiquement : les proxies Docker et lecture seule
+# sont étendus depuis docker-compose.monitoring.yml; MONITORING_DB_PASSWORD est requis.
 #
 # Exigences :
 # - Toutes les variables sensibles (POSTGRES_PASSWORD, REPLICATION_PASSWORD,
@@ -21,6 +21,11 @@ services:
     extends:
       file: docker-compose.monitoring.yml
       service: docker-proxy
+
+  monitoring-readonly-proxy:
+    extends:
+      file: docker-compose.monitoring.yml
+      service: monitoring-readonly-proxy
 
   nginx:
     ports: !override

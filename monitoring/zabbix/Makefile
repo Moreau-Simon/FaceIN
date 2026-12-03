@@ -9,7 +9,7 @@ FICHIER_ENV ?= /etc/zabbix/facein.env
 
 help:
 	@echo "installer          dépendances de développement (pytest, cryptography, psycopg2, PyYAML, flake8)"
-	@echo "test               tests unitaires du collecteur et du proxy Docker (sans Docker)"
+	@echo "test               tests unitaires du collecteur et des proxies (sans Docker)"
 	@echo "lint               erreurs Python (flake8 E9,F)"
 	@echo "template           régénère templates/facein_template.yaml"
 	@echo "verifier-template  échoue si le template livré n'est pas à jour"
@@ -25,7 +25,7 @@ test:
 	$(PYTHON) -m pytest tests -q --ignore=tests/integration
 
 lint:
-	$(PYTHON) -m flake8 --select=E9,F facein_check.py docker-proxy/proxy.py scripts templates/generate_template.py tests
+	$(PYTHON) -m flake8 --select=E9,F facein_check.py docker-proxy/proxy.py readonly-proxy/proxy.py scripts templates/generate_template.py tests
 
 template:
 	cd templates && $(PYTHON) generate_template.py

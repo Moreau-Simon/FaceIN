@@ -22,12 +22,13 @@ hors du dépôt, de préférence par un `EnvironmentFile=` systemd.
 | `zabbix/facein_check.py` | Collecteur appelé par l'agent : 9 composants, sortie JSON |
 | `zabbix/agent2/` | Exemple complémentaire du UserParameter `facein.check[*]` |
 | `zabbix/docker-proxy/` | Proxy Docker en lecture seule (seul détenteur du socket Docker) |
+| `zabbix/readonly-proxy/` | Passerelle Patroni/etcd n'exposant que les routes GET de supervision |
 | `zabbix/templates/generate_template.py` | Génère le template (source de vérité) |
 | `zabbix/templates/facein_template.yaml` | Template importable « Template FaceIN Advanced Monitoring » |
 | `zabbix/scripts/zabbix_setup.py` | Import du template, association à l'hôte existant (ou création configurée) et tableau de bord |
 | `zabbix/tests/` | Tests unitaires et scénarios de panne (`tests/integration/`) |
 | `zabbix/Makefile` | `make test`, `make template`, `make integration`... |
-| `../docker-compose.monitoring.yml` | Bootstrap PostgreSQL et docker-proxy local ; `docker-proxy` est repris en production (extends) |
+| `../docker-compose.monitoring.yml` | Bootstrap PostgreSQL et proxies de supervision locaux; les proxies sont repris en production (extends) |
 | `../nodes/node/monitoring/etat.py` | État publié par chaque nœud (`GET /status`, port interne 9101) |
 
 ## Documentation

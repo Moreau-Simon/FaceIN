@@ -397,21 +397,46 @@ def pki(tmp_path):
 
     maintenant = datetime.datetime.now(datetime.timezone.utc)
 
-    def certificat(cn, emetteur=None, cle_emetteur=None, jours=365, debut_jours=-1):
+    def certificat(cn, emetteur=None, cle_emetteur=None, jours=365, debut_jours=-1,
+                   ca=None, key_cert_sign=False, include_key_usage=False):
         cle = ec.generate_private_key(ec.SECP256R1())
         sujet = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
-        cert = (x509.CertificateBuilder().subject_name(sujet)
-                .issuer_name(emetteur.subject if emetteur else sujet)
-                .public_key(cle.public_key()).serial_number(x509.random_serial_number())
-                .not_valid_before(maintenant + datetime.timedelta(days=debut_jours))
-                .not_valid_after(maintenant + datetime.timedelta(days=jours))
-                .sign(cle_emetteur or cle, hashes.SHA256()))
+        builder = (x509.CertificateBuilder().subject_name(sujet)
+                   .issuer_name(emetteur.subject if emetteur else sujet)
+                   .public_key(cle.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(maintenant + datetime.timedelta(days=debut_jours))
+                   .not_valid_after(maintenant + datetime.timedelta(days=jours)))
+        if ca is not None:
+            builder = builder.add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+        if include_key_usage:
+            builder = builder.add_extension(
+                x509.KeyUsage(False, False, False, False, False, key_cert_sign, key_cert_sign, None, None),
+                critical=True,
+            )
+        cert = builder.sign(cle_emetteur or cle, hashes.SHA256())
         return cert, cle
 
     pem = lambda c: c.public_bytes(serialization.Encoding.PEM)  # noqa: E731
-    ca, cle_ca = certificat("FaceIN test CA", jours=3650)
-    autre_ca, cle_autre = certificat("Autre CA")
+    ca, cle_ca = certificat("FaceIN test CA", jours=3650, ca=True, key_cert_sign=True,
+                             include_key_usage=True)
+    autre_ca, cle_autre = certificat("Autre CA", ca=True, key_cert_sign=True, include_key_usage=True)
     (tmp_path / "ca.crt").write_bytes(pem(ca))
+    cas_test = tmp_path / "cas-test"
+    cas_test.mkdir()
+    (cas_test / "no-key-usage-ca.crt").write_bytes(
+        pem(certificat("CA without KeyUsage", jours=3650, ca=True)[0])
+    )
+    (cas_test / "expired-ca.crt").write_bytes(
+        pem(certificat("Expired CA", jours=-2, debut_jours=-30, ca=True,
+                       key_cert_sign=True, include_key_usage=True)[0])
+    )
+    (cas_test / "not-ca.crt").write_bytes(
+        pem(certificat("Not a CA", ca=False)[0])
+    )
+    (cas_test / "no-signing-ca.crt").write_bytes(
+        pem(certificat("CA without signing usage", jours=3650, ca=True,
+                       key_cert_sign=False, include_key_usage=True)[0])
+    )
     (tmp_path / "node-a.crt").write_bytes(pem(certificat("node-a", ca, cle_ca, jours=10)[0]))
     (tmp_path / "node-b.crt").write_bytes(pem(certificat("node-b", ca, cle_ca, jours=-2, debut_jours=-30)[0]))
     (tmp_path / "intrus.crt").write_bytes(pem(certificat("intrus", autre_ca, cle_autre)[0]))
@@ -476,6 +501,9 @@ def test_tls_accepte_la_ca_nginx_dediee(pki, monkeypatch):
                 .public_key(cle_ca_nginx.public_key()).serial_number(x509.random_serial_number())
                 .not_valid_before(maintenant - datetime.timedelta(days=1))
                 .not_valid_after(maintenant + datetime.timedelta(days=3650))
+                .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, None, None),
+                               critical=True)
                 .sign(cle_ca_nginx, hashes.SHA256()))
     nginx = certificat("nginx", nom_ca_nginx, cle_ca_nginx, 365)
     (pki / "ca-nginx.crt").write_bytes(ca_nginx.public_bytes(serialization.Encoding.PEM))
@@ -525,3 +553,27 @@ def test_tls_signale_quand_aucune_ca_nest_configuree(monkeypatch):
 
     assert doc["ca_config_ok"] == 0
     assert "Aucune CA de confiance configurée" in doc["ca_errors"]
+
+
+@pytest.mark.parametrize("nom_ca,attendue", [
+    ("expired-ca.crt", 0),
+    ("not-ca.crt", 0),
+    ("no-signing-ca.crt", 0),
+    ("no-key-usage-ca.crt", 1),
+])
+def test_tls_valide_les_contraintes_ca(pki, monkeypatch, nom_ca, attendue):
+    monkeypatch.setenv("FACEIN_CERT_GLOB", "")
+    monkeypatch.setenv("FACEIN_CA_CERT", str(pki / "cas-test" / nom_ca))
+    monkeypatch.setenv("FACEIN_NGINX_CA", "")
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", "")
+
+    doc = fc.collecter_tls()
+
+    assert doc["ca_config_ok"] == attendue
+    assert bool(doc["ca_errors"]) is (attendue == 0)
+
+
+def test_tls_par_defaut_sonde_uniquement_nginx(monkeypatch):
+    monkeypatch.delenv("FACEIN_TLS_ENDPOINTS", raising=False)
+
+    assert fc.conf("FACEIN_TLS_ENDPOINTS") == "nginx=127.0.0.1:443"

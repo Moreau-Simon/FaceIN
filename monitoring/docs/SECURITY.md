@@ -10,16 +10,16 @@
 | Aucun secret, jeton, preuve ou donnée biométrique | Les documents JSON ne contiennent que des compteurs, états et durées ; `/status` des nœuds ne publie ni nonce, ni preuve, ni engagement, ni identifiant d'utilisateur, ni dernière erreur brute (testé) ; le proxy Docker retire les variables d'environnement des conteneurs (testé) |
 | Messages d'erreur sans secret | Tronqués à 160 caractères, `password=…`, `token=…` et identifiants d'URL (`://user:mdp@`) masqués (testé) |
 | Délais bornés | 3 s par requête réseau (8 s pour Docker), délai de l'item 25 s, réponses limitées à 2 Mio |
-| Pas d'interface d'administration exposée publiquement | Les ports de collecte et d'administration sont liés à `127.0.0.1` ; seul le frontal NGINX publie volontairement 80/443 en production. `docker-proxy` est lié à `127.0.0.1:${FACEIN_DOCKER_PROXY_PORT:-2375}`. Le serveur Zabbix existant est géré hors de Compose |
-| Droits minimaux | Agent natif exécuté sous l'utilisateur système configuré pour Zabbix ; `no-new-privileges` sur le conteneur `docker-proxy` ; aucun certificat client mTLS (voir ci-dessous) |
+| Pas d'interface d'administration exposée publiquement | Les ports de collecte et d'administration sont liés à `127.0.0.1` ; seul le frontal NGINX publie volontairement 80/443 en production. `docker-proxy` est lié à `127.0.0.1:${FACEIN_DOCKER_PROXY_PORT:-2375}` et `monitoring-readonly-proxy` à `127.0.0.1:18111`. Le serveur Zabbix existant est géré hors de Compose |
+| Droits minimaux | Agent natif exécuté sous l'utilisateur système configuré pour Zabbix ; `no-new-privileges` sur les proxies ; passerelle Patroni/etcd avec routes GET en liste blanche ; aucun certificat client mTLS (voir ci-dessous) |
 
 ## Pourquoi l'agent n'a pas de certificat client mTLS
 
 Les nœuds acceptent tout client dont le certificat est signé par la CA de FaceIN, sans
 vérifier son identité. Un certificat « supervision » pourrait donc appeler toutes les RPC
 (`DemanderVote`, `RevoquerEngagement`...). La santé gRPC est donc contrôlée **par le nœud
-lui-même** (avec sa propre identité) et publiée en lecture seule sur `/status`. L'agent
-ne fait qu'une poignée de main TLS sans certificat pour lire le certificat servi.
+lui-même** (avec sa propre identité) et publiée en lecture seule sur `/status`. La sonde
+TLS générique ne vérifie que NGINX; elle ne contacte pas les ports gRPC mTLS des nœuds.
 
 > Recommandation hors périmètre de la supervision : faire vérifier par les nœuds le nom
 > (CN/SAN) des clients mTLS selon la RPC appelée.
@@ -32,11 +32,14 @@ ne fait qu'une poignée de main TLS sans certificat pour lire le certificat serv
    uniquement sur le loopback de VM1 : un processus local compromis pourrait l'interroger.
    Une faille dans le proxy donnerait le contrôle de l'hôte. En production, préférer un
    hôte Docker dédié ou l'API Docker en TLS avec un compte restreint.
-2. **Services de gestion sans authentification** : l'agent natif peut joindre sur VM1 les
-   ports locaux publiés d'etcd et de l'API REST Patroni, qui n'ont pas d'authentification
-   dans la configuration actuelle (y compris pour les opérations d'écriture).
-   Recommandations : activer `restapi.authentication` de Patroni et l'authentification
-   (ou mTLS) d'etcd.
+2. **Services de gestion Patroni/etcd** : leurs API internes ne sont pas authentifiées,
+   mais leurs ports ne sont plus publiés sur l'hôte. L'agent passe par
+   `monitoring-readonly-proxy`, lié au loopback, qui n'autorise que des routes `GET`
+   d'observation, refuse les redirections upstream et ne relaie aucune méthode
+   d'écriture. Les conteneurs connectés au réseau interne `reseau-patroni` peuvent
+   toujours joindre directement ces API.
+   Une compromission d'un de ces conteneurs reste donc dans le périmètre de confiance
+   du cluster.
 3. **Communication serveur ↔ agent** : elle passe par le réseau entre VM2 et VM1, pas
    par un réseau Docker interne. Conserver la configuration TLS/PSK Zabbix existante.
 4. **Compte Zabbix** : utiliser un compte autorisé sur le serveur Zabbix existant.
@@ -44,8 +47,7 @@ ne fait qu'une poignée de main TLS sans certificat pour lire le certificat serv
 5. **Rôle `zabbix_monitor`** : `pg_monitor` donne accès aux vues de statistiques (dont le
    texte des requêtes en cours dans `pg_stat_activity`) ; le collecteur n'en lit que des
    compteurs et ne renvoie jamais de texte de requête.
-6. **Réseaux de publication** : les réseaux `reseau-pub-*` ne sont pas internes afin
-   que les ports publiés restent accessibles depuis le loopback de l'hôte. Ils sont
-   segmentés par groupes de services plutôt que partagés par toute la stack. Chaque
-   réseau non interne donne néanmoins une sortie réseau aux services qui y sont
-   rattachés ; le pare-feu de VM1 doit la restreindre.
+6. **Réseaux Docker internes** : tous les réseaux Compose sont `internal: true`, ce qui
+   supprime la sortie réseau directe des conteneurs. Les ports requis sont publiés
+   séparément sur l'hôte; seul NGINX publie 80/443 en production. Vérifier les règles de
+   pare-feu et le comportement de publication sur la version Docker déployée.
