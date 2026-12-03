@@ -13,11 +13,12 @@ accompagné :
   (services/webauthn_service.py). Ils sont renvoyés pour tous les comptes afin de ne
   pas révéler si un compte possède une passkey.
 
-Service cible (paramètre de requête ``service_cible``, optionnel) :
-- absent → connexion au site FaceIN (SERVICE_CIBLE) ;
-- présent → connexion à un site client. Le nonce (côté nœud), les défis de vie et
-  le challenge WebAuthn sont liés à ce service : la preuve produite ne peut pas
-  ouvrir une session sur un autre site.
+Paramètre ``service`` (optionnel) : identifiant du site partenaire qui a ouvert
+la pop-up.
+- absent → connexion à l'espace FaceIN (SERVICE_CIBLE) ;
+- présent → le site doit être déclaré et actif (sinon 404). Le nonce (côté nœud),
+  les défis de vie et le challenge WebAuthn sont liés à ce site : la preuve
+  produite ne peut pas ouvrir une session sur un autre site.
 """
 
 import logging
@@ -26,15 +27,17 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
-    from models import NonceResponse, validate_service_cible_format, validate_user_id_format
+    from models import NonceResponse, validate_user_id_format
     from services.grpc_bridge import request_nonce_from_node
-    from services.liveness import SERVICE_CIBLE, preparer_defis
+    from services.liveness import preparer_defis
+    from services.partenaires import PartenaireInconnu, resoudre_service
     from services.rate_limiter import enforce_rate_limit
     from services.webauthn_service import challenge_authentification_b64, rp_id
 except ImportError:
-    from api.models import NonceResponse, validate_service_cible_format, validate_user_id_format
+    from api.models import NonceResponse, validate_user_id_format
     from api.services.grpc_bridge import request_nonce_from_node
-    from api.services.liveness import SERVICE_CIBLE, preparer_defis
+    from api.services.liveness import preparer_defis
+    from api.services.partenaires import PartenaireInconnu, resoudre_service
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.webauthn_service import challenge_authentification_b64, rp_id
 
@@ -59,15 +62,20 @@ WEBAUTHN_TIMEOUT_MS = 60_000
 def get_nonce(
     user_id: str,
     request: Request = None,
-    service_cible: Optional[str] = None,
+    service: Optional[str] = None,
 ) -> NonceResponse:
     try:
         user_id_clean = validate_user_id_format(user_id)
-        service = validate_service_cible_format(service_cible) or SERVICE_CIBLE
+        service = resoudre_service(service)
     except ValueError as val_err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(val_err),
+        )
+    except PartenaireInconnu:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site partenaire inconnu ou désactivé.",
         )
 
     if request is not None:

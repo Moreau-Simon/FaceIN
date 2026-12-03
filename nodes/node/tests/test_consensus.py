@@ -91,6 +91,42 @@ class TestConsensusScenarios(unittest.TestCase):
         )
         self.assertTrue(resultat)
 
+    def test_coordinateur_isole_ne_decide_jamais_seul(self):
+        """Pairs tous hors ligne (liste vide) : le seuil de 2 n'est pas abaissé à 1."""
+        demande = _creer_demande()
+
+        res = decider(
+            demande,
+            [],
+            verifier_local=lambda *args: True,
+            interroger_pair=lambda *args: self.fail("aucun pair ne doit être interrogé"),
+            seuil=2,
+            timeout_s=1.0,
+            vote_executor=self.executor,
+            node_id="node-a",
+            return_details=True,
+        )
+
+        self.assertFalse(res.accepte)
+        self.assertEqual(res.seuil_requis, 2)
+        self.assertEqual(res.nb_votes_pour, 1)
+
+    def test_un_seul_pair_joignable_suffit_pour_la_majorite(self):
+        """Un pair hors ligne sur deux : 2 votes POUR (local + pair) atteignent le seuil."""
+        demande = _creer_demande()
+
+        resultat = decider(
+            demande,
+            ["b"],
+            verifier_local=lambda *args: True,
+            interroger_pair=_interroger_vote({"b": True}),
+            seuil=2,
+            timeout_s=1.0,
+            vote_executor=self.executor,
+        )
+
+        self.assertTrue(resultat)
+
     def test_decider_refuse_si_le_seuil_n_est_pas_atteint(self):
         demande = _creer_demande()
         votes = {"b": False, "c": True}

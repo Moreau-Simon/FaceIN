@@ -11,9 +11,20 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 - La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
   Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
+- Le site partenaire ouvre la pop-up avec son identifiant : `?service=<identifiant>`
+  (ex. `http://localhost:3000/?service=novapay-demo&mode=login`). La pop-up lit son nom et ses
+  origines autorisées via `GET /api/partenaires/<identifiant>` ; un site non déclaré est refusé.
+- Le nonce, les défis de vie, le challenge de passkey et le jeton sont alors **liés à ce site** :
+  le jeton (audience = identifiant du site) n'est valable que pour lui.
 - Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
-  (`window.opener.postMessage`), **uniquement** si son origine figure dans `ORIGINES_PARTENAIRES`
-  (`js/config.js`) ; aucune autre origine ne le reçoit.
+  (`window.opener.postMessage`), **uniquement** vers les origines déclarées par ce site ; aucune
+  autre origine ne le reçoit.
+- Le site vérifie ensuite le jeton depuis son serveur : `POST /api/jetons/verifier` avec
+  `{"token": "...", "service": "<identifiant>"}` renvoie `{"valide", "user_id", "expire_le"}`.
+- Les sites partenaires sont déclarés dans la table `partenaires` (`database/01_schema.sql`).
+  Le site de démonstration `novapay-demo` (`partner-demo/`) y est inséré par défaut.
+- Sans `?service=`, la pop-up connecte à l'espace FaceIN : c'est seulement là que sont proposés
+  l'ajout d'une passkey et la suppression du compte.
 
 L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D.

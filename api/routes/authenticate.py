@@ -21,7 +21,8 @@ Contrôles de présence (chantier 11) :
 
 Service cible (connexion à un site client) :
 - ``payload.service_cible`` absent → site FaceIN (SERVICE_CIBLE, audience JWT par défaut) ;
-- présent → l'autorisation de l'utilisateur pour ce service est contrôlée AVANT toute
+- présent → le site doit être déclaré et actif (table partenaires), puis
+  l'autorisation de l'utilisateur pour ce site est contrôlée AVANT toute
   vérification coûteuse (le nonce n'est donc pas consommé), puis le même service est
   exigé pour les défis de vie, la passkey et la consommation du nonce par le nœud.
   Le jeton émis porte ce service en audience.
@@ -37,7 +38,8 @@ try:
     from services.grpc_bridge import verify_on_nodes
     from services.jwt_manager import generate_token
     from services.rate_limiter import enforce_rate_limit
-    from services.liveness import SERVICE_CIBLE, verifier_rapport
+    from services.liveness import verifier_rapport
+    from services.partenaires import PartenaireInconnu, est_partenaire, resoudre_service
     from services.store import (
         get_commitment,
         get_webauthn_credentials,
@@ -55,7 +57,8 @@ except ImportError:
     from api.services.grpc_bridge import verify_on_nodes
     from api.services.jwt_manager import generate_token
     from api.services.rate_limiter import enforce_rate_limit
-    from api.services.liveness import SERVICE_CIBLE, verifier_rapport
+    from api.services.liveness import verifier_rapport
+    from api.services.partenaires import PartenaireInconnu, est_partenaire, resoudre_service
     from api.services.store import (
         get_commitment,
         get_webauthn_credentials,
@@ -173,10 +176,18 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
             message="Échec de l'authentification : le défi cryptographique est malformé.",
         )
 
-    # Étape 1 bis : Service demandeur. Refus avant toute vérification coûteuse :
-    # le nonce n'est pas consommé et le compteur de passkey n'est pas modifié.
-    service_partenaire = payload.service_cible
-    service = service_partenaire or SERVICE_CIBLE
+    # Étape 1 bis : Site demandeur (déclaré et actif, sinon espace FaceIN) puis
+    # autorisation de l'utilisateur pour ce site. Refus avant toute vérification
+    # coûteuse : le nonce n'est pas consommé et le compteur de passkey n'est pas modifié.
+    try:
+        service = resoudre_service(payload.service_cible)
+    except PartenaireInconnu:
+        logger.warning("[%s] Échec auth : site partenaire inconnu ou désactivé.", user_id)
+        return _refus(
+            "Site partenaire inconnu ou désactivé",
+            "Échec de l'authentification : site partenaire non reconnu.",
+        )
+    service_partenaire = service if est_partenaire(service) else None
     if service_partenaire and not is_service_authorized(user_id, service_partenaire):
         logger.warning("[%s] Échec auth : accès au service '%s' non autorisé.", user_id, service_partenaire)
         return AuthenticateResponse(

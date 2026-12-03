@@ -227,9 +227,15 @@ export function ConnectionPage() {
       setScanner({ kind: "success", label: "Identité vérifiée" });
 
       if (window.opener && !window.opener.closed && fromPartner) {
-        window.opener.postMessage({ type: "FACEIN_AUTH_SUCCESS", token, user_id: id }, partner.origin.startsWith("http") ? partner.origin : "*");
-        setNotice(`Connexion transmise à ${partner.name}. Cette fenêtre va se fermer.`);
-        window.setTimeout(() => window.close(), 1500);
+        // Jeton transmis uniquement à une origine http(s) explicite du partenaire :
+        // jamais "*", qui le livrerait à n'importe quel site ayant ouvert la fenêtre.
+        if (/^https?:\/\//.test(partner.origin)) {
+          window.opener.postMessage({ type: "FACEIN_AUTH_SUCCESS", token, user_id: id }, partner.origin);
+          setNotice(`Connexion transmise à ${partner.name}. Cette fenêtre va se fermer.`);
+          window.setTimeout(() => window.close(), 1500);
+        } else {
+          setNotice(`Origine de ${partner.name} invalide : le jeton n'a pas été transmis.`);
+        }
       } else {
         window.setTimeout(() => window.location.assign(pageFiles.espace), reduce ? 300 : 1600);
       }

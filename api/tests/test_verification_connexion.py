@@ -143,12 +143,19 @@ class TestBasculementNonce(unittest.TestCase):
 
 
 class TestRouteNonceService(unittest.TestCase):
+    def setUp(self):
+        store.reset_store()
+        store.get_store().save_partenaire(PARTENAIRE, "Boutique partenaire", ["https://boutique.test"])
+
+    def tearDown(self):
+        store.reset_store()
+
     def test_nonce_lie_au_service_partenaire(self):
         from routes.nonce import get_nonce
 
         exp = int(time.time()) + 60
         with patch("routes.nonce.request_nonce_from_node", return_value=(NONCE, exp)) as demande:
-            res = get_nonce("alice", service_cible=PARTENAIRE)
+            res = get_nonce("alice", service=PARTENAIRE)
 
         self.assertEqual(demande.call_args.kwargs["service_cible"], PARTENAIRE)
         defis, jeton = liveness.preparer_defis("alice", NONCE, exp, PARTENAIRE)
@@ -169,7 +176,7 @@ class TestRouteNonceService(unittest.TestCase):
         from routes.nonce import get_nonce
 
         with self.assertRaises(HTTPException) as ctx:
-            get_nonce("alice", service_cible="<script>")
+            get_nonce("alice", service="<script>")
         self.assertEqual(ctx.exception.status_code, 422)
 
 
@@ -178,6 +185,7 @@ class TestAuthentificationService(unittest.TestCase):
         store.reset_store()
         rate_limiter.reset_rate_limiter()
         store.save_commitment("alice", ENGAGEMENT)
+        store.get_store().save_partenaire(PARTENAIRE, "Boutique partenaire", ["https://boutique.test"])
         self._env = patch.dict(
             os.environ,
             {"MOCK_ZKP_VERIFICATION": "true", "JWT_SECRET_KEY": "cle-de-test-suffisamment-longue-0123456789"},

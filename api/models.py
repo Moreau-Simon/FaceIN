@@ -14,20 +14,19 @@ BN254_FIELD_ORDER = (
 )
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
-SERVICE_CIBLE_REGEX = re.compile(r"^[a-zA-Z0-9._-]{3,64}$")
+
+# Identifiant public d'un site partenaire (ex. « novapay-demo ») : minuscules,
+# chiffres et tirets, 2 à 63 caractères. Même règle que la table partenaires.
+PARTENAIRE_ID_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
-def validate_service_cible_format(value: Optional[str]) -> Optional[str]:
-    """Valide l'identifiant d'un service partenaire (None ou vide = site FaceIN)."""
-    if value is None:
-        return None
+def validate_partenaire_id(value: str) -> str:
+    """Valide l'identifiant public d'un site partenaire."""
     cleaned = value.strip()
-    if not cleaned:
-        return None
-    if not SERVICE_CIBLE_REGEX.match(cleaned):
+    if not PARTENAIRE_ID_REGEX.match(cleaned):
         raise ValueError(
-            "Le service cible doit contenir entre 3 et 64 caractères "
-            "alphanumériques, points, tirets ou underscores uniquement."
+            "L'identifiant du site partenaire doit contenir de 2 à 63 caractères : "
+            "minuscules, chiffres ou tirets (sans tiret initial)."
         )
     return cleaned
 
@@ -96,6 +95,31 @@ class RegisterResponse(BaseModel):
 class DeleteAccountResponse(BaseModel):
     success: bool = Field(True, description="Statut de l'opération")
     message: str = Field(..., description="Message informatif pour le client")
+
+
+# =====================================================================
+# Modèles des sites partenaires
+# =====================================================================
+class PartenaireResponse(BaseModel):
+    identifiant: str = Field(..., description="Identifiant public du site partenaire")
+    nom: str = Field(..., description="Nom affiché à l'utilisateur dans la pop-up")
+    origines: List[str] = Field(..., description="Origines autorisées à recevoir le jeton")
+
+
+class TokenVerifyRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4096, description="Jeton reçu de la pop-up FaceIN")
+    service: str = Field(..., description="Identifiant du site partenaire qui vérifie le jeton")
+
+    @field_validator("service")
+    @classmethod
+    def check_service(cls, v: str) -> str:
+        return validate_partenaire_id(v)
+
+
+class TokenVerifyResponse(BaseModel):
+    valide: bool = Field(..., description="True si le jeton est authentique, valide et émis pour ce site")
+    user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur (si valide)")
+    expire_le: Optional[int] = Field(None, description="Expiration du jeton, timestamp Unix (si valide)")
 
 
 # =====================================================================
@@ -205,8 +229,8 @@ class AuthenticateRequest(BaseModel):
     service_cible: Optional[str] = Field(
         None,
         description=(
-            "Service partenaire demandant la connexion (identique à celui passé à /nonce). "
-            "Absent : connexion au site FaceIN. Il devient l'audience du jeton émis."
+            "Identifiant du site partenaire qui a ouvert la pop-up FaceIN (celui passé à "
+            "/nonce?service=). Absent : connexion à l'espace FaceIN. Il devient l'audience du jeton."
         ),
     )
 
@@ -218,7 +242,9 @@ class AuthenticateRequest(BaseModel):
     @field_validator("service_cible")
     @classmethod
     def check_service_cible(cls, v: Optional[str]) -> Optional[str]:
-        return validate_service_cible_format(v)
+        if v is None or not v.strip():
+            return None
+        return validate_partenaire_id(v)
 
     @field_validator("nonce")
     @classmethod

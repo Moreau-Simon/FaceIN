@@ -6,6 +6,8 @@
 
 Les références `fichier:ligne` renvoient à `develop`, sauf mention contraire.
 
+La branche de correction reprend aussi les modifications du commit `121f9f8` de l'ancienne branche `fix/verification-connexion`, supprimée depuis sans avoir été fusionnée : quorum strict, registre des sites partenaires, vérification du jeton par le site, popup et démo partenaire branchées sur la vraie API. Elles ont été fusionnées avec les corrections de ce rapport (section 5).
+
 ---
 
 ## 1. Les deux parcours de connexion
@@ -21,6 +23,8 @@ Côté serveur, les deux parcours sont **strictement identiques** sur `develop` 
 
 `partner-demo/` ne fait aucun appel à l'API : `serverValidation()` simule la réussite et émet `facein:authenticated` avec un `user_id` codé en dur (`partner-demo/js/app.js:36`). C'est une maquette visuelle, pas une intégration.
 
+**Après correction**, le site client ouvre la popup avec son identifiant (`?service=novapay-demo`). La popup lit le nom et les origines déclarées du site (`GET /api/partenaires/{id}`), demande un nonce lié à ce site, envoie `service_cible` à `/authenticate` et ne transmet le jeton qu'aux origines déclarées. Le site vérifie ensuite le jeton auprès de FaceIN (`POST /api/jetons/verifier`).
+
 ---
 
 ## 2. Diagramme de flux : de l'API à la décision
@@ -32,10 +36,12 @@ Tous les refus de `/authenticate` sont renvoyés en HTTP 200 avec `authenticated
 ```mermaid
 flowchart TD
     %% ---------- Phase 1 : défi ----------
-    subgraph P1["1 · Demande du défi — GET /api/nonce/{user_id}?service_cible=…"]
-        N0([Client : site FaceIN ou popup site client]) --> N1{"user_id et service_cible<br/>au bon format ?"}
+    subgraph P1["1 · Demande du défi — GET /api/nonce/{user_id}?service=…"]
+        N0([Client : site FaceIN ou popup site client]) --> N1{"user_id et service<br/>au bon format ?"}
         N1 -- non --> X422[["422"]]
-        N1 -- oui --> N2{"Rate limit nonce<br/>30 req / identifiant"}
+        N1 -- oui --> N1b{"Site partenaire déclaré et actif ?<br/>(absent = espace FaceIN)"}
+        N1b -- non --> X404[["404 site inconnu"]]
+        N1b -- oui --> N2{"Rate limit nonce<br/>30 req / identifiant"}
         N2 -- dépassé --> X429[["429"]]
         N2 -- ok --> N3["gRPC DemanderNonce(user, service)<br/>failover node-a → b → c"]
         N3 --> N4["Nœud émetteur : secrets.token_hex(32)<br/>stocke (user, service, expiration +60 s)<br/>en mémoire, sur CE nœud uniquement"]
@@ -61,8 +67,8 @@ flowchart TD
         A1 -- dépassé --> Y429[["429"]]
         A1 -- ok --> A2{"Nonce = 64 hex ?"}
         A2 -- non --> R1(["Refus : nonce malformé"])
-        A2 -- oui --> A3{"Service partenaire autorisé<br/>pour cet utilisateur ?"}
-        A3 -- non --> R2(["Refus : accès service refusé<br/>nonce NON consommé"])
+        A2 -- oui --> A3{"Site partenaire déclaré, actif<br/>et autorisé pour cet utilisateur ?"}
+        A3 -- non --> R2(["Refus : site inconnu ou accès refusé<br/>nonce NON consommé"])
         A3 -- oui / site FaceIN --> A4{"Engagement enregistré<br/>pour l'utilisateur ?"}
         A4 -- non --> R3(["Refus : engagement introuvable"])
         A4 -- oui --> A5{"Signaux publics :<br/>4 valeurs canoniques BN254<br/>[0] = engagement enregistré<br/>[1] = seuil imposé par le serveur<br/>[2],[3] = décomposition du nonce"}
@@ -84,7 +90,7 @@ flowchart TD
         E1 -- non --> E1b{"Autre nœud<br/>à essayer ?"}
         E1 -- oui --> E2["Vote local VerificateurZKP :<br/>engagement du nœud = signal[0]<br/>seuil · nonce ↔ signaux · snarkjs"]
         E2 --> E3["DemanderVote aux pairs en parallèle<br/>(même vérification, délai 1,5 s)"]
-        E3 --> E4{"Votes POUR ≥ 2 / 3 ?"}
+        E3 --> E4{"Votes POUR ≥ 2<br/>(majorité des 3 nœuds configurés,<br/>jamais abaissée si des pairs sont hors ligne)"}
     end
 
     A10 --> E1
@@ -94,12 +100,23 @@ flowchart TD
     E4 -- oui --> OK["API : JWT HS256<br/>aud = service partenaire ou facein-web<br/>exp 1 h · jti révocable"]
     OK --> FIN([authenticated = true])
 
+    %% ---------- Phase 5 : remise du jeton ----------
+    subgraph P5["5 · Remise du jeton"]
+        S1{"Connexion pour<br/>un site partenaire ?"}
+        S1 -- non --> S2["Espace FaceIN : session<br/>(passkey, suppression du compte)"]
+        S1 -- oui --> S3["Popup : postMessage uniquement<br/>vers les origines déclarées du site"]
+        S3 --> S4{"Site : POST /api/jetons/verifier<br/>authentique · non expiré · non révoqué<br/>· audience = identifiant du site ?"}
+        S4 -- non --> R10(["Site : connexion refusée"])
+        S4 -- oui --> S5([Site : session ouverte pour user_id])
+    end
+    FIN --> S1
+
     classDef refus fill:#fde8e8,stroke:#c0392b,color:#7b1d1d
     classDef ok fill:#e6f4ea,stroke:#1e8449,color:#145a32
     classDef corrige stroke:#e67e22,stroke-width:2px,stroke-dasharray:5 3
-    class X422,X429,X503,Y422,Y429,R1,R2,R3,R4,R5,R6,R7,R8,R9 refus
-    class OK,FIN ok
-    class N1,N3,N4,N6,A3,A6,A8,A10,E1,E1b corrige
+    class X422,X404,X429,X503,Y422,Y429,R1,R2,R3,R4,R5,R6,R7,R8,R9,R10 refus
+    class OK,FIN,S5 ok
+    class N1,N1b,N3,N4,N6,A3,A6,A8,A10,E1,E1b,E4,S3,S4 corrige
 ```
 
 ---
@@ -121,14 +138,21 @@ flowchart TD
 
 | # | Gravité | Constat | État |
 |---|---|---|---|
-| C1 | **Élevée** | Le service cible n'est lié ni au nonce, ni aux défis, ni au jeton | Corrigé côté serveur ; intégration client à faire |
+| C0 | **Critique** | Un coordinateur isolé valide seul une connexion | Corrigé |
+| C1 | **Élevée** | Le service cible n'est lié ni au nonce, ni aux défis, ni au jeton | Corrigé (API, nœuds, popup) |
 | C2 | Moyenne | Failover incompatible avec un nonce stocké sur un seul nœud | Corrigé |
 | C3 | Moyenne | Délai gRPC de 3 s trop court pour `VerifierPreuve` | Corrigé (configurable), non mesuré |
 | C4 | Moyenne | Les pairs ne peuvent pas vérifier la fraîcheur du nonce | Recommandation |
-| C5 | Moyenne | Le site client ne peut pas valider le jeton reçu | Recommandation |
+| C5 | Moyenne | Le site client ne peut pas valider le jeton reçu | Corrigé |
 | C6 | Moyenne | Le rapport de défis de vie est déclaratif | Connu, documenté dans le code |
 | C7 | Faible | Quatre vérifications snarkjs par connexion | Recommandation |
 | C8 | Faible | Incohérences mineures (validateur nonce, docstrings, horodatage) | Docstrings corrigées |
+
+### C0 — Un coordinateur isolé décide seul (critique)
+
+Le nœud coordinateur ne passe à `decider()` que les pairs **non hors ligne** (`registre.get_non_offline_peers()`, `nodes/node/main.py`). Or `decider()` ramenait le seuil au nombre de nœuds restants (`elif seuil > total_noeuds: seuil = total_noeuds`, `nodes/node/consensus/validation.py`). Si les deux pairs sont marqués hors ligne, la liste est vide, le seuil de 2 tombe à 1 et le coordinateur **accepte seul** la preuve. Le consensus 2/3 ne protège alors plus contre un nœud compromis ou désynchronisé (engagement révoqué non propagé, par exemple).
+
+**Correction** : le seuil reste la majorité des nœuds configurés. Avec trop peu de pairs joignables, la demande est refusée (tests `test_coordinateur_isole_ne_decide_jamais_seul` et `test_un_seul_pair_joignable_suffit_pour_la_majorite`).
 
 ### C1 — Service cible jamais lié (élevée)
 
@@ -139,14 +163,15 @@ Sur `develop` :
 3. Tous les jetons sont émis avec l'audience par défaut `facein-web`. Un jeton remis à un site client par la popup est **le même** que celui de l'espace FaceIN. Or `DELETE /api/compte` (`api/routes/account.py:75`) et l'enregistrement de passkey (`api/routes/webauthn.py:65`) acceptent cette audience : un site partenaire qui reçoit le jeton peut supprimer le compte de l'utilisateur ou lui ajouter une passkey.
 
 **Correction** :
-- `GET /api/nonce/{id}?service_cible=…` (optionnel) et champ `service_cible` dans `/authenticate`, au même format (3 à 64 caractères `[A-Za-z0-9._-]`).
+- Registre des sites partenaires : table `partenaires` (identifiant, nom, origines, actif), migration `003_partenaires`, site de démonstration `novapay-demo`. L'identifiant suit le format `^[a-z0-9][a-z0-9-]{1,62}$`.
+- `GET /api/nonce/{id}?service=…` (optionnel) et champ `service_cible` dans `/authenticate`. Un site non déclaré ou désactivé est refusé (404 pour le nonce, refus pour l'authentification).
 - Le service est transmis à `DemanderNonce` **et** à `VerifierPreuve`, il entre dans la dérivation des défis de vie et dans le challenge WebAuthn.
 - `NonceStore.consommer()` exige l'égalité stricte du service (une valeur vide n'est plus un joker).
 - L'autorisation du service est contrôlée **avant** toute vérification coûteuse : le nonce n'est pas consommé et le compteur de passkey n'est pas modifié.
 - Le jeton porte le service en audience : il n'ouvre plus l'espace FaceIN.
-- Sans `service_cible`, le comportement du site FaceIN est inchangé.
-
-**Reste à faire** : `client_api` n'envoie toujours pas de `service_cible`. Tant que la popup ne transmet pas l'identité du site partenaire, les jetons remis aux sites clients restent des jetons `facein-web`. Il faut décider comment la popup connaît le service : paramètre d'URL associé à une origine autorisée, ou table `origine → service` côté FaceIN.
+- Sans service, le comportement de l'espace FaceIN est inchangé.
+- Popup `client_api` : lit `?service=`, affiche le site demandeur, transmet le service au nonce et à `/authenticate`, et n'envoie le jeton qu'aux origines déclarées par ce site (la liste fixe `ORIGINES_PARTENAIRES` est supprimée). Le jeton n'est plus écrit dans le journal, et l'ajout de passkey ou la suppression du compte ne sont proposés que dans l'espace FaceIN.
+- Site React (`ConnectionPage.tsx`) : plus de repli `postMessage` vers `"*"` quand l'origine du partenaire n'est pas une URL http(s).
 
 ### C2 — Failover et nonce mono-nœud (moyenne)
 
@@ -168,11 +193,17 @@ Conséquence : un coordinateur compromis peut rejouer une ancienne preuve et obt
 
 **Recommandation** : nonce signé par le nœud émetteur (HMAC avec une clé commune aux nœuds, ou signature Ed25519) contenant utilisateur, service et expiration, vérifiable par chaque pair. À défaut, répliquer le nonce sur les trois nœuds.
 
-### C5 — Le site client ne peut pas valider le jeton (moyenne, non corrigé)
+### C5 — Le site client ne peut pas valider le jeton (moyenne, corrigé)
 
 Le jeton est signé en HS256 (`api/services/jwt_manager.py:37`) : seul le détenteur du secret peut le vérifier, et aucun endpoint d'introspection n'est exposé. Un site partenaire reçoit le jeton par `postMessage` sans moyen de contrôler sa signature, son audience ou sa révocation ; `partner-demo` ne fait d'ailleurs aucun appel. Par ailleurs, `ORIGINES_PARTENAIRES` vaut `http://localhost:8000`, qui est l'origine de l'API elle-même (`client_api/js/config.js:26`).
 
-**Recommandation** : endpoint `POST /api/token/verify` (introspection, audience obligatoire) ou passage à une signature asymétrique (RS256/EdDSA) avec publication de la clé publique (JWKS). Brancher `partner-demo` sur le vrai parcours.
+**Correction** :
+- `POST /api/jetons/verifier` avec `{"token", "service"}` : le jeton n'est déclaré valide que s'il est authentique, non expiré, non révoqué **et** émis pour ce site. Un jeton de l'espace FaceIN ou d'un autre site est refusé.
+- `GET /api/partenaires/{id}` : nom et origines autorisées, lus par la popup.
+- `partner-demo` ouvre la vraie popup (`js/facein-connect.js`), n'accepte que les messages venant de l'origine de la popup, puis fait vérifier le jeton par l'API. La démo est copiée dans l'image Docker de l'API, qui la sert déjà.
+- Page « Intégrer » du site React : exemple de code avec la vraie route.
+
+Dans la démo, la vérification part du navigateur parce que la page est servie par l'API elle-même. Un vrai partenaire doit l'appeler depuis son serveur. Une signature asymétrique (RS256/EdDSA, clé publique publiée) permettrait plus tard aux sites de vérifier le jeton sans appeler FaceIN.
 
 ### C6 — Rapport de défis déclaratif (moyenne, connu)
 
@@ -195,27 +226,36 @@ Une connexion lance la même vérification Groth16 quatre fois : pré-filtre API
 
 | Fichier | Modification |
 |---|---|
-| `api/models.py` | `validate_service_cible_format`, champ `service_cible` dans `AuthenticateRequest` |
-| `api/routes/nonce.py` | paramètre `service_cible`, transmis au nœud, aux défis de vie et au challenge WebAuthn |
-| `api/routes/authenticate.py` | contrôle d'autorisation du service avant toute vérification, service propagé à toutes les étapes, audience du JWT |
+| `nodes/node/consensus/validation.py` | seuil de quorum jamais abaissé au nombre de pairs joignables (C0) |
+| `api/models.py` | `validate_partenaire_id`, champ `service_cible` dans `AuthenticateRequest`, modèles des routes partenaires |
+| `api/routes/nonce.py` | paramètre `service` (site déclaré, sinon 404), transmis au nœud, aux défis de vie et au challenge WebAuthn |
+| `api/routes/authenticate.py` | site déclaré et autorisé contrôlé avant toute vérification, service propagé à toutes les étapes, audience du JWT |
+| `api/routes/partenaires.py`, `api/services/partenaires.py` | `GET /api/partenaires/{id}`, `POST /api/jetons/verifier`, résolution du service d'une session |
+| `api/services/store.py`, `database/01_schema.sql` | registre des partenaires (mémoire et PostgreSQL), migration `003_partenaires` |
+| `api/main.py`, `api/Dockerfile` | montage des routes partenaires, démo copiée dans l'image |
 | `api/services/liveness.py` | `preparer_defis(..., service)` |
 | `api/services/grpc_bridge.py` | service transmis à `DemanderNonce` et `VerifierPreuve`, basculement sur nonce inconnu, `GRPC_VERIFY_TIMEOUT_SECONDS` |
 | `nodes/node/verification/nonces.py` | égalité stricte du service, docstring corrigée |
 | `nodes/node/network/server.py` | constante `RAISON_NONCE_INVALIDE`, docstring corrigée |
 | `nodes/node/client_verification.py` | le client de démonstration envoie le service dès la demande de nonce |
+| `client_api/` | popup liée au site partenaire, jeton transmis aux seules origines déclarées |
+| `partner-demo/` | vraie popup, filtrage de l'origine des messages, vérification du jeton par l'API |
+| `frontend/` | plus de `postMessage` vers `"*"`, page « Intégrer » à jour |
+| `scripts/e2e_authentication.py` | parcours de bout en bout d'un site partenaire |
 
 ### Tests
 
 - Nouveau fichier `api/tests/test_verification_connexion.py` (12 tests) et 3 tests ajoutés dans `nodes/node/tests/test_nonces.py`. Les 13 tests qui portent sur le nouveau comportement **échouent sur `develop`** et passent sur la branche.
 - Quatre fichiers de tests des nœuds émettaient un nonce sans service puis le consommaient pour un service. Ils reposaient sur le défaut C1 et ont été alignés.
-- Résultat : API 234 réussis, nœuds 201 réussis. Un échec **préexistant** sans lien avec ce travail : `api/tests/test_merkle.py::TestRoutesMerkle::test_routes_enregistrees_dans_l_application`, qui échoue aussi sur `develop`.
-- Non exécutés localement : preuves Groth16 réelles (snarkjs absent), intégration PostgreSQL (`TEST_POSTGRES_URL` non défini).
+- Portés depuis `121f9f8` : `api/tests/test_partenaires.py` (registre, liaison au site, vérification du jeton), tests de quorum dans `nodes/node/tests/test_consensus.py`, registre PostgreSQL dans `test_store_postgres.py`.
+- Résultat : API 250 réussis, nœuds 203 réussis. Un échec qui existe aussi sur `develop` : `api/tests/test_merkle.py::TestRoutesMerkle::test_routes_enregistrees_dans_l_application`. Il vient de l'environnement de test local : les versions fixées des dépendances ne s'installent pas sous Python 3.13 / 3.14 sur Windows, et la version récente de FastAPI installée à la place range les routes autrement. Les routes partenaires ont été vérifiées par de vraies requêtes HTTP sur l'application.
+- Non exécutés localement : preuves Groth16 réelles (snarkjs absent), intégration PostgreSQL (`TEST_POSTGRES_URL` non défini), script de bout en bout (réseau Docker), vérification TypeScript du site React (dépendances `frontend/` non installées). La syntaxe des fichiers JavaScript modifiés a été contrôlée.
 
 ---
 
 ## 6. Priorités recommandées
 
-1. **Intégration client du service cible** (suite de C1) : `client_api` et la documentation d'intégration doivent transmettre `service_cible` ; décider comment la popup identifie le site partenaire.
-2. **Validation du jeton par les sites clients** (C5).
-3. **Nonce signé vérifiable par les pairs** (C4).
-4. **Mesure des temps de `VerifierPreuve`** en environnement Docker, pour ajuster `GRPC_VERIFY_TIMEOUT_SECONDS` (C3), puis réduction des vérifications redondantes (C7).
+1. **Nonce signé vérifiable par les pairs** (C4) : dernier point qui permet à un nœud compromis de rejouer une preuve.
+2. **Lancer le script de bout en bout** (`scripts/e2e_authentication.py`) dans l'environnement Docker, pour valider le parcours site partenaire avec de vraies preuves.
+3. **Mesure des temps de `VerifierPreuve`** en environnement Docker, pour ajuster `GRPC_VERIFY_TIMEOUT_SECONDS` (C3), puis réduction des vérifications redondantes (C7).
+4. **Retirer le site `novapay-demo`** du schéma en production.

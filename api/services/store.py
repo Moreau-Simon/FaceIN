@@ -84,6 +84,16 @@ def _ligne_racine(row) -> Dict[str, Any]:
         "nb_feuilles": int(row[3]),
         "calculee_le": row[4],
     }
+# Site partenaire de démonstration (partner-demo/, servi par l'API sur le port 8000).
+# Même valeur que l'insertion initiale de database/01_schema.sql.
+PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
+    "novapay-demo": {
+        "identifiant": "novapay-demo",
+        "nom": "NovaPay (démonstration)",
+        "origines": ["http://localhost:8000", "http://127.0.0.1:8000"],
+        "actif": True,
+    },
+}
 
 
 # =====================================================================
@@ -105,8 +115,15 @@ class MemoryStore:
         # Équivalents de historique_engagements et listes_revocation
         self.historique_engagements: List[Dict[str, Any]] = []
         self.listes_revocation: List[Dict[str, Any]] = []
+        self.partenaires: Dict[str, Dict[str, Any]] = {}
+        self._charger_partenaires_par_defaut()
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
         self._lock = threading.Lock()
+
+    def _charger_partenaires_par_defaut(self) -> None:
+        self.partenaires = {
+            k: {**v, "origines": list(v["origines"])} for k, v in PARTENAIRES_PAR_DEFAUT.items()
+        }
 
     def ping(self) -> bool:
         return True
@@ -125,6 +142,7 @@ class MemoryStore:
         self.racines.clear()
         self.historique_engagements.clear()
         self.listes_revocation.clear()
+        self._charger_partenaires_par_defaut()
 
     def user_exists(self, user_id: str) -> bool:
         return user_id in self.users or user_id in self.engagements
@@ -282,6 +300,23 @@ class MemoryStore:
                 return False
             c["sign_count"] = int(nouveau)
             return True
+
+    # --- Sites partenaires ---
+    def get_partenaire(self, identifiant: str) -> Optional[Dict[str, Any]]:
+        p = self.partenaires.get(identifiant)
+        if not p or not p.get("actif"):
+            return None
+        return {"identifiant": p["identifiant"], "nom": p["nom"], "origines": list(p["origines"])}
+
+    def save_partenaire(
+        self, identifiant: str, nom: str, origines: List[str], actif: bool = True
+    ) -> None:
+        self.partenaires[identifiant] = {
+            "identifiant": identifiant,
+            "nom": nom,
+            "origines": list(origines),
+            "actif": bool(actif),
+        }
 
     # --- Droit à l'effacement (RGPD, article 17) ---
     def delete_user(self, user_id: str) -> bool:
@@ -589,6 +624,35 @@ class PostgresStore:
                 (user_id, reason),
             )
             return cur.rowcount > 0
+
+    # --- Sites partenaires ---
+    def get_partenaire(self, identifiant: str) -> Optional[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT identifiant, nom, origines FROM partenaires
+                WHERE identifiant = %s AND actif;
+                """,
+                (identifiant,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {"identifiant": row[0], "nom": row[1], "origines": list(row[2] or [])}
+
+    def save_partenaire(
+        self, identifiant: str, nom: str, origines: List[str], actif: bool = True
+    ) -> None:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO partenaires (identifiant, nom, origines, actif)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (identifiant) DO UPDATE
+                SET nom = EXCLUDED.nom, origines = EXCLUDED.origines, actif = EXCLUDED.actif;
+                """,
+                (identifiant, nom, list(origines), bool(actif)),
+            )
 
     # --- Droit à l'effacement (RGPD, article 17) ---
     def delete_user(self, user_id: str) -> bool:
@@ -1075,6 +1139,11 @@ def user_exists(user_id: str) -> bool:
 def delete_user(user_id: str) -> bool:
     """Droit à l'effacement : supprime l'utilisateur et toutes ses données."""
     return get_store().delete_user(user_id)
+
+
+def get_partenaire(identifiant: str) -> Optional[Dict[str, Any]]:
+    """Site partenaire actif (identifiant, nom, origines), ou None."""
+    return get_store().get_partenaire(identifiant)
 
 
 def save_nonce(nonce: str, user_id: str, expires_at: float) -> None:

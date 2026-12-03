@@ -40,6 +40,10 @@ RUN python -m grpc_tools.protoc \
 RUN mkdir -p /app/circuits/build
 COPY nodes/shared/verification_key.json /app/circuits/build/verification_key.json
 
+# 5 bis. Site partenaire de démonstration (servi sur / par main.py, qui le
+# cherche dans le dossier parent de /app). Lecture seule pour l'API.
+COPY partner-demo/ /partner-demo/
+
 # 6. Utilisateur système non privilégié
 RUN groupadd --gid 10001 facein \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin facein \
