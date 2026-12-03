@@ -149,24 +149,50 @@ jobs:
           POSTGRES_PASSWORD: ci-factice
           REPLICATION_PASSWORD: ci-factice-repl
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
-          ZABBIX_DB_PASSWORD: ci-factice-zabbix
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
-          # Configuration valide, et aucune clé privée montée dans l'agent Zabbix
+          # Configuration valide, aucune clé privée montée, et proxy isolé sur
+          # son réseau de publication loopback.
           docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --format json \
             | python3 -c "
           import json, sys
-          volumes = json.load(sys.stdin)['services']['zabbix-agent']['volumes']
+          services = json.load(sys.stdin)['services']
+          volumes = services['docker-proxy']['volumes']
           cles = [v['source'] for v in volumes if v['source'].endswith('.key') or 'privkey' in v['source']]
+          reseaux_attendus = {
+              'api': {'reseau-pub-noeuds'},
+              'api-2': {'reseau-pub-noeuds'},
+              'node-a': {'reseau-pub-noeuds'},
+              'node-b': {'reseau-pub-noeuds'},
+              'node-c': {'reseau-pub-noeuds'},
+              'haproxy': {'reseau-pub-postgres'},
+              'pg-1': {'reseau-pub-postgres', 'reseau-pub-patroni'},
+              'pg-2': {'reseau-pub-postgres', 'reseau-pub-patroni'},
+              'pg-3': {'reseau-pub-postgres', 'reseau-pub-patroni'},
+              'etcd-1': {'reseau-pub-patroni'},
+              'etcd-2': {'reseau-pub-patroni'},
+              'etcd-3': {'reseau-pub-patroni'},
+          }
+          erreurs = []
           if cles:
-              print('::error::Clé privée montée dans l agent Zabbix :', cles)
+              erreurs.append(f'clé privée montée dans docker-proxy : {cles}')
+          if set(services['docker-proxy']['networks']) != {'reseau-supervision', 'reseau-pub-docker'}:
+              erreurs.append('docker-proxy doit rester isolé sur ses deux réseaux')
+          for service, reseaux in reseaux_attendus.items():
+              manquants = reseaux - set(services[service]['networks'])
+              if manquants:
+                  erreurs.append(f'{service} ne joint pas {sorted(manquants)}')
+          if any('reseau-collecte' in service.get('networks', {}) for service in services.values()):
+              erreurs.append('le réseau partagé reseau-collecte ne doit plus exister')
+          if erreurs:
+              print('::error::' + ' ; '.join(erreurs))
               sys.exit(1)
-          print('Configuration de supervision valide, aucune clé privée dans l agent.')
+          print('Configuration de supervision valide, aucune clé privée dans le proxy.')
           "
 
       # Variables factices : vérifie seulement que la surcharge de production est
-      # valide, qu'aucune variable obligatoire n'y manque et qu'aucune simulation
-      # n'y est active.
+      # valide, qu'aucune variable obligatoire n'y manque, qu'aucune simulation
+      # n'y est active et que la supervision y est ajoutée automatiquement.
       - name: docker-compose.prod.yml (production)
         if: hashFiles('docker-compose.prod.yml') != ''
         env:
@@ -178,12 +204,37 @@ jobs:
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           WEBAUTHN_RP_ID: facein.example
           WEBAUTHN_ORIGINS: https://facein.example
+          MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
-          rendu=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml config)
-          if echo "$rendu" | grep -qE 'MOCK_ZKP_VERIFICATION: "?(true|1|yes)"?'; then
+          # Sans le mot de passe de supervision, la production doit être refusée.
+          if env -u MONITORING_DB_PASSWORD \
+              docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet 2> /tmp/erreur.log; then
+            echo "::error::La production accepte de démarrer sans MONITORING_DB_PASSWORD."
+            exit 1
+          fi
+          echo "Refus attendu sans supervision : $(head -1 /tmp/erreur.log)"
+
+          rendu_json=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json)
+          if echo "$rendu_json" | grep -qiE '"MOCK_ZKP_VERIFICATION"[[:space:]]*:[[:space:]]*"(true|1|yes)"'; then
             echo "::error::Simulation ZKP active dans la configuration de production."
             exit 1
           fi
+          echo "$rendu_json" | python3 -c "
+          import json, sys
+          services = json.load(sys.stdin)['services']
+          erreurs = []
+          if 'docker-proxy' not in services:
+              erreurs.append('docker-proxy absent : supervision non incluse')
+          elif set(services['docker-proxy'].get('networks', {})) != {'reseau-supervision', 'reseau-pub-docker'}:
+              erreurs.append('docker-proxy doit rester isolé sur ses deux réseaux')
+          for pg in ('pg-1', 'pg-2', 'pg-3'):
+              if not (services.get(pg, {}).get('environment') or {}).get('MONITORING_DB_PASSWORD'):
+                  erreurs.append(f'{pg} sans MONITORING_DB_PASSWORD')
+          if erreurs:
+              print('::error::' + ' ; '.join(erreurs))
+              sys.exit(1)
+          print('Supervision obligatoire ajoutée à la production.')
+          "
           echo "Configuration de production valide."
 
   # ---------------------------------------------------------------------------

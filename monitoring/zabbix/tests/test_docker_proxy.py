@@ -4,12 +4,11 @@ import importlib.util
 import json
 import os
 import socket
-import tempfile
 import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from socketserver import ThreadingMixIn, UnixStreamServer
+from socketserver import ThreadingMixIn
 
 import pytest
 
@@ -60,16 +59,16 @@ def test_inspection_filtree_sans_secret():
     assert filtre["RestartCount"] == 1
 
 
-class _DockerFactice(ThreadingMixIn, UnixStreamServer):
-    daemon_threads = True
-
-
 @pytest.fixture
-def proxy_en_route(monkeypatch):
+def proxy_en_route(monkeypatch, tmp_path):
     if not hasattr(socket, "AF_UNIX"):
         pytest.skip("sockets Unix indisponibles")
-    dossier = tempfile.mkdtemp()
-    chemin_socket = os.path.join(dossier, "docker.sock")
+    from socketserver import UnixStreamServer
+
+    class DockerFactice(ThreadingMixIn, UnixStreamServer):
+        daemon_threads = True
+
+    chemin_socket = str(tmp_path / "docker.sock")
 
     class Docker(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
@@ -86,7 +85,7 @@ def proxy_en_route(monkeypatch):
         def log_message(self, *a):
             return
 
-    docker = _DockerFactice(chemin_socket, Docker)
+    docker = DockerFactice(chemin_socket, Docker)
     threading.Thread(target=docker.serve_forever, daemon=True).start()
     monkeypatch.setattr(proxy, "SOCKET", chemin_socket)
     serveur = ThreadingHTTPServer(("127.0.0.1", 0), proxy.Gestionnaire)
@@ -94,6 +93,8 @@ def proxy_en_route(monkeypatch):
     yield f"http://127.0.0.1:{serveur.server_address[1]}"
     serveur.shutdown()
     docker.shutdown()
+    serveur.server_close()
+    docker.server_close()
 
 
 def test_proxy_bout_en_bout(proxy_en_route):

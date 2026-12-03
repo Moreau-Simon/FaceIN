@@ -2,6 +2,8 @@
 # À lancer depuis monitoring/zabbix :   make test
 PYTHON ?= python3
 COMPOSE = docker compose -f ../../docker-compose.yml -f ../../docker-compose.monitoring.yml
+FACEIN_CHECK ?= $(CURDIR)/facein_check.py
+FICHIER_ENV ?= /etc/zabbix/facein.env
 
 .PHONY: help installer test lint template verifier-template config setup collecte integration
 
@@ -12,7 +14,7 @@ help:
 	@echo "template           régénère templates/facein_template.yaml"
 	@echo "verifier-template  échoue si le template livré n'est pas à jour"
 	@echo "config             valide docker-compose.yml + docker-compose.monitoring.yml"
-	@echo "setup              importe le template et crée l'hôte (ZABBIX_URL, ZABBIX_PASSWORD)"
+	@echo "setup              importe le template et lie l'hôte (.env puis ZABBIX_URL, ZABBIX_PASSWORD)"
 	@echo "collecte           exécute chaque collecte avec le collecteur natif"
 	@echo "integration        tests DESTRUCTIFS (FACEIN_TESTS_DESTRUCTIFS=1, test/préprod uniquement)"
 
@@ -37,12 +39,17 @@ config:
 	$(COMPOSE) config --quiet
 
 setup:
+	@if [ -r ../../.env ]; then set -a; . ../../.env; set +a; fi; \
 	$(PYTHON) scripts/zabbix_setup.py
 
 collecte:
-	@for c in api nodes patroni postgres etcd haproxy nginx docker tls; do \
-		echo "== $$c"; $(PYTHON) facein_check.py $$c; echo; \
+	@if [ -r "$(FICHIER_ENV)" ]; then \
+		set -a; . "$(FICHIER_ENV)"; set +a; \
+	fi; \
+	for c in api nodes patroni postgres etcd haproxy nginx docker tls; do \
+		echo "== $$c"; $(PYTHON) "$(FACEIN_CHECK)" $$c; echo; \
 	done
 
 integration:
+	@if [ -r ../../.env ]; then set -a; . ../../.env; set +a; fi; \
 	$(PYTHON) tests/integration/scenarios.py $(SCENARIOS)

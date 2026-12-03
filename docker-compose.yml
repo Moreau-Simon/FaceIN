@@ -1,6 +1,9 @@
 # Configuration Docker Compose de FaceIN
 # NGINX est le point d'entrée HTTP(S) ; les réseaux Docker segmentent l'edge,
 # l'API, les nœuds, PostgreSQL et le quorum Patroni/etcd.
+# Les réseaux reseau-pub-* sont des miroirs non internes des groupes déjà isolés :
+# ils rendent les ports loopback accessibles depuis l'hôte sans créer un réseau
+# de collecte commun à l'ensemble des services.
 # Les trois noeuds applicatifs construisent la même image depuis ./nodes.
 
 x-api-common: &api-common
@@ -43,6 +46,7 @@ x-api-common: &api-common
     - reseau-api
     - reseau-noeuds
     - reseau-base-client
+    - reseau-pub-noeuds
 
 services:
   etcd-1:
@@ -64,6 +68,7 @@ services:
       - "127.0.0.1:12379:2379"
     networks:
       - reseau-patroni
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -89,6 +94,7 @@ services:
       - "127.0.0.1:12380:2379"
     networks:
       - reseau-patroni
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -114,6 +120,7 @@ services:
       - "127.0.0.1:12381:2379"
     networks:
       - reseau-patroni
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
       interval: 5s
@@ -151,6 +158,8 @@ services:
     networks:
       - reseau-postgres
       - reseau-patroni
+      - reseau-pub-postgres
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -185,6 +194,8 @@ services:
     networks:
       - reseau-postgres
       - reseau-patroni
+      - reseau-pub-postgres
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -219,6 +230,8 @@ services:
     networks:
       - reseau-postgres
       - reseau-patroni
+      - reseau-pub-postgres
+      - reseau-pub-patroni
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8008/health >/dev/null"]
       interval: 10s
@@ -245,6 +258,7 @@ services:
     networks:
       - reseau-base-client
       - reseau-postgres
+      - reseau-pub-postgres
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:7000/"]
       interval: 10s
@@ -329,6 +343,7 @@ services:
       - node_a_data:/app/data
     networks:
       - reseau-noeuds
+      - reseau-pub-noeuds
 
   node-b:
     build:
@@ -356,6 +371,7 @@ services:
       - node_b_data:/app/data
     networks:
       - reseau-noeuds
+      - reseau-pub-noeuds
 
   node-c:
     build:
@@ -383,6 +399,7 @@ services:
       - node_c_data:/app/data
     networks:
       - reseau-noeuds
+      - reseau-pub-noeuds
 
   api:
     <<: *api-common
@@ -410,6 +427,16 @@ services:
 
 networks:
   reseau-entree:
+    driver: bridge
+  # Miroirs non internes limités aux mêmes groupes que leurs réseaux privés.
+  # Les ports restent publiés uniquement sur 127.0.0.1.
+  reseau-pub-noeuds:
+    driver: bridge
+  reseau-pub-postgres:
+    driver: bridge
+  reseau-pub-patroni:
+    driver: bridge
+  reseau-pub-docker:
     driver: bridge
   reseau-api:
     driver: bridge

@@ -551,6 +551,11 @@ items += [
         units="d", value_type="FLOAT"),
     dep("tls", "facein.tls.expires", "TLS : certificats expirés", "$.expires"),
     dep("tls", "facein.tls.chaine_ko", "TLS : certificats non signés par la CA", "$.chaine_ko"),
+    dep("tls", "facein.tls.ca_config_ok", "TLS : CA de confiance configurées et lisibles", "$.ca_config_ok",
+        triggers=[declencheur("tls-ca-config", f"{last('facein.tls.ca_config_ok')}=0",
+                              "TLS : CA de confiance absente ou invalide", "HIGH")]),
+    dep("tls", "facein.tls.ca_errors", "TLS : erreurs de configuration des CA", "$.ca_errors",
+        value_type="TEXT", nullable=False),
 ]
 K = "$.certificats[?(@.name=='{#CERT}')]"
 J = f"last(/{T}/facein.tls.jours[{{#CERT}}])"

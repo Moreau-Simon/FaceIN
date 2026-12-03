@@ -13,7 +13,7 @@ reçoit donc PAS le socket : il interroge ce proxy, qui :
   configuration réseau ne sortent jamais ;
 - ne journalise pas les réponses.
 
-Seul ce proxy (conteneur dédié, réseau interne de supervision) monte le socket.
+Seul ce proxy (conteneur dédié, réseau de supervision dédié) monte le socket.
 """
 
 import http.client

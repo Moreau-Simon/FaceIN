@@ -45,21 +45,22 @@ DEFAUTS = {
     "FACEIN_API_URLS": "api=http://127.0.0.1:18000,api-2=http://127.0.0.1:18001",
     "FACEIN_NODES": "node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
     "FACEIN_NODE_STATUS_URLS": "node-a=http://127.0.0.1:19101/status,node-b=http://127.0.0.1:19102/status,node-c=http://127.0.0.1:19103/status",
+    "FACEIN_NODE_STATUS_PORTS": "node-a=19101,node-b=19102,node-c=19103",
     "FACEIN_PATRONI_URLS": "pg-1=http://127.0.0.1:18008,pg-2=http://127.0.0.1:18009,pg-3=http://127.0.0.1:18010",
     "FACEIN_ETCD_URLS": "etcd-1=http://127.0.0.1:12379,etcd-2=http://127.0.0.1:12380,etcd-3=http://127.0.0.1:12381",
-    "FACEIN_HAPROXY_STATS": "db=http://127.0.0.1:17000/;csv,api=http://127.0.0.1:18404/;csv",
+    "FACEIN_HAPROXY_STATS": "db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv",
     "FACEIN_NGINX_HOST": "127.0.0.1",
     "FACEIN_NGINX_STATUS_URL": "http://127.0.0.1:18080/nginx_status",
-    "FACEIN_NGINX_HTTPS_PORT": "18443",
-    "FACEIN_NGINX_CA": "./certs/nginx/fullchain.pem",
+    "FACEIN_NGINX_HTTPS_PORT": "443",
+    "FACEIN_NGINX_CA": "./certs/nginx/ca.crt",
     "FACEIN_NGINX_SERVER_NAME": "localhost",
     "FACEIN_DOCKER_URL": "http://127.0.0.1:2375",
-    "FACEIN_DOCKER_PROJECT": "facein",
-    "FACEIN_CERT_GLOB": "./certs/*.crt,./nodes/infra/tls/ca.crt,./certs/nginx/fullchain.pem",
+    "FACEIN_DOCKER_PROJECT": os.getenv("COMPOSE_PROJECT_NAME", "facein"),
+    "FACEIN_CERT_GLOB": "./certs/*.crt,./nodes/infra/tls/ca.crt,./certs/nginx/ca.crt,./certs/nginx/fullchain.pem",
     "FACEIN_CA_CERT": "./nodes/infra/tls/ca.crt",
-    "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:18443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
+    "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
     "FACEIN_PG_HOST": "127.0.0.1",
-    "FACEIN_PG_PORT": "15000",
+    "FACEIN_PG_PORT": "5000",
     "FACEIN_PG_DB": "facein",
     "FACEIN_PG_USER": "zabbix_monitor",
 }
@@ -192,13 +193,14 @@ def collecter_api() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Nœuds gRPC et consensus (transport TCP + GET /status publié par chaque nœud)
 # ---------------------------------------------------------------------------
-def url_etat_noeud(hote: str, port_grpc: int) -> str:
-    """Route /status publiée indépendamment pour chaque nœud."""
-    return f"http://{hote}:{int(conf('FACEIN_NODE_STATUS_PORT') or '19101')}/status"
+def url_etat_noeud(nom: str, hote: str) -> str:
+    """Repli : chaque nœud a son propre port /status, jamais un port partagé."""
+    ports = dict(couples(conf("FACEIN_NODE_STATUS_PORTS")))
+    return f"http://{hote}:{ports.get(nom, '19101')}/status"
 
 
 def collecter_nodes() -> Dict[str, Any]:
-    statut_config = os.getenv("FACEIN_NODE_STATUS_URLS", "")
+    statut_config = conf("FACEIN_NODE_STATUS_URLS")
     statuts = dict(couples(statut_config)) if statut_config else {}
 
     def un(nom_cible):
@@ -215,7 +217,7 @@ def collecter_nodes() -> Dict[str, Any]:
              "vu_en_ligne_par": 0, "derniere_participation_age_s": None, "error": None,
              "_peers": []}
         try:
-            url_status = statuts.get(nom) or url_etat_noeud(hote, port)
+            url_status = statuts.get(nom) or url_etat_noeud(nom, hote)
             code, corps, _ = http_get(url_status)
             if code != 200:
                 raise RuntimeError(f"HTTP {code}")
@@ -346,7 +348,7 @@ def collecter_patroni() -> Dict[str, Any]:
 # PostgreSQL (SQL en lecture seule, rôle de supervision pg_monitor)
 # ---------------------------------------------------------------------------
 def collecter_postgres() -> Dict[str, Any]:
-    mot_de_passe = os.getenv("FACEIN_PG_PASSWORD", "")
+    mot_de_passe = os.getenv("FACEIN_PG_PASSWORD") or os.getenv("MONITORING_DB_PASSWORD", "")
     resultat = {"configure": int(bool(mot_de_passe)), "up": 0, "latency_ms": None,
                 "connexions_total": None, "connexions_actives": None,
                 "connexions_attente_verrou": None, "connexions_max": None,
@@ -354,7 +356,7 @@ def collecter_postgres() -> Dict[str, Any]:
                 "max_replay_lag_bytes": None, "deadlocks_total": None,
                 "rollbacks_total": None, "est_primaire": None, "error": None}
     if not mot_de_passe:
-        resultat["error"] = "FACEIN_PG_PASSWORD absent : collecte SQL désactivée"
+        resultat["error"] = "FACEIN_PG_PASSWORD et MONITORING_DB_PASSWORD absents : collecte SQL désactivée"
         return resultat
     try:
         import psycopg2  # dépendance de l'image de l'agent uniquement
@@ -531,17 +533,24 @@ def collecter_haproxy() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # NGINX (HTTP, HTTPS, routage, stub_status, certificat servi)
 # ---------------------------------------------------------------------------
-def contexte_tls(ca: Optional[str]) -> ssl.SSLContext:
-    if ca and os.path.isfile(ca):
-        return ssl.create_default_context(cafile=ca)
-    return ssl.create_default_context()
+def contexte_tls(ca: Optional[str]) -> Tuple[ssl.SSLContext, Optional[str]]:
+    contexte = ssl.create_default_context()
+    if not ca:
+        return contexte, None
+    if not os.path.isfile(ca):
+        return contexte, f"CA NGINX introuvable : {ca}"
+    try:
+        contexte.load_verify_locations(cafile=ca)
+    except (OSError, ssl.SSLError) as exc:
+        return contexte, f"CA NGINX invalide : {erreur_courte(exc)}"
+    return contexte, None
 
 
 def collecter_nginx() -> Dict[str, Any]:
     hote = conf("FACEIN_NGINX_HOST")
     nom_serveur = conf("FACEIN_NGINX_SERVER_NAME")
     port_https = int(conf("FACEIN_NGINX_HTTPS_PORT") or "443")
-    contexte = contexte_tls(conf("FACEIN_NGINX_CA"))
+    contexte, erreur_ca = contexte_tls(conf("FACEIN_NGINX_CA"))
     r = {"http_redirect": 0, "http_code": None, "https_up": 0, "https_code": None,
          "https_latency_ms": None, "api_via_nginx": 0, "api_code": None, "popup_code": None,
          "tls_verifie": 0, "cert_jours_restants": None, "status_up": 0,
@@ -560,7 +569,7 @@ def collecter_nginx() -> Dict[str, Any]:
         finally:
             connexion.close()
 
-    erreurs = []
+    erreurs = [erreur_ca] if erreur_ca else []
     try:
         code, _, _ = http_get(f"http://{hote}/", suivre=False)
         r["http_code"], r["http_redirect"] = code, int(code in (301, 308))
@@ -718,11 +727,20 @@ def collecter_tls() -> Dict[str, Any]:
     chemins = []
     for motif in filter(None, (m.strip() for m in conf("FACEIN_CERT_GLOB").split(","))):
         chemins.extend(sorted(glob.glob(motif)))
-    ca = None
-    try:
-        ca = charger_certificat(conf("FACEIN_CA_CERT"))
-    except Exception:
-        pass
+    cas = []
+    erreurs_ca = []
+    for variable, chemin_ca in (
+        ("FACEIN_CA_CERT", conf("FACEIN_CA_CERT")),
+        ("FACEIN_NGINX_CA", conf("FACEIN_NGINX_CA")),
+    ):
+        if not chemin_ca:
+            continue
+        try:
+            cas.append(charger_certificat(chemin_ca))
+        except (OSError, ValueError) as exc:
+            erreurs_ca.append(f"{variable} ({chemin_ca}) : {erreur_courte(exc)}")
+    if not cas and not erreurs_ca:
+        erreurs_ca.append("Aucune CA de confiance configurée")
 
     def empreinte(certificat) -> str:
         return hashlib.sha256(certificat.public_bytes(serialization.Encoding.DER)).hexdigest()
@@ -743,12 +761,15 @@ def collecter_tls() -> Dict[str, Any]:
             f.update(present=1, cn=nom_commun(certificat), not_before=int(debut), not_after=int(fin),
                      jours_restants=round((fin - maintenant) / 86400, 2),
                      valide_maintenant=int(debut <= maintenant <= fin), auto_signe=int(auto_signe))
-            if ca is not None and not auto_signe:
-                try:
-                    certificat.verify_directly_issued_by(ca)
-                    f["chaine_ok"] = 1
-                except Exception:
-                    f["chaine_ok"] = 0
+            if cas and not auto_signe:
+                f["chaine_ok"] = 0
+                for ca in cas:
+                    try:
+                        certificat.verify_directly_issued_by(ca)
+                        f["chaine_ok"] = 1
+                        break
+                    except Exception:
+                        continue
             empreintes[empreinte(certificat)] = nom
         except Exception as exc:
             f["error"] = erreur_courte(exc)
@@ -782,6 +803,8 @@ def collecter_tls() -> Dict[str, Any]:
     return {
         "certificats": fichiers,
         "endpoints": points,
+        "ca_config_ok": int(not erreurs_ca),
+        "ca_errors": "; ".join(erreurs_ca),
         "min_jours_restants": min((f["jours_restants"] for f in presents), default=None),
         "expires": sum(1 for f in presents if f["jours_restants"] is not None and f["jours_restants"] <= 0),
         "chaine_ko": sum(1 for f in presents if f["chaine_ok"] == 0),

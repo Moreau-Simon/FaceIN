@@ -45,7 +45,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | Certificat {#CERT} : EXPIRÉ | `last(/facein.tls.jours[{#CERT}])<=0` | — |
 | Certificat {#CERT} : hors de sa période de validité | `last(/facein.tls.valide[{#CERT}])=0 and last(/facein.tls.present[{#CERT}])=1` | — |
 
-## Haute (28)
+## Haute (29)
 
 | Alerte | Expression | Dépend de |
 |---|---|---|
@@ -62,6 +62,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | NGINX : HTTPS indisponible | `last(/facein.nginx.https_up)=0` | — |
 | NGINX : l'API n'est pas joignable via /api/ | `last(/facein.nginx.api_via_nginx)=0` | NGINX : HTTPS indisponible<br>API FaceIN complètement indisponible |
 | NGINX : pop-up FaceIN (/popup/) indisponible | `last(/facein.nginx.popup_code)<>200` | NGINX : HTTPS indisponible |
+| TLS : CA de confiance absente ou invalide | `last(/facein.tls.ca_config_ok)=0` | — |
 | Agent Zabbix FaceIN injoignable | `nodata(/agent.ping,{$FACEIN.NODATA})=1` | — |
 | Hôte : disque saturé (> {$FACEIN.DISK.CRIT} %) | `last(/vfs.fs.size[/,pused])>{$FACEIN.DISK.CRIT}` | — |
 | API {#API} : instance injoignable | `last(/facein.api.up[{#API}])=0` | API FaceIN complètement indisponible |

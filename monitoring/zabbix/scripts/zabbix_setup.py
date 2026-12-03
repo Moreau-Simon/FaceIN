@@ -2,16 +2,21 @@
 """
 Configure un serveur Zabbix 7.0 pour FaceIN via son API (JSON-RPC).
 
-    ZABBIX_URL=http://127.0.0.1:8081 ZABBIX_USER=Admin ZABBIX_PASSWORD=... \\
+    ZABBIX_URL=https://zabbix.example.org FACEIN_ZABBIX_HOST=vm1 \\
+        FACEIN_ZABBIX_AGENT_IP=10.0.0.10 \\
+        ZABBIX_TLS_PSK_IDENTITY=facein-vm1 ZABBIX_TLS_PSK_FILE=/etc/zabbix/facein.psk \\
+        ZABBIX_USER=Admin ZABBIX_PASSWORD=... \\
         python zabbix_setup.py
 
 Étapes (idempotentes) :
 1. importe templates/facein_template.yaml (crée ou met à jour) ;
-2. crée le groupe d'hôtes « FaceIN » et l'hôte « facein » (agent zabbix-agent:10050),
-   lié au template « Template FaceIN Advanced Monitoring » ;
-3. crée le tableau de bord global « FaceIN — alertes » (problèmes actifs par gravité
-   et liste des problèmes de l'hôte), que les tableaux de bord de template ne
-   permettent pas.
+2. lie le template à l'hôte technique indiqué, corrige son interface agent si
+   FACEIN_ZABBIX_AGENT_IP / FACEIN_ZABBIX_AGENT_DNS est fourni, applique le PSK
+   si ZABBIX_TLS_PSK_IDENTITY et ZABBIX_TLS_PSK_FILE sont fournis ;
+3. crée ou met à jour le tableau de bord public « FaceIN — alertes » (problèmes
+   actifs par gravité et liste des problèmes de l'hôte), que les tableaux de bord
+   de template ne permettent pas. Le propriétaire peut être fixé avec
+   FACEIN_ZABBIX_DASHBOARD_OWNER (nom d'utilisateur Zabbix réel).
 
 Le mot de passe n'est jamais affiché. Bibliothèque standard uniquement.
 """
@@ -25,7 +30,35 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(ICI, "..", "templates", "facein_template.yaml")
 NOM_TEMPLATE = "Template FaceIN Advanced Monitoring"
 HOTE = os.getenv("FACEIN_ZABBIX_HOST", "facein")
-AGENT_DNS = os.getenv("FACEIN_ZABBIX_AGENT_DNS", "zabbix-agent")
+AGENT_DNS = os.getenv("FACEIN_ZABBIX_AGENT_DNS")
+AGENT_IP = os.getenv("FACEIN_ZABBIX_AGENT_IP")
+PSK_IDENTITY = os.getenv("ZABBIX_TLS_PSK_IDENTITY", "").strip()
+PSK_FILE = os.getenv("ZABBIX_TLS_PSK_FILE", "").strip()
+PROPRIETAIRE_TABLEAU = os.getenv("FACEIN_ZABBIX_DASHBOARD_OWNER", "").strip()
+
+
+def interface_agent(interfaceid=None):
+    """Interface de l'agent natif VM1 : IP prioritaire, sinon DNS."""
+    iface = {"type": 1, "main": 1, "useip": 1, "ip": AGENT_IP, "dns": "", "port": "10050"} \
+        if AGENT_IP else \
+        {"type": 1, "main": 1, "useip": 0, "ip": "", "dns": AGENT_DNS, "port": "10050"}
+    if interfaceid:
+        iface["interfaceid"] = interfaceid
+    return iface
+
+
+def champs_tls():
+    """Champs PSK Zabbix (2 = PSK pour tls_connect et tls_accept), sans clé dans le dépôt."""
+    if not PSK_IDENTITY and not PSK_FILE:
+        return {}
+    if not PSK_IDENTITY or not PSK_FILE:
+        raise ValueError("ZABBIX_TLS_PSK_IDENTITY et ZABBIX_TLS_PSK_FILE doivent être fournis ensemble.")
+    with open(PSK_FILE, encoding="utf-8") as flux:
+        psk = flux.read().strip()
+    if not psk:
+        raise ValueError(f"Fichier PSK vide : {PSK_FILE}")
+    return {"tls_connect": 2, "tls_accept": 2,
+            "tls_psk_identity": PSK_IDENTITY, "tls_psk": psk}
 
 
 class Zabbix:
@@ -71,35 +104,100 @@ def importer_template(z):
 
 
 def creer_hote(z, templateid):
+    existants = z.appel("host.get", {
+        "filter": {"host": [HOTE]},
+        "output": ["hostid"],
+        "selectParentTemplates": ["templateid"],
+        "selectGroups": ["groupid"],
+        "selectInterfaces": "extend",
+    })
+    if not existants and not (AGENT_IP or AGENT_DNS):
+        raise RuntimeError(
+            "L'hôte Zabbix n'existe pas ; définir FACEIN_ZABBIX_AGENT_IP "
+            "(ou FACEIN_ZABBIX_AGENT_DNS) avec l'adresse de VM1."
+        )
     groupes = z.appel("hostgroup.get", {"filter": {"name": ["FaceIN"]}, "output": ["groupid"]})
     groupid = groupes[0]["groupid"] if groupes else z.appel("hostgroup.create", {"name": "FaceIN"})["groupids"][0]
-    existants = z.appel("host.get", {"filter": {"host": [HOTE]},
-                                     "output": ["hostid"], "selectParentTemplates": ["templateid"]})
+
     if existants:
         hostid = existants[0]["hostid"]
-        templates = [{ "templateid": t["templateid"] } for t in existants[0].get("parentTemplates", [])]
+        templates = [{"templateid": t["templateid"]} for t in existants[0].get("parentTemplates", [])]
+        groupes_hote = [{"groupid": g["groupid"]} for g in existants[0].get("groups", [])]
+        champs = {}
         if not any(t["templateid"] == templateid for t in templates):
             templates.append({"templateid": templateid})
-            z.appel("host.update", {"hostid": hostid, "templates": templates})
+            champs["templates"] = templates
+        if not any(g["groupid"] == groupid for g in groupes_hote):
+            groupes_hote.append({"groupid": groupid})
+            champs["groups"] = groupes_hote
+        if AGENT_IP or AGENT_DNS:
+            # Conserver les autres interfaces (SNMP, IPMI...) et ne remplacer que
+            # l'interface agent principale de l'hôte technique existant.
+            interfaces = []
+            agent_vu = False
+            for iface in existants[0].get("interfaces", []):
+                if str(iface.get("type")) == "1" and int(iface.get("main", 0)) == 1:
+                    interfaces.append(interface_agent(iface["interfaceid"]))
+                    agent_vu = True
+                else:
+                    # Recopier tous les champs modifiables (SNMP/IPMI/JMX) sans
+                    # les champs calculés par le serveur.
+                    interfaces.append({
+                        cle: valeur for cle, valeur in iface.items()
+                        if cle not in {"hostid", "available", "error", "errors_from", "disable_until"}
+                    })
+            if not agent_vu:
+                interfaces.append(interface_agent())
+            champs["interfaces"] = interfaces
+        champs.update(champs_tls())
+        if champs:
+            z.appel("host.update", {"hostid": hostid, **champs})
         return hostid, groupid
-    hostid = z.appel("host.create", {
+
+    champs_creation = {
         "host": HOTE,
         "name": "FaceIN",
         "groups": [{"groupid": groupid}],
         "templates": [{"templateid": templateid}],
-        "interfaces": [{"type": 1, "main": 1, "useip": 0, "ip": "", "dns": AGENT_DNS, "port": "10050"}],
+        "interfaces": [interface_agent()],
         "tags": [{"tag": "service", "value": "facein"}],
-    })["hostids"][0]
+    }
+    champs_creation.update(champs_tls())
+    hostid = z.appel("host.create", champs_creation)["hostids"][0]
     return hostid, groupid
+
+
+def id_utilisateur(z, nom):
+    """Résout le nom du propriétaire du tableau de bord ; None si non configuré."""
+    if not nom:
+        return None
+    utilisateurs = z.appel("user.get", {"filter": {"username": [nom]}, "output": ["userid"]})
+    if not utilisateurs:
+        raise RuntimeError(f"Utilisateur Zabbix introuvable : {nom}")
+    return utilisateurs[0]["userid"]
 
 
 def creer_tableau_alertes(z, hostid, groupid):
     nom = "FaceIN — alertes"
-    tableaux = z.appel("dashboard.get", {"filter": {"name": [nom]}, "output": ["dashboardid"]})
+    proprietaire = id_utilisateur(z, PROPRIETAIRE_TABLEAU)
+    tableaux = z.appel("dashboard.get", {
+        "filter": {"name": [nom]},
+        "output": ["dashboardid", "private", "userid"],
+    })
+    # Toujours public (visible par tous) : ce n'est pas un tableau de bord personnel.
+    champs = {"private": 0}
+    if proprietaire:
+        champs["userid"] = proprietaire
     if tableaux:
-        return tableaux[0]["dashboardid"]
+        tableau = tableaux[0]
+        deja_public = int(tableau.get("private", 1)) == 0
+        proprietaire_ok = not proprietaire or str(tableau.get("userid")) == str(proprietaire)
+        if deja_public and proprietaire_ok:
+            return tableau["dashboardid"], "déjà public"
+        z.appel("dashboard.update", {"dashboardid": tableau["dashboardid"], **champs})
+        return tableau["dashboardid"], "mis à jour (public)"
     # Types de champs de l'API : 2 = groupe d'hôtes, 3 = hôte, 0 = entier
-    return z.appel("dashboard.create", {
+    champs.update({
         "name": nom,
         "display_period": 30,
         "auto_start": 1,
@@ -111,12 +209,16 @@ def creer_tableau_alertes(z, hostid, groupid):
                         {"type": 0, "name": "show_tags", "value": 3}]},
         ]}],
     })
+    return z.appel("dashboard.create", champs)["dashboardids"][0], "créé (public)"
 
 
 def main():
-    url = os.getenv("ZABBIX_URL", "http://127.0.0.1:8081")
+    url = os.getenv("ZABBIX_URL")
     utilisateur = os.getenv("ZABBIX_USER", "Admin")
     mot_de_passe = os.getenv("ZABBIX_PASSWORD")
+    if not url:
+        print("ZABBIX_URL est requis (URL de base du serveur Zabbix).", file=sys.stderr)
+        return 2
     if not mot_de_passe:
         print("ZABBIX_PASSWORD est requis (mot de passe du compte Zabbix).", file=sys.stderr)
         return 2
@@ -126,9 +228,9 @@ def main():
     templateid = importer_template(z)
     print(f"Template importé : {NOM_TEMPLATE} (id {templateid})")
     hostid, groupid = creer_hote(z, templateid)
-    print(f"Hôte « {HOTE} » lié au template (id {hostid}, agent {AGENT_DNS}:10050)")
-    creer_tableau_alertes(z, hostid, groupid)
-    print("Tableau de bord global « FaceIN — alertes » créé")
+    print(f"Hôte « {HOTE} » lié au template (id {hostid})")
+    dashboardid, etat = creer_tableau_alertes(z, hostid, groupid)
+    print(f"Tableau de bord public « FaceIN — alertes » {etat} (id {dashboardid})")
     z.appel("user.logout", [])
     return 0
 

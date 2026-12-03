@@ -8,14 +8,21 @@ Toutes les commandes se lancent depuis la racine du dépôt, sauf mention contra
 - La stack FaceIN de la branche `HA` (`docker-compose.yml`) et ses certificats :
   `certs/node-a.crt`, `node-b.crt`, `node-c.crt`, `api-gateway.crt`, la CA
   (`TLS_CA_CERT_HOST_PATH`) et le certificat NGINX (`NGINX_TLS_CERT_HOST_PATH`).
+  Pour NGINX, `scripts/creation_cert_nginx.sh` (ou `.ps1`) génère une CA racine
+  dédiée et un certificat serveur `CN=nginx` / `SAN=DNS:nginx,DNS:localhost` dans
+  `certs/nginx/`. Ces fichiers ne sont pas versionnés ; conserver `certs/nginx/ca.key`
+  en lieu sûr. Le script refuse de remplacer les clés/certificats existants ; ne
+  passer `--force` / `-Force` qu'en cas de rotation planifiée de la CA.
 - Un fichier d'environnement externe sur VM1, chargé par systemd ou placé sous
   `/etc/zabbix`, contenant les variables décrites ci-dessous.
 
 ## 2. Serveur Zabbix existant
 
 Le serveur Zabbix, sa base et son interface de VM2 sont déjà opérationnels. Réutiliser
-l'hôte technique déjà supervisé sur VM2. Ne pas créer de PSK, modifier TLS, ou changer
-son hostname technique. Le template FaceIN doit être ajouté à cet hôte existant.
+l'hôte technique déjà supervisé sur VM2, sans changer son hostname technique, et
+conserver sa configuration TLS/PSK existante. Si le PSK est fourni au script
+d'installation, il doit être identique à celui de l'agent natif de VM1. Le template
+FaceIN doit être ajouté à cet hôte existant.
 
 ## 3. Installation native sur VM1
 
@@ -27,7 +34,8 @@ son hostname technique. Le template FaceIN doit être ajouté à cet hôte exist
    l'agent : `/etc/zabbix/zabbix_agentd.conf.d`, `/etc/zabbix/zabbix_agent2.d`,
    `/etc/zabbix/zabbix_agentd.d` ou un autre emplacement, selon la distribution. Remplacer
    `<FACEIN_CHECK_ABSOLUTE_PATH>` dans la copie.
-4. Configurer un `EnvironmentFile` pour `FACEIN_*` sans inscrire de secret dans le dépôt.
+4. Configurer un `EnvironmentFile` pour `FACEIN_*` sans inscrire de secret dans le dépôt
+   (modèle à l'étape 5bis).
 5. Conserver la configuration générale, PSK, `Server`, `ServerActive`, `Hostname`,
    `TLSConnect`, `TLSAccept`, `TLSPSKIdentity` et `TLSPSKFile` existantes.
 
@@ -52,6 +60,8 @@ docker exec -i -e MONITORING_DB_PASSWORD facein-$LEADER-1 sh -c \
    -v ON_ERROR_STOP=1 -v pw="$MONITORING_DB_PASSWORD"' <<'SQL'
 SELECT format('CREATE ROLE zabbix_monitor WITH LOGIN PASSWORD %L', :'pw')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zabbix_monitor') \gexec
+SELECT format('ALTER ROLE zabbix_monitor WITH LOGIN PASSWORD %L', :'pw')
+WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zabbix_monitor') \gexec
 GRANT pg_monitor TO zabbix_monitor;
 ALTER ROLE zabbix_monitor SET default_transaction_read_only = on;
 SQL
@@ -66,26 +76,97 @@ transite que par l'environnement du conteneur. Sous Git Bash (Windows), lancer d
 **Automatique** (API Zabbix, idempotent) :
 
 ```bash
-ZABBIX_URL=http://127.0.0.1:8081 ZABBIX_USER=Admin ZABBIX_PASSWORD='...' \
+ZABBIX_URL='https://<serveur-zabbix>' FACEIN_ZABBIX_HOST='<hôte-technique>' \
+  FACEIN_ZABBIX_AGENT_IP='<IP-VM1>' \
+  ZABBIX_TLS_PSK_IDENTITY='<identité>' ZABBIX_TLS_PSK_FILE='/etc/zabbix/facein.psk' \
+  ZABBIX_USER=Admin ZABBIX_PASSWORD='...' \
   python monitoring/zabbix/scripts/zabbix_setup.py
 ```
 
-Il importe `monitoring/zabbix/templates/facein_template.yaml`, crée le groupe `FaceIN`,
-l'hôte `facein` (interface agent `zabbix-agent:10050`, en DNS) lié au template, et le
-tableau de bord global **« FaceIN — alertes »** (problèmes par gravité + liste des alertes).
+`ZABBIX_URL` est l'URL de base du serveur Zabbix joignable depuis la machine qui lance
+le script (sans `/api_jsonrpc.php`). Il importe le template et le lie à l'hôte dont le nom
+technique est indiqué par `FACEIN_ZABBIX_HOST` (par défaut `facein`), puis crée le groupe
+`FaceIN` et le tableau de bord **public** « FaceIN — alertes ». Il **corrige aussi l'interface
+agent** de l'hôte existant (IP via `FACEIN_ZABBIX_AGENT_IP`, sinon DNS via
+`FACEIN_ZABBIX_AGENT_DNS`) et applique le PSK si `ZABBIX_TLS_PSK_IDENTITY` et
+`ZABBIX_TLS_PSK_FILE` sont fournis.
 
-**Manuel** : *Collecte de données > Modèles > Importer* le fichier YAML ; créer l'hôte
-`facein` avec une interface Agent `zabbix-agent`, port `10050`, « Connexion à : DNS » ;
-lier le modèle « Template FaceIN Advanced Monitoring ».
+Le tableau de bord est rendu **public** (`private=0`) et mis à jour s'il existe déjà. Son
+propriétaire est le compte défini par `FACEIN_ZABBIX_DASHBOARD_OWNER` (nom d'utilisateur
+Zabbix réel, par exemple `Admin`). Pour un nouveau tableau de bord, Zabbix attribue par
+défaut le compte utilisé par le script ; si le tableau existe déjà et que cette variable
+est vide, son propriétaire actuel est conservé. Changer le propriétaire vers un autre
+compte exige un compte **super-admin**. La cible `make setup` charge automatiquement
+`../../.env` ; en lancement direct, exporter la variable ou charger `.env` :
 
-Le tableau de bord **« FaceIN — vue globale »** est fourni par le template :
-*Surveillance > Hôtes > facein > Tableaux de bord*. Il affiche l'état de l'API, du quorum
+```bash
+set -a; . ./.env; set +a
+python monitoring/zabbix/scripts/zabbix_setup.py
+```
+
+**Manuel** : *Collecte de données > Modèles > Importer* le fichier YAML, puis lier
+« Template FaceIN Advanced Monitoring » à l'hôte technique déjà utilisé pour VM1 et
+l'ajouter au groupe `FaceIN`. Vérifier que l'interface Agent pointe sur l'IP de VM1, port
+`10050`, et que l'onglet Chiffrement utilise le même PSK que l'agent.
+
+### 5bis. EnvironmentFile de l'agent natif (VM1)
+
+Créer `/etc/zabbix/facein.env` (`root:zabbix`, `0640`) :
+
+```ini
+FACEIN_PG_HOST=127.0.0.1
+FACEIN_PG_PORT=5000
+FACEIN_PG_PASSWORD=<même valeur que MONITORING_DB_PASSWORD>
+# Les valeurs entre guillemets contiennent des caractères interprétés par le shell.
+FACEIN_HAPROXY_STATS="db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv"
+FACEIN_NGINX_HTTPS_PORT=443
+FACEIN_NGINX_SERVER_NAME=localhost
+FACEIN_TLS_ENDPOINTS="nginx=127.0.0.1:443,node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053"
+FACEIN_CERT_GLOB="/opt/facein/certs/*.crt,/opt/facein/certs/nginx/fullchain.pem,/opt/facein/certs/nginx/ca.crt,/opt/facein/nodes/infra/tls/ca.crt"
+FACEIN_CA_CERT=/opt/facein/nodes/infra/tls/ca.crt
+FACEIN_NGINX_CA=/opt/facein/certs/nginx/ca.crt
+FACEIN_DOCKER_PROJECT=facein
+COMPOSE_PROJECT_NAME=facein
+```
+
+`FACEIN_NGINX_CA` doit pointer vers la **CA racine** qui a signé le certificat NGINX,
+jamais vers `fullchain.pem`. Pour un certificat émis par une CA publique, laisser la
+variable vide afin d'utiliser le trust store système. Le collecteur ajoute la CA
+explicite au trust store système ; si le fichier est absent ou invalide, il le signale
+dans `error` et poursuit avec le trust store système.
+
+Déclarer ce fichier dans le drop-in systemd de l'agent :
+`EnvironmentFile=/etc/zabbix/facein.env`. Adapter `/opt/facein` au chemin réel de
+déploiement. Les certificats publics doivent être lisibles par `zabbix` (`0644`) et
+les répertoires parents traversables ; le générateur Bash règle le droit de traversée
+sans autoriser le listage. Le fichier PSK doit être `zabbix:zabbix` `0600`.
+
+Le tableau de bord d'hôte **« FaceIN — vue globale »** est fourni par le template :
+*Surveillance > Hôtes > `<hôte-technique>` > Tableaux de bord*. Il affiche l'état de l'API, du quorum
 gRPC, du consensus, de Patroni, d'etcd, de HAProxy, de NGINX, des conteneurs, des
 certificats et les ressources de l'hôte.
 
+### 5ter. Déploiement de production
+
+`docker-compose.prod.yml` ajoute automatiquement le service `docker-proxy` (via
+`extends` depuis `docker-compose.monitoring.yml`) et exige
+`MONITORING_DB_PASSWORD` : la supervision fait partie du chemin de déploiement de
+production. Il suffit de lancer :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+Le démarrage est refusé si `MONITORING_DB_PASSWORD` est absent ou vide. En
+développement, l'overlay de supervision reste séparé et n'est pas lancé par défaut :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+```
+
 ## 6. Macros
 
-Toutes les valeurs par défaut sont dans le template ; les surcharger sur l'hôte `facein`
+Toutes les valeurs par défaut sont dans le template ; les surcharger sur l'hôte technique
 (*Configuration de l'hôte > Macros*). Liste complète et signification : [ALERTS.md](ALERTS.md).
 Exemple : `{$FACEIN.API.LATENCY.WARN}` = `500` pour alerter dès 500 ms.
 
@@ -99,32 +180,43 @@ avec une condition `Tag service equals facein` et, par exemple, gravité ≥ Hau
 
 | Symptôme | Vérification |
 |---|---|
-| Items « Unknown metric facein.check » | Le fichier `/etc/zabbix/zabbix_agentd.d/facein.conf` est-il dans l'image ? `docker exec facein-zabbix-agent zabbix_agent2 -t "facein.check[api]"` |
-| Alerte « aucune donnée de collecte » | `docker logs facein-zabbix-agent` ; interface de l'hôte disponible (icône ZBX verte) |
+| Items « Unknown metric facein.check » | Vérifier le fichier inclus par l'agent natif, puis tester avec `zabbix_agent2 -t "facein.check[api]"` |
+| Alerte « aucune donnée de collecte » | Vérifier le service natif (`systemctl status zabbix-agent2` ou `zabbix-agent`) et l'interface de l'hôte (icône ZBX verte) |
 | `nodes` : `status_up` = 0 mais `transport_up` = 1 | Nœud d'une version sans `/status` (reconstruire l'image du nœud) ou `NODE_MONITORING_PORT=0` |
 | `postgres` : `authentication failed` | Rôle `zabbix_monitor` absent ou mot de passe différent (étape 4) |
+| `postgres` : `configure=0` | `FACEIN_PG_PASSWORD` et `MONITORING_DB_PASSWORD` absents de l'EnvironmentFile de l'agent |
 | `docker` : `up` = 0 | `docker logs facein-docker-proxy` ; socket `/var/run/docker.sock` monté |
-| Certificat « hors période de validité » | `openssl x509 -in certs/node-a.crt -noout -dates` |
-| Données JSON détaillées | `docker exec facein-zabbix-agent python3 /usr/local/lib/facein/facein_check.py <composant>` |
+| `nginx` : `error` contient « CA NGINX introuvable » ou « invalide » | Vérifier `FACEIN_NGINX_CA` : CA racine, pas `fullchain.pem` |
+| `facein.tls.ca_config_ok` = 0 | Vérifier `FACEIN_CA_CERT` et `FACEIN_NGINX_CA` : fichiers CA valides, lisibles et répertoires parents traversables ; lire `facein.tls.ca_errors` |
+| Certificat « hors période de validité » | `openssl x509 -in <chemin-certificat> -noout -dates` |
+| Données JSON détaillées | `python3 <FACEIN_CHECK_ABSOLUTE_PATH> <composant>` |
+| TLS/PSK | Depuis VM2 : `zabbix_get -s <VM1> -k agent.ping --tls-connect psk --tls-psk-identity '<id>' --tls-psk-file /etc/zabbix/facein.psk` |
 
 ## 9. Tests de validation
 
 ```bash
 cd monitoring/zabbix
-make installer && make test           # 39 tests unitaires, sans Docker
+make installer && make test           # tests unitaires, sans Docker
 make verifier-template                # le YAML livré correspond au générateur
 make config                           # Compose principal + supervision
 # Environnement de test UNIQUEMENT : arrête réellement des conteneurs
-FACEIN_TESTS_DESTRUCTIFS=1 ZABBIX_PASSWORD='...' make integration
-FACEIN_TESTS_DESTRUCTIFS=1 ZABBIX_PASSWORD='...' make integration SCENARIOS="noeud etcd"
+ZABBIX_URL='https://<serveur-zabbix>' FACEIN_TESTS_DESTRUCTIFS=1 \
+  ZABBIX_PASSWORD='...' make integration
+ZABBIX_URL='https://<serveur-zabbix>' FACEIN_TESTS_DESTRUCTIFS=1 \
+  ZABBIX_PASSWORD='...' make integration SCENARIOS="noeud etcd"
 ```
 
 Scénarios : `api`, `noeud`, `quorum`, `postgres` (arrêt du leader et bascule), `etcd`,
-`haproxy`, `certificat`, `disque` (seuil abaissé par macro : simulation), `redemarrage`.
+`haproxy`, `disque` (seuil abaissé par macro : simulation), `redemarrage`. Le scénario
+de certificat n'est pas inclus : l'agent est natif et ses fichiers surveillés sont
+configurés hors du dépôt ; le test ne doit pas écrire dans un chemin de certificat supposé.
+`make integration` charge `.env` s'il existe et filtre les conteneurs par projet Compose
+(`FACEIN_DOCKER_PROJECT`, puis `COMPOSE_PROJECT_NAME`, par défaut `facein`) ; définir ces
+variables si le déploiement utilise un nom de projet différent.
 
 ## 10. Désinstallation
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.monitoring.yml rm -sf \
-  zabbix-agent docker-proxy zabbix-web zabbix-server zabbix-db
+  docker-proxy
 ```

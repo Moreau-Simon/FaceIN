@@ -9,6 +9,7 @@ import datetime
 import json
 import os
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -167,8 +168,17 @@ def etat_noeud(nom, pairs_status, serving=True, participation=None):
 def _noeuds_locaux(monkeypatch, ports):
     """Chaque faux nœud : même port pour le transport TCP et pour /status."""
     monkeypatch.setattr(fc, "hote_port", lambda cible: ("127.0.0.1", int(cible.rsplit(":", 1)[1])))
-    monkeypatch.setattr(fc, "url_etat_noeud", lambda hote, port: f"http://127.0.0.1:{port}/status")
     monkeypatch.setenv("FACEIN_NODES", ",".join(f"{nom}=x:{port}" for nom, port in ports.items()))
+    monkeypatch.setenv("FACEIN_NODE_STATUS_URLS",
+                       ",".join(f"{nom}=http://127.0.0.1:{port}/status" for nom, port in ports.items()))
+
+
+def test_noeuds_repli_status_par_noeud(monkeypatch):
+    monkeypatch.delenv("FACEIN_NODE_STATUS_URLS", raising=False)
+    monkeypatch.delenv("FACEIN_NODE_STATUS_PORTS", raising=False)
+    assert fc.url_etat_noeud("node-a", "127.0.0.1") == "http://127.0.0.1:19101/status"
+    assert fc.url_etat_noeud("node-b", "127.0.0.1") == "http://127.0.0.1:19102/status"
+    assert fc.url_etat_noeud("node-c", "127.0.0.1") == "http://127.0.0.1:19103/status"
 
 
 def test_noeuds_quorum_et_vue_croisee(services, monkeypatch):
@@ -241,8 +251,20 @@ def test_patroni_injoignable(monkeypatch):
 # --- PostgreSQL -------------------------------------------------------------
 def test_postgres_non_configure(monkeypatch):
     monkeypatch.delenv("FACEIN_PG_PASSWORD", raising=False)
+    monkeypatch.delenv("MONITORING_DB_PASSWORD", raising=False)
     doc = fc.collecter_postgres()
     assert doc["configure"] == 0 and doc["up"] == 0 and "désactivée" in doc["error"]
+
+
+def test_postgres_mot_de_passe_depuis_monitoring_db_password(monkeypatch):
+    pytest.importorskip("psycopg2")
+    monkeypatch.delenv("FACEIN_PG_PASSWORD", raising=False)
+    monkeypatch.setenv("MONITORING_DB_PASSWORD", "MotDePasseSecret")
+    monkeypatch.setenv("FACEIN_PG_HOST", "127.0.0.1")
+    monkeypatch.setenv("FACEIN_PG_PORT", str(port_ferme()))
+    doc = fc.collecter_postgres()
+    assert doc["configure"] == 1 and doc["up"] == 0
+    assert "MotDePasseSecret" not in json.dumps(doc)
 
 
 def test_postgres_injoignable_sans_fuite_du_mot_de_passe(monkeypatch):
@@ -403,6 +425,7 @@ def pki(tmp_path):
 def test_tls_expiration_chaine_et_cles_privees_refusees(pki, monkeypatch):
     monkeypatch.setenv("FACEIN_CERT_GLOB", f"{pki}/*.crt,{pki}/*.key")
     monkeypatch.setenv("FACEIN_CA_CERT", str(pki / "ca.crt"))
+    monkeypatch.setenv("FACEIN_NGINX_CA", "")
     monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", f"ferme=127.0.0.1:{port_ferme()}")
     doc = fc.collecter_tls()
     c = {x["name"]: x for x in doc["certificats"]}
@@ -413,6 +436,92 @@ def test_tls_expiration_chaine_et_cles_privees_refusees(pki, monkeypatch):
     assert c["intrus.crt"]["chaine_ok"] == 0
     assert c["ca.crt"]["auto_signe"] == 1 and c["ca.crt"]["chaine_ok"] is None
     assert doc["expires"] == 1 and doc["chaine_ko"] == 1 and doc["min_jours_restants"] < 0
+    assert doc["ca_config_ok"] == 1 and doc["ca_errors"] == ""
     assert doc["endpoints"][0]["handshake"] == 0
     texte = json.dumps(doc)
     assert "PRIVATE" not in texte
+
+
+def test_contexte_tls_ajoute_la_ca_et_signale_un_fichier_invalide(pki):
+    contexte, erreur = fc.contexte_tls(str(pki / "ca.crt"))
+    assert erreur is None and contexte.verify_mode == ssl.CERT_REQUIRED
+    contexte, erreur = fc.contexte_tls(str(pki / "absent.crt"))
+    assert contexte is not None and "introuvable" in erreur
+    contexte, erreur = fc.contexte_tls(str(pki / "piege.crt"))
+    assert contexte is not None and "invalide" in erreur
+    contexte, erreur = fc.contexte_tls("")
+    assert erreur is None and contexte.verify_mode == ssl.CERT_REQUIRED
+
+
+def test_tls_accepte_la_ca_nginx_dediee(pki, monkeypatch):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    maintenant = datetime.datetime.now(datetime.timezone.utc)
+
+    def certificat(cn, emetteur_nom, cle, jours):
+        nom = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+        return (x509.CertificateBuilder().subject_name(nom).issuer_name(emetteur_nom)
+                .public_key(ec.generate_private_key(ec.SECP256R1()).public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(maintenant - datetime.timedelta(days=1))
+                .not_valid_after(maintenant + datetime.timedelta(days=jours))
+                .sign(cle, hashes.SHA256()))
+
+    cle_ca_nginx = ec.generate_private_key(ec.SECP256R1())
+    nom_ca_nginx = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "FaceIN nginx CA")])
+    ca_nginx = (x509.CertificateBuilder().subject_name(nom_ca_nginx).issuer_name(nom_ca_nginx)
+                .public_key(cle_ca_nginx.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(maintenant - datetime.timedelta(days=1))
+                .not_valid_after(maintenant + datetime.timedelta(days=3650))
+                .sign(cle_ca_nginx, hashes.SHA256()))
+    nginx = certificat("nginx", nom_ca_nginx, cle_ca_nginx, 365)
+    (pki / "ca-nginx.crt").write_bytes(ca_nginx.public_bytes(serialization.Encoding.PEM))
+    (pki / "nginx.crt").write_bytes(nginx.public_bytes(serialization.Encoding.PEM))
+
+    monkeypatch.setenv("FACEIN_CERT_GLOB", f"{pki}/ca.crt,{pki}/nginx.crt")
+    monkeypatch.setenv("FACEIN_CA_CERT", str(pki / "ca.crt"))
+    monkeypatch.setenv("FACEIN_NGINX_CA", str(pki / "ca-nginx.crt"))
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", f"ferme=127.0.0.1:{port_ferme()}")
+    doc = fc.collecter_tls()
+    c = {x["name"]: x for x in doc["certificats"]}
+    assert c["nginx.crt"]["chaine_ok"] == 1
+    assert c["ca.crt"]["chaine_ok"] is None
+    assert doc["chaine_ko"] == 0
+    assert doc["ca_config_ok"] == 1 and doc["ca_errors"] == ""
+
+
+@pytest.mark.parametrize("nom_ca,contenu", [
+    ("absente.crt", None),
+    ("invalide.crt", b"ceci n'est pas un certificat"),
+])
+def test_tls_signale_une_ca_absente_ou_invalide(pki, monkeypatch, nom_ca, contenu):
+    ca = pki / nom_ca
+    if contenu is not None:
+        ca.write_bytes(contenu)
+    monkeypatch.setenv("FACEIN_CERT_GLOB", str(pki / "node-a.crt"))
+    monkeypatch.setenv("FACEIN_CA_CERT", str(ca))
+    monkeypatch.setenv("FACEIN_NGINX_CA", "")
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", "")
+
+    doc = fc.collecter_tls()
+
+    assert doc["ca_config_ok"] == 0
+    assert "FACEIN_CA_CERT" in doc["ca_errors"]
+    assert doc["ca_errors"]
+    assert doc["certificats"][0]["chaine_ok"] is None
+    assert doc["chaine_ko"] == 0
+
+
+def test_tls_signale_quand_aucune_ca_nest_configuree(monkeypatch):
+    monkeypatch.setenv("FACEIN_CERT_GLOB", "")
+    monkeypatch.setenv("FACEIN_CA_CERT", "")
+    monkeypatch.setenv("FACEIN_NGINX_CA", "")
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", "")
+
+    doc = fc.collecter_tls()
+
+    assert doc["ca_config_ok"] == 0
+    assert "Aucune CA de confiance configurée" in doc["ca_errors"]

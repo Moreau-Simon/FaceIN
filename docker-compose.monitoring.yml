@@ -22,6 +22,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - reseau-supervision
+      - reseau-pub-docker
     security_opt:
       - no-new-privileges:true
 

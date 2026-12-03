@@ -128,6 +128,8 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.tls.min_jours` | TLS : jours avant la prochaine expiration | d | `$.min_jours_restants` |
 | `facein.tls.expires` | TLS : certificats expirés |  | `$.expires` |
 | `facein.tls.chaine_ko` | TLS : certificats non signés par la CA |  | `$.chaine_ko` |
+| `facein.tls.ca_config_ok` | TLS : CA de confiance configurées et lisibles |  | `$.ca_config_ok` |
+| `facein.tls.ca_errors` | TLS : erreurs de configuration des CA |  | `$.ca_errors` |
 
 ## infrastructure
 

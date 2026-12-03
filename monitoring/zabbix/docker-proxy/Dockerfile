@@ -5,6 +5,7 @@ COPY proxy.py /usr/local/bin/facein-docker-ro.py
 RUN sed -i 's/\r$//' /usr/local/bin/facein-docker-ro.py && chmod 0755 /usr/local/bin/facein-docker-ro.py
 
 # Le socket Docker n'est lisible que par root : seul ce conteneur, isolé sur le
-# réseau interne de supervision et sans port publié, s'exécute ainsi.
+# réseau de supervision dédié, s'exécute ainsi. Son API est publiée uniquement
+# sur le loopback de VM1 (127.0.0.1:${FACEIN_DOCKER_PROXY_PORT:-2375}).
 EXPOSE 2375
 CMD ["python", "/usr/local/bin/facein-docker-ro.py"]

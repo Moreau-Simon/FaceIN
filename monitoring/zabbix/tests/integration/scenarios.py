@@ -7,10 +7,12 @@ scénario arrête réellement des conteneurs (API, nœuds, PostgreSQL, etcd,
 HAProxy...), vérifie que Zabbix lève l'alerte attendue, puis remet le
 composant en service et attend la résolution de l'alerte.
 
-    FACEIN_TESTS_DESTRUCTIFS=1 ZABBIX_PASSWORD=... python scenarios.py [scénario ...]
+    ZABBIX_URL=https://zabbix.example.org FACEIN_TESTS_DESTRUCTIFS=1 \\
+        ZABBIX_PASSWORD=... python scenarios.py [scénario ...]
 
-Prérequis : stack démarrée avec docker-compose.monitoring.yml, template importé
-(scripts/zabbix_setup.py), client Docker disponible. Bibliothèque standard.
+Prérequis : serveur Zabbix joignable via ZABBIX_URL, template importé
+(scripts/zabbix_setup.py), agent natif opérationnel et client Docker disponible.
+Bibliothèque standard.
 """
 
 import json
@@ -20,8 +22,9 @@ import sys
 import time
 import urllib.request
 
-URL = os.getenv("ZABBIX_URL", "http://127.0.0.1:8081").rstrip("/") + "/api_jsonrpc.php"
+URL = os.getenv("ZABBIX_URL", "").rstrip("/") + "/api_jsonrpc.php"
 HOTE = os.getenv("FACEIN_ZABBIX_HOST", "facein")
+PROJET = os.getenv("FACEIN_DOCKER_PROJECT", os.getenv("COMPOSE_PROJECT_NAME", "facein"))
 DELAI_ALERTE_S = int(os.getenv("FACEIN_DELAI_ALERTE_S", "300"))
 DELAI_RETOUR_S = int(os.getenv("FACEIN_DELAI_RETOUR_S", "420"))
 
@@ -65,18 +68,46 @@ class Zabbix:
         if evenements:
             self.appel("event.acknowledge", {"eventids": evenements, "action": 1, "message": "Test d'intégration"})
 
-    def macro_hote(self, macro, valeur=None):
-        existantes = self.appel("usermacro.get", {"hostids": self.hostid, "filter": {"macro": macro},
-                                                  "output": ["hostmacroid"]})
+    def lire_macro(self, macro):
+        return self.appel("usermacro.get", {
+            "hostids": self.hostid,
+            "filter": {"macro": macro},
+            "output": ["hostmacroid", "macro", "value"],
+        })
+
+    def macro_hote(self, macro, valeur):
+        existantes = self.lire_macro(macro)
         if existantes:
-            self.appel("usermacro.delete", [m["hostmacroid"] for m in existantes])
-        if valeur is not None:
+            for existante in existantes:
+                self.appel("usermacro.update", {
+                    "hostmacroid": existante["hostmacroid"],
+                    "value": valeur,
+                })
+        else:
             self.appel("usermacro.create", {"hostid": self.hostid, "macro": macro, "value": valeur})
+        return existantes
+
+    def restaurer_macro(self, macro, originales):
+        actuelles = self.lire_macro(macro)
+        originales_par_id = {m["hostmacroid"]: m for m in originales}
+        a_supprimer = [m["hostmacroid"] for m in actuelles
+                       if m["hostmacroid"] not in originales_par_id]
+        if a_supprimer:
+            self.appel("usermacro.delete", a_supprimer)
+        for originale in originales:
+            self.appel("usermacro.update", {
+                "hostmacroid": originale["hostmacroid"],
+                "value": originale["value"],
+            })
 
 
 # --- Docker ---------------------------------------------------------------------
 def conteneur(service):
-    sortie = subprocess.run(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.service={service}"],
+    sortie = subprocess.run([
+        "docker", "ps", "-aq",
+        "--filter", f"label=com.docker.compose.project={PROJET}",
+        "--filter", f"label=com.docker.compose.service={service}",
+    ],
                             capture_output=True, text=True, check=True).stdout.split()
     if not sortie:
         raise RuntimeError(f"aucun conteneur pour le service {service}")
@@ -85,6 +116,18 @@ def conteneur(service):
 
 def docker(*args):
     subprocess.run(["docker", *args], check=True, capture_output=True, text=True)
+
+
+def assurer_conteneur_en_marche(conteneur_id):
+    resultat = subprocess.run(
+        ["docker", "inspect", "--format", "{{.State.Running}}", conteneur_id],
+        capture_output=True, text=True, check=True,
+    )
+    statut = resultat.stdout.strip().lower()
+    if statut == "false":
+        docker("start", conteneur_id)
+    elif statut != "true":
+        raise RuntimeError(f"état Docker inattendu pour {conteneur_id} : {statut!r}")
 
 
 def leader_patroni():
@@ -108,11 +151,14 @@ def attendre(z, condition, delai, libelle):
 
 def scenario(z, nom, action, attendu, remise, apres=None):
     print(f"\n[{nom}]")
-    action()
-    ok = attendre(z, lambda noms: any(attendu in n for n in noms), DELAI_ALERTE_S, f"alerte « {attendu} »")
-    remise()
-    if apres:
-        apres()
+    try:
+        action()
+        ok = attendre(z, lambda noms: any(attendu in n for n in noms),
+                      DELAI_ALERTE_S, f"alerte « {attendu} »")
+    finally:
+        remise()
+        if apres:
+            apres()
     ok &= attendre(z, lambda noms: not any(attendu in n for n in noms), DELAI_RETOUR_S, "alerte résolue")
     return ok
 
@@ -124,22 +170,20 @@ def scenarios(z):
     pg_leader = conteneur(leader)
     e2, e3 = conteneur("etcd-2"), conteneur("etcd-3")
     hap = conteneur("haproxy-api")
-    agent = conteneur("zabbix-agent")
+    macro_disque = "{$FACEIN.DISK.CRIT}"
+    valeur_macro_disque = {}
 
-    def ecrire_certificat_expire():
-        script = (
-            "import datetime as d\n"
-            "from cryptography import x509\nfrom cryptography.x509.oid import NameOID\n"
-            "from cryptography.hazmat.primitives import hashes, serialization\n"
-            "from cryptography.hazmat.primitives.asymmetric import ec\n"
-            "k = ec.generate_private_key(ec.SECP256R1()); n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'expire')])\n"
-            "t = d.datetime.now(d.timezone.utc)\n"
-            "c = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key())"
-            ".serial_number(1).not_valid_before(t - d.timedelta(days=30)).not_valid_after(t - d.timedelta(days=1))"
-            ".sign(k, hashes.SHA256()))\n"
-            "open('/etc/facein/certs/test-expire.crt', 'wb').write(c.public_bytes(serialization.Encoding.PEM))\n"
-        )
-        docker("exec", "-u", "0", agent, "python3", "-c", script)
+    def abaisser_seuil_disque():
+        valeur_macro_disque["originale"] = z.lire_macro(macro_disque)
+        z.macro_hote(macro_disque, "1")
+
+    def restaurer_seuil_disque():
+        if "originale" in valeur_macro_disque:
+            z.restaurer_macro(macro_disque, valeur_macro_disque["originale"])
+
+    def remettre_node_b_en_service():
+        assurer_conteneur_en_marche(nb)
+        z.fermer("Conteneur node-b : redémarré ou recréé")
 
     return {
         "api": lambda: scenario(z, "1. Arrêt de l'API (deux instances)", lambda: docker("stop", api, api2),
@@ -155,18 +199,14 @@ def scenarios(z):
                                  "etcd : perte du quorum", lambda: docker("start", e2, e3)),
         "haproxy": lambda: scenario(z, "7. Indisponibilité de HAProxy (API)", lambda: docker("stop", hap),
                                     "l'API n'est pas joignable via /api/", lambda: docker("start", hap)),
-        "certificat": lambda: scenario(z, "8. Certificat expiré", ecrire_certificat_expire,
-                                       "Certificat test-expire.crt : EXPIRÉ",
-                                       lambda: docker("exec", "-u", "0", agent, "rm", "-f",
-                                                      "/etc/facein/certs/test-expire.crt")),
-        "disque": lambda: scenario(z, "9. Saturation disque (seuil abaissé à 1 % : simulation)",
-                                   lambda: z.macro_hote("{$FACEIN.DISK.CRIT}", "1"),
-                                   "Hôte : disque saturé", lambda: z.macro_hote("{$FACEIN.DISK.CRIT}")),
+        "disque": lambda: scenario(z, "8. Saturation disque (seuil abaissé à 1 % : simulation)",
+                                   abaisser_seuil_disque,
+                                   "Hôte : disque saturé", restaurer_seuil_disque),
         # L'alerte de redémarrage reste ouverte {$FACEIN.CONTAINER.RECENT} s (10 min) :
         # le scénario vérifie aussi sa fermeture manuelle depuis l'API.
-        "redemarrage": lambda: scenario(z, "10. Redémarrage d'un conteneur", lambda: docker("restart", nb),
+        "redemarrage": lambda: scenario(z, "9. Redémarrage d'un conteneur", lambda: docker("restart", nb),
                                         "Conteneur node-b : redémarré ou recréé",
-                                        lambda: z.fermer("Conteneur node-b : redémarré ou recréé")),
+                                        remettre_node_b_en_service),
     }
 
 
@@ -174,6 +214,9 @@ def main(noms):
     if os.getenv("FACEIN_TESTS_DESTRUCTIFS") != "1":
         print("Refusé : ces tests arrêtent des conteneurs. Définir FACEIN_TESTS_DESTRUCTIFS=1 "
               "sur un environnement de test ou de préproduction uniquement.")
+        return 2
+    if not os.getenv("ZABBIX_URL"):
+        print("ZABBIX_URL est requis (URL de base du serveur Zabbix).")
         return 2
     z = Zabbix()
     tous = scenarios(z)

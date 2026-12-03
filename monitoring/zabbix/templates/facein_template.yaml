@@ -1976,6 +1976,53 @@ zabbix_export:
         value: tls
       - tag: service
         value: facein
+    - uuid: 685908c691d74a0ca2b27d1dee43249e
+      name: 'TLS : CA de confiance configurées et lisibles'
+      type: DEPENDENT
+      key: facein.tls.ca_config_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.ca_config_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8ce9aafdac5d462581552c75584b7bec
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.ca_config_ok)=0
+        name: 'TLS : CA de confiance absente ou invalide'
+        priority: HIGH
+    - uuid: 52dde0ca6ef84109a81efd4606d8db15
+      name: 'TLS : erreurs de configuration des CA'
+      type: DEPENDENT
+      key: facein.tls.ca_errors
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.ca_errors
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      value_type: TEXT
+      trends: '0'
     - uuid: b4c8d82b301d4d3293cd7f016089dcd4
       name: 'Agent Zabbix : disponible'
       key: agent.ping
