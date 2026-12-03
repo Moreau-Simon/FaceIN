@@ -28,6 +28,21 @@ except ImportError:
 
 logger = logging.getLogger("facein.store")
 
+# Raison tracée quand un nouvel engagement remplace l'engagement actif (save_engagement)
+RAISON_REMPLACEMENT = "remplacement par un nouvel engagement"
+
+# Création d'un engagement actif et de sa ligne 'creation' dans historique_engagements,
+# en une seule requête (paramètres : uuid de l'utilisateur, valeur).
+_SQL_CREATION_ENGAGEMENT = """
+    WITH nouvel AS (
+        INSERT INTO engagements_cryptographiques (utilisateur_id, valeur, algorithme, statut)
+        VALUES (%s, %s, 'poseidon', 'actif')
+        RETURNING id, utilisateur_id
+    )
+    INSERT INTO historique_engagements (utilisateur_id, engagement_id, action)
+    SELECT utilisateur_id, id, 'creation' FROM nouvel;
+"""
+
 # --- Racines de Merkle des engagements actifs ---
 MERKLE_NOEUD_ID_PAR_DEFAUT = "api-gateway"
 # Clé du verrou consultatif PostgreSQL ("FACEIN" en ASCII) : sérialise les recalculs.
@@ -87,6 +102,9 @@ class MemoryStore:
         # Équivalents de noeuds_verification et racines_merkle
         self.noeuds: Dict[str, Dict[str, Any]] = {}
         self.racines: List[Dict[str, Any]] = []
+        # Équivalents de historique_engagements et listes_revocation
+        self.historique_engagements: List[Dict[str, Any]] = []
+        self.listes_revocation: List[Dict[str, Any]] = []
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
         self._lock = threading.Lock()
 
@@ -105,12 +123,35 @@ class MemoryStore:
         self.webauthn_credentials.clear()
         self.noeuds.clear()
         self.racines.clear()
+        self.historique_engagements.clear()
+        self.listes_revocation.clear()
 
     def user_exists(self, user_id: str) -> bool:
         return user_id in self.users or user_id in self.engagements
 
     # --- Engagements ---
+    def _tracer(self, user_id: str, commitment: str, action: str, raison: Optional[str] = None) -> None:
+        """Trace une création ou une révocation (historique_engagements, listes_revocation)."""
+        maintenant = datetime.now(timezone.utc)
+        self.historique_engagements.append(
+            {
+                "user_id": user_id,
+                "commitment": commitment,
+                "action": action,
+                "raison": raison,
+                "date_action": maintenant,
+            }
+        )
+        if action == "revocation":
+            self.listes_revocation.append(
+                {"user_id": user_id, "commitment": commitment, "date_revocation": maintenant}
+            )
+
     def save_engagement(self, user_id: str, commitment: str) -> None:
+        precedent = self.engagements.get(user_id)
+        if precedent and precedent.get("statut") == "actif":
+            self._tracer(user_id, precedent["commitment"], "revocation", RAISON_REMPLACEMENT)
+        self._tracer(user_id, commitment, "creation")
         self.users.add(user_id)
         self.engagements[user_id] = {
             "user_id": user_id,
@@ -140,6 +181,7 @@ class MemoryStore:
         e = self.engagements.get(user_id)
         if e and e.get("statut") == "actif":
             e["statut"] = "revoque"
+            self._tracer(user_id, e["commitment"], "revocation", reason)
             return True
         return False
 
@@ -255,6 +297,12 @@ class MemoryStore:
                 del self.service_authorizations[cle]
             for cred in [k for k, v in self.webauthn_credentials.items() if v["user_id"] == user_id]:
                 del self.webauthn_credentials[cred]
+            self.historique_engagements[:] = [
+                h for h in self.historique_engagements if h["user_id"] != user_id
+            ]
+            self.listes_revocation[:] = [
+                r for r in self.listes_revocation if r["user_id"] != user_id
+            ]
             return True
 
     # --- Racines de Merkle ---
@@ -428,7 +476,13 @@ class PostgresStore:
 
     # --- Engagements atomiques ---
     def save_engagement(self, user_id: str, commitment: str) -> None:
-        """Enregistre un engagement de façon atomique et sans race condition."""
+        """
+        Enregistre un engagement de façon atomique et sans race condition.
+
+        L'ancien engagement actif est révoqué (raison RAISON_REMPLACEMENT) et
+        chaque changement est tracé dans historique_engagements et
+        listes_revocation, dans la même requête que le changement lui-même.
+        """
         with self.get_cursor() as cur:
             # Upsert atomique de l'utilisateur (gère les accès concurrents sans doublons)
             cur.execute(
@@ -442,24 +496,26 @@ class PostgresStore:
             )
             user_uuid = cur.fetchone()[0]
 
-            # Révocation des anciens engagements actifs dans la même transaction
+            # Révocation (tracée) des anciens engagements actifs dans la même transaction
             cur.execute(
                 """
-                UPDATE engagements_cryptographiques
-                SET statut = 'revoque', date_revocation = now()
-                WHERE utilisateur_id = %s AND statut = 'actif';
+                WITH revoques AS (
+                    UPDATE engagements_cryptographiques
+                    SET statut = 'revoque', date_revocation = now()
+                    WHERE utilisateur_id = %s AND statut = 'actif'
+                    RETURNING id, utilisateur_id
+                ), historique AS (
+                    INSERT INTO historique_engagements (utilisateur_id, engagement_id, action, raison)
+                    SELECT utilisateur_id, id, 'revocation', %s FROM revoques
+                )
+                INSERT INTO listes_revocation (engagement_id)
+                SELECT id FROM revoques;
                 """,
-                (user_uuid,),
+                (user_uuid, RAISON_REMPLACEMENT),
             )
 
-            # Insertion du nouvel engagement actif
-            cur.execute(
-                """
-                INSERT INTO engagements_cryptographiques (utilisateur_id, valeur, algorithme, statut)
-                VALUES (%s, %s, 'poseidon', 'actif');
-                """,
-                (user_uuid, commitment),
-            )
+            # Insertion (tracée) du nouvel engagement actif
+            cur.execute(_SQL_CREATION_ENGAGEMENT, (user_uuid, commitment))
 
     def create_user_with_engagement(self, user_id: str, commitment: str) -> bool:
         """
@@ -483,13 +539,7 @@ class PostgresStore:
             row = cur.fetchone()
             if row is None:
                 return False
-            cur.execute(
-                """
-                INSERT INTO engagements_cryptographiques (utilisateur_id, valeur, algorithme, statut)
-                VALUES (%s, %s, 'poseidon', 'actif');
-                """,
-                (row[0], commitment),
-            )
+            cur.execute(_SQL_CREATION_ENGAGEMENT, (row[0], commitment))
             return True
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
@@ -511,17 +561,32 @@ class PostgresStore:
             return {"user_id": user_id, "commitment": row[0]}
 
     def revoke_engagement(self, user_id: str, reason: Optional[str] = None) -> bool:
+        """
+        Révoque l'engagement actif et trace la révocation, avec sa raison, dans
+        historique_engagements et listes_revocation (une seule requête atomique).
+
+        cur.rowcount est le nombre de lignes ajoutées à listes_revocation, donc
+        le nombre d'engagements révoqués.
+        """
         with self.get_cursor() as cur:
             cur.execute(
                 """
-                UPDATE engagements_cryptographiques ec
-                SET statut = 'revoque', date_revocation = now()
-                FROM utilisateurs u
-                WHERE ec.utilisateur_id = u.id
-                  AND u.nom = %s
-                  AND ec.statut = 'actif';
+                WITH revoques AS (
+                    UPDATE engagements_cryptographiques ec
+                    SET statut = 'revoque', date_revocation = now()
+                    FROM utilisateurs u
+                    WHERE ec.utilisateur_id = u.id
+                      AND u.nom = %s
+                      AND ec.statut = 'actif'
+                    RETURNING ec.id, ec.utilisateur_id
+                ), historique AS (
+                    INSERT INTO historique_engagements (utilisateur_id, engagement_id, action, raison)
+                    SELECT utilisateur_id, id, 'revocation', %s FROM revoques
+                )
+                INSERT INTO listes_revocation (engagement_id)
+                SELECT id FROM revoques;
                 """,
-                (user_id,),
+                (user_id, reason),
             )
             return cur.rowcount > 0
 
