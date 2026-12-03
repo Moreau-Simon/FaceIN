@@ -110,7 +110,7 @@ def test_http_get_refuse_les_schemas_non_http():
 
 def test_collecte_en_echec_produit_un_document_exploitable(monkeypatch):
     monkeypatch.setitem(fc.COLLECTEURS, "api", lambda: 1 / 0)
-    doc = fc.executer("api")
+    doc = fc.executer("api", via_passerelle=False)
     assert doc["collecte_ok"] == 0 and "ZeroDivisionError" in doc["error"]
 
 
@@ -173,12 +173,51 @@ def _noeuds_locaux(monkeypatch, ports):
                        ",".join(f"{nom}=http://127.0.0.1:{port}/status" for nom, port in ports.items()))
 
 
-def test_noeuds_repli_status_par_noeud(monkeypatch):
-    monkeypatch.delenv("FACEIN_NODE_STATUS_URLS", raising=False)
-    monkeypatch.delenv("FACEIN_NODE_STATUS_PORTS", raising=False)
-    assert fc.url_etat_noeud("node-a", "127.0.0.1") == "http://127.0.0.1:19101/status"
-    assert fc.url_etat_noeud("node-b", "127.0.0.1") == "http://127.0.0.1:19102/status"
-    assert fc.url_etat_noeud("node-c", "127.0.0.1") == "http://127.0.0.1:19103/status"
+def test_noeuds_status_sur_le_port_interne_de_chaque_noeud(monkeypatch):
+    """Dans la passerelle, chaque nœud publie /status sur son propre hôte, port 9101."""
+    monkeypatch.delenv("FACEIN_NODE_STATUS_PORT", raising=False)
+    assert fc.url_etat_noeud("node-a") == "http://node-a:9101/status"
+    assert fc.url_etat_noeud("node-c") == "http://node-c:9101/status"
+    monkeypatch.setenv("FACEIN_NODE_STATUS_PORT", "9200")
+    assert fc.url_etat_noeud("node-b") == "http://node-b:9200/status"
+
+
+# --- Passerelle de collecte -------------------------------------------------
+def test_composants_internes_demandes_a_la_passerelle(services, monkeypatch):
+    passerelle = services({"/collecte/api": (200, {"instances_up": 2, "collecte_ok": 1}, 0)})
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", passerelle.url)
+    monkeypatch.setitem(fc.COLLECTEURS, "api", lambda: pytest.fail("collecte directe interdite"))
+    doc = fc.executer("api")
+    assert doc["instances_up"] == 2 and doc["collecte_ok"] == 1 and "collecte_ms" in doc
+
+
+def test_passerelle_injoignable_signalee(monkeypatch):
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", f"http://127.0.0.1:{port_ferme()}")
+    doc = fc.executer("nodes")
+    assert doc["collecte_ok"] == 0 and doc["error"]
+
+
+def test_passerelle_erreur_http_et_reponse_invalide(services, monkeypatch):
+    p = services({"/collecte/etcd": (500, "erreur", 0), "/collecte/patroni": (200, [1, 2], 0)})
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", p.url)
+    assert "HTTP 500" in fc.executer("etcd")["error"]
+    assert fc.executer("patroni")["collecte_ok"] == 0
+
+
+def test_collecte_directe_sans_passerelle(monkeypatch):
+    """Passerelle (URL vide) ou appel explicite : jamais de boucle vers une passerelle."""
+    monkeypatch.setitem(fc.COLLECTEURS, "haproxy", lambda: {"servers_down": 0})
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", "http://127.0.0.1:1")
+    assert fc.executer("haproxy", via_passerelle=False)["servers_down"] == 0
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", "")
+    assert fc.executer("haproxy")["collecte_ok"] == 1
+
+
+def test_composants_hote_jamais_via_la_passerelle(monkeypatch):
+    monkeypatch.setenv("FACEIN_PASSERELLE_URL", "http://127.0.0.1:1")
+    for composant in ("nginx", "docker", "tls"):
+        monkeypatch.setitem(fc.COLLECTEURS, composant, lambda: {"local": 1})
+        assert fc.executer(composant)["local"] == 1
 
 
 def test_noeuds_quorum_et_vue_croisee(services, monkeypatch):
@@ -577,3 +616,20 @@ def test_tls_par_defaut_sonde_uniquement_nginx(monkeypatch):
     monkeypatch.delenv("FACEIN_TLS_ENDPOINTS", raising=False)
 
     assert fc.conf("FACEIN_TLS_ENDPOINTS") == "nginx=127.0.0.1:443"
+
+
+def test_tls_sans_chemin_configure_le_signale(monkeypatch):
+    """Aucun chemin relatif par défaut : l'absence de configuration est explicite."""
+    monkeypatch.delenv("FACEIN_CERT_GLOB", raising=False)
+    monkeypatch.delenv("FACEIN_CA_CERT", raising=False)
+    monkeypatch.delenv("FACEIN_NGINX_CA", raising=False)
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", "")
+    doc = fc.collecter_tls()
+    assert doc["fichiers_ok"] == 0 and "FACEIN_CERT_GLOB" in doc["error"]
+
+
+def test_tls_motif_sans_fichier_le_signale(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACEIN_CERT_GLOB", str(tmp_path / "*.crt"))
+    monkeypatch.setenv("FACEIN_TLS_ENDPOINTS", "")
+    doc = fc.collecter_tls()
+    assert doc["fichiers_ok"] == 0 and "aucun fichier" in doc["error"]

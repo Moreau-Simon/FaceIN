@@ -18,8 +18,16 @@ Règles de sécurité :
 - aucune clé privée lue, aucun secret, jeton, preuve ou donnée biométrique
   dans la sortie ; les messages d'erreur sont tronqués et nettoyés.
 
-Configuration par variables d'environnement (valeurs par défaut = noms des
-services de docker-compose.yml) : voir DEFAUTS ci-dessous et monitoring/README.md.
+Deux modes, choisis par FACEIN_PASSERELLE_URL :
+- agent natif de VM1 (par défaut, http://127.0.0.1:18111) : les composants
+  internes (COMPOSANTS_PASSERELLE) sont demandés à la passerelle de collecte,
+  seule à joindre les réseaux Docker internes ; nginx, docker et tls sont
+  collectés sur l'hôte (ports 80/443 publiés, docker-proxy, fichiers) ;
+- passerelle (FACEIN_PASSERELLE_URL vide) : collecte directe, avec les noms
+  des services de docker-compose.yml.
+
+Configuration par variables d'environnement : voir DEFAUTS ci-dessous et
+monitoring/docs/INSTALLATION.md.
 """
 
 import calendar
@@ -41,33 +49,43 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 COMPOSANTS = ("api", "nodes", "patroni", "postgres", "etcd", "haproxy", "nginx", "docker", "tls")
+# Collectés par la passerelle, à l'intérieur des réseaux Docker internes
+COMPOSANTS_PASSERELLE = ("api", "nodes", "patroni", "postgres", "etcd", "haproxy")
 
 DEFAUTS = {
-    "FACEIN_API_URLS": "api=http://127.0.0.1:18000,api-2=http://127.0.0.1:18001",
-    "FACEIN_NODES": "node-a=127.0.0.1:15051,node-b=127.0.0.1:15052,node-c=127.0.0.1:15053",
-    "FACEIN_NODE_STATUS_URLS": "node-a=http://127.0.0.1:19101/status,node-b=http://127.0.0.1:19102/status,node-c=http://127.0.0.1:19103/status",
-    "FACEIN_NODE_STATUS_PORTS": "node-a=19101,node-b=19102,node-c=19103",
-    "FACEIN_PATRONI_URLS": "pg-1=http://127.0.0.1:18111/patroni/pg-1,pg-2=http://127.0.0.1:18111/patroni/pg-2,pg-3=http://127.0.0.1:18111/patroni/pg-3",
-    "FACEIN_ETCD_URLS": "etcd-1=http://127.0.0.1:18111/etcd/etcd-1,etcd-2=http://127.0.0.1:18111/etcd/etcd-2,etcd-3=http://127.0.0.1:18111/etcd/etcd-3",
-    "FACEIN_HAPROXY_STATS": "db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv",
+    # Agent natif : passerelle de collecte publiée sur le loopback de VM1
+    "FACEIN_PASSERELLE_URL": "http://127.0.0.1:18111",
+    # Dans la passerelle (réseaux Docker internes : noms des services Compose)
+    "FACEIN_API_URLS": "api=http://api:8000,api-2=http://api-2:8000",
+    "FACEIN_NODES": "node-a=node-a:50051,node-b=node-b:50052,node-c=node-c:50053",
+    "FACEIN_NODE_STATUS_PORT": "9101",
+    "FACEIN_PATRONI_URLS": "pg-1=http://pg-1:8008,pg-2=http://pg-2:8008,pg-3=http://pg-3:8008",
+    "FACEIN_ETCD_URLS": "etcd-1=http://etcd-1:2379,etcd-2=http://etcd-2:2379,etcd-3=http://etcd-3:2379",
+    "FACEIN_HAPROXY_STATS": "db=http://haproxy:7000/;csv,api=http://haproxy-api:8404/;csv",
+    "FACEIN_PG_HOST": "haproxy",
+    "FACEIN_PG_PORT": "5000",
+    # Sur l'hôte : NGINX (seuls 80/443 publiés), docker-proxy, certificats
     "FACEIN_NGINX_HOST": "127.0.0.1",
-    "FACEIN_NGINX_STATUS_URL": "http://127.0.0.1:18080/nginx_status",
+    "FACEIN_NGINX_STATUS_URL": "http://127.0.0.1:18111/nginx_status",
     "FACEIN_NGINX_HTTPS_PORT": "443",
-    "FACEIN_NGINX_CA": "./certs/nginx/ca.crt",
+    # Pas de chemin par défaut : l'agent ne s'exécute pas depuis le dépôt, un chemin
+    # relatif désignerait un fichier au hasard. À définir dans l'EnvironmentFile.
+    "FACEIN_NGINX_CA": "",
     "FACEIN_NGINX_SERVER_NAME": "localhost",
     "FACEIN_DOCKER_URL": "http://127.0.0.1:2375",
     "FACEIN_DOCKER_PROJECT": os.getenv("COMPOSE_PROJECT_NAME", "facein"),
-    "FACEIN_CERT_GLOB": "./certs/*.crt,./nodes/infra/tls/ca.crt,./certs/nginx/ca.crt,./certs/nginx/fullchain.pem",
-    "FACEIN_CA_CERT": "./nodes/infra/tls/ca.crt",
+    "FACEIN_CERT_GLOB": "",
+    "FACEIN_CA_CERT": "",
     "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:443",
-    "FACEIN_PG_HOST": "127.0.0.1",
-    "FACEIN_PG_PORT": "5000",
     "FACEIN_PG_DB": "facein",
     "FACEIN_PG_USER": "zabbix_monitor",
 }
 
 DELAI_S = 3.0
 DELAI_DOCKER_S = 8.0
+# La passerelle exécute toute une collecte (nœuds, SQL...) : délai plus long,
+# toujours inférieur au délai de l'item Zabbix (25 s).
+DELAI_PASSERELLE_S = 20.0
 TAILLE_MAX_REPONSE = 2 * 1024 * 1024
 LONGUEUR_MAX_ERREUR = 160
 ETATS_API = {"en_ligne": 0, "degrade": 1, "critique": 2}
@@ -194,10 +212,9 @@ def collecter_api() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Nœuds gRPC et consensus (transport TCP + GET /status publié par chaque nœud)
 # ---------------------------------------------------------------------------
-def url_etat_noeud(nom: str, hote: str) -> str:
-    """Repli : chaque nœud a son propre port /status, jamais un port partagé."""
-    ports = dict(couples(conf("FACEIN_NODE_STATUS_PORTS")))
-    return f"http://{hote}:{ports.get(nom, '19101')}/status"
+def url_etat_noeud(hote: str) -> str:
+    """Route /status publiée par le nœud (monitoring/etat.py) sur son port interne."""
+    return f"http://{hote}:{int(conf('FACEIN_NODE_STATUS_PORT') or '9101')}/status"
 
 
 def collecter_nodes() -> Dict[str, Any]:
@@ -218,7 +235,7 @@ def collecter_nodes() -> Dict[str, Any]:
              "vu_en_ligne_par": 0, "derniere_participation_age_s": None, "error": None,
              "_peers": []}
         try:
-            url_status = statuts.get(nom) or url_etat_noeud(nom, hote)
+            url_status = statuts.get(nom) or url_etat_noeud(hote)
             code, corps, _ = http_get(url_status)
             if code != 200:
                 raise RuntimeError(f"HTTP {code}")
@@ -360,7 +377,7 @@ def collecter_postgres() -> Dict[str, Any]:
         resultat["error"] = "FACEIN_PG_PASSWORD et MONITORING_DB_PASSWORD absents : collecte SQL désactivée"
         return resultat
     try:
-        import psycopg2  # dépendance de l'image de l'agent uniquement
+        import psycopg2  # présent dans l'image de la passerelle de collecte
     except ImportError as exc:
         resultat["error"] = erreur_courte(exc)
         return resultat
@@ -825,9 +842,17 @@ def collecter_tls() -> Dict[str, Any]:
 
     points = en_parallele(point, couples(conf("FACEIN_TLS_ENDPOINTS")))
     presents = [f for f in fichiers if f["present"]]
+    if not conf("FACEIN_CERT_GLOB"):
+        erreur_fichiers = "FACEIN_CERT_GLOB non configuré : aucun certificat surveillé"
+    elif not fichiers:
+        erreur_fichiers = "FACEIN_CERT_GLOB ne correspond à aucun fichier"
+    else:
+        erreur_fichiers = None
     return {
         "certificats": fichiers,
         "endpoints": points,
+        "fichiers_ok": int(erreur_fichiers is None),
+        "error": erreur_fichiers,
         "ca_config_ok": int(not erreurs_ca),
         "ca_errors": "; ".join(erreurs_ca),
         "min_jours_restants": min((f["jours_restants"] for f in presents), default=None),
@@ -846,13 +871,32 @@ COLLECTEURS = {
 }
 
 
-def executer(composant: str) -> Dict[str, Any]:
+def collecter_via_passerelle(composant: str) -> Dict[str, Any]:
+    """Document produit par la passerelle de collecte pour un composant interne."""
+    base = conf("FACEIN_PASSERELLE_URL").rstrip("/")
+    code, corps, _ = http_get(f"{base}/collecte/{composant}", delai=DELAI_PASSERELLE_S)
+    if code != 200:
+        raise RuntimeError(f"passerelle de collecte : HTTP {code}")
+    donnees = json.loads(corps)
+    if not isinstance(donnees, dict):
+        raise ValueError("passerelle de collecte : réponse invalide")
+    return donnees
+
+
+def executer(composant: str, via_passerelle: bool = True) -> Dict[str, Any]:
+    """Collecte un composant ; via_passerelle=False force la collecte directe."""
     if composant not in COMPOSANTS:
         raise ValueError(f"composant inconnu : {composant!r}")
     debut = time.monotonic()
+    distant = via_passerelle and composant in COMPOSANTS_PASSERELLE and conf("FACEIN_PASSERELLE_URL")
     try:
-        donnees = COLLECTEURS[composant]()
-        donnees["collecte_ok"] = 1
+        if distant:
+            # collecte_ok vient de la passerelle (échec d'un collecteur distant inclus)
+            donnees = collecter_via_passerelle(composant)
+            donnees.setdefault("collecte_ok", 1)
+        else:
+            donnees = COLLECTEURS[composant]()
+            donnees["collecte_ok"] = 1
     except Exception as exc:  # la collecte elle-même a échoué
         donnees = {"collecte_ok": 0, "error": erreur_courte(exc)}
     donnees["collecte_ms"] = round((time.monotonic() - debut) * 1000, 1)

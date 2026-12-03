@@ -22,7 +22,8 @@ hors du dépôt, de préférence par un `EnvironmentFile=` systemd.
 | `zabbix/facein_check.py` | Collecteur appelé par l'agent : 9 composants, sortie JSON |
 | `zabbix/agent2/` | Exemple complémentaire du UserParameter `facein.check[*]` |
 | `zabbix/docker-proxy/` | Proxy Docker en lecture seule (seul détenteur du socket Docker) |
-| `zabbix/readonly-proxy/` | Passerelle Patroni/etcd n'exposant que les routes GET de supervision |
+| `zabbix/readonly-proxy/` | Passerelle de collecte (`127.0.0.1:18111`) : exécute le collecteur dans les réseaux Docker internes |
+| `zabbix/scripts/verifier_exposition.py` | Contrôle CI : seuls NGINX et les deux proxies publient des ports |
 | `zabbix/templates/generate_template.py` | Génère le template (source de vérité) |
 | `zabbix/templates/facein_template.yaml` | Template importable « Template FaceIN Advanced Monitoring » |
 | `zabbix/scripts/zabbix_setup.py` | Import du template, association à l'hôte existant (ou création configurée) et tableau de bord |

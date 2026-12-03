@@ -30,8 +30,9 @@ FaceIN doit être ajouté à cet hôte existant.
 
 1. Copier le collecteur vers un emplacement absolu choisi sur VM1, par exemple
    `<FACEIN_CHECK_ABSOLUTE_PATH>`.
-2. Installer `psycopg2` et `cryptography` dans l'environnement Python appelé par
-   Zabbix, puis vérifier les dépendances avec `python3 -c "import psycopg2,cryptography"`.
+2. Installer `cryptography` dans l'environnement Python appelé par Zabbix (certificats),
+   puis vérifier avec `python3 -c "import cryptography"`. `psycopg2` n'est pas nécessaire
+   sur VM1 : la collecte SQL s'exécute dans la passerelle `monitoring-readonly-proxy`.
 3. Copier `agent2/facein.conf` dans le répertoire d'inclusion réellement utilisé par
    l'agent : `/etc/zabbix/zabbix_agentd.conf.d`, `/etc/zabbix/zabbix_agent2.d`,
    `/etc/zabbix/zabbix_agentd.d` ou un autre emplacement, selon la distribution. Remplacer
@@ -117,11 +118,9 @@ l'ajouter au groupe `FaceIN`. Vérifier que l'interface Agent pointe sur l'IP de
 Créer `/etc/zabbix/facein.env` (`root:zabbix`, `0640`) :
 
 ```ini
-FACEIN_PG_HOST=127.0.0.1
-FACEIN_PG_PORT=5000
-FACEIN_PG_PASSWORD=<même valeur que MONITORING_DB_PASSWORD>
-# Les valeurs entre guillemets contiennent des caractères interprétés par le shell.
-FACEIN_HAPROXY_STATS="db=http://127.0.0.1:7000/;csv,api=http://127.0.0.1:18404/;csv"
+# Passerelle de collecte (valeur par défaut) : api, nodes, patroni, postgres, etcd, haproxy
+FACEIN_PASSERELLE_URL=http://127.0.0.1:18111
+FACEIN_NGINX_STATUS_URL=http://127.0.0.1:18111/nginx_status
 FACEIN_NGINX_HTTPS_PORT=443
 FACEIN_NGINX_SERVER_NAME=localhost
 FACEIN_TLS_ENDPOINTS=nginx=127.0.0.1:443
@@ -140,10 +139,19 @@ dans `error` et poursuit avec le trust store système. `FACEIN_TLS_ENDPOINTS` ne
 contenir que des services TLS accessibles sans certificat client. Les nœuds gRPC
 exigent le mTLS et sont contrôlés par `/status` et les certificats publics locaux.
 
-Les appels de supervision à Patroni et etcd passent par `monitoring-readonly-proxy`,
-publié uniquement sur `127.0.0.1:18111`. Le proxy n'accepte que `GET /cluster`,
-`GET /history`, `GET /health` et `GET /metrics` pour les membres connus; les ports
-directs de leurs API ne sont pas publiés sur l'hôte.
+Les services de FaceIN sont sur des réseaux Docker internes : aucun de leurs ports
+n'est publié sur l'hôte. La collecte de `api`, `nodes`, `patroni`, `postgres`, `etcd`
+et `haproxy` passe par `monitoring-readonly-proxy`, publié uniquement sur
+`127.0.0.1:18111` : `GET /collecte/<composant>` exécute `facein_check.py` dans les
+réseaux Docker et renvoie son JSON ; `GET /nginx_status` relaie le `stub_status`
+interne de NGINX. Toute autre route répond 404, toute autre méthode 405. Le mot de passe
+`zabbix_monitor` est fourni à la passerelle par Compose (`MONITORING_DB_PASSWORD`) :
+l'EnvironmentFile de l'agent n'en contient aucun. Si la passerelle est injoignable,
+l'élément `facein.<composant>.collecte_ok` passe à 0 et déclenche une alerte haute.
+
+`FACEIN_CERT_GLOB`, `FACEIN_CA_CERT` et `FACEIN_NGINX_CA` n'ont pas de valeur par défaut :
+ils doivent être des chemins absolus. Sans `FACEIN_CERT_GLOB`, aucun certificat n'est
+surveillé et l'alerte « TLS : aucun certificat surveillé » se déclenche.
 
 Déclarer ce fichier dans le drop-in systemd de l'agent :
 `EnvironmentFile=/etc/zabbix/facein.env`. Adapter `/opt/facein` au chemin réel de
@@ -195,9 +203,9 @@ avec une condition `Tag service equals facein` et, par exemple, gravité ≥ Hau
 | Alerte « aucune donnée de collecte » | Vérifier le service natif (`systemctl status zabbix-agent2` ou `zabbix-agent`) et l'interface de l'hôte (icône ZBX verte) |
 | `nodes` : `status_up` = 0 mais `transport_up` = 1 | Nœud d'une version sans `/status` (reconstruire l'image du nœud) ou `NODE_MONITORING_PORT=0` |
 | `postgres` : `authentication failed` | Rôle `zabbix_monitor` absent ou mot de passe différent (étape 4) |
-| `postgres` : `configure=0` | `FACEIN_PG_PASSWORD` et `MONITORING_DB_PASSWORD` absents de l'EnvironmentFile de l'agent |
+| `postgres` : `configure=0` | `MONITORING_DB_PASSWORD` absent du `.env` de Compose (passerelle `monitoring-readonly-proxy`) |
 | `docker` : `up` = 0 | `docker logs facein-docker-proxy` ; socket `/var/run/docker.sock` monté |
-| `patroni` ou `etcd` sans données | Vérifier `docker logs facein-monitoring-readonly-proxy` et tester les routes autorisées sur `127.0.0.1:18111` |
+| `collecte_ok` = 0 (api, nodes, patroni, postgres, etcd, haproxy) | Passerelle injoignable : `docker logs facein-monitoring-readonly-proxy`, puis `curl -s http://127.0.0.1:18111/collecte/api` |
 | `nginx` : `error` contient « CA NGINX introuvable » ou « invalide » | Vérifier `FACEIN_NGINX_CA` : CA racine, pas `fullchain.pem` |
 | `facein.tls.ca_config_ok` = 0 | Vérifier `FACEIN_CA_CERT` et `FACEIN_NGINX_CA` : fichiers CA valides, lisibles et répertoires parents traversables ; lire `facein.tls.ca_errors` |
 | Certificat « hors période de validité » | `openssl x509 -in <chemin-certificat> -noout -dates` |

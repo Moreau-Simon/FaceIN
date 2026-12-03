@@ -126,6 +126,15 @@ for composant, delai in (("api", "1m"), ("nodes", "1m"), ("patroni", "1m"), ("po
     items.append(m)
     items.append(dep(composant, f"facein.{composant}.collecte_ms", f"FaceIN : durée de collecte {composant}",
                      "$.collecte_ms", units="ms", value_type="FLOAT"))
+    # Le document arrive même quand la collecte échoue (passerelle injoignable,
+    # exception) : ses métriques disparaissent alors sans aucune alerte.
+    items.append(dep(composant, f"facein.{composant}.collecte_ok", f"FaceIN : collecte {composant} réussie",
+                     "$.collecte_ok", triggers=[declencheur(
+                         f"collecte-ko-{composant}", f"{last(f'facein.{composant}.collecte_ok')}=0",
+                         f"FaceIN : collecte « {composant} » en échec (supervision aveugle)", "HIGH",
+                         "Lire l'erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> " + composant + ". Pour api, "
+                         "nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle "
+                         "monitoring-readonly-proxy (127.0.0.1:18111).")]))
 
 # --- API --------------------------------------------------------------------
 DISASTER_API = ("API FaceIN complètement indisponible", f"{last('facein.api.instances_up')}=0")
@@ -556,6 +565,9 @@ items += [
                               "TLS : CA de confiance absente ou invalide", "HIGH")]),
     dep("tls", "facein.tls.ca_errors", "TLS : erreurs de configuration des CA", "$.ca_errors",
         value_type="TEXT", nullable=False),
+    dep("tls", "facein.tls.fichiers_ok", "TLS : certificats à surveiller trouvés", "$.fichiers_ok",
+        triggers=[declencheur("tls-fichiers", f"{last('facein.tls.fichiers_ok')}=0",
+                              "TLS : aucun certificat surveillé (FACEIN_CERT_GLOB)", "HIGH")]),
 ]
 K = "$.certificats[?(@.name=='{#CERT}')]"
 J = f"last(/{T}/facein.tls.jours[{{#CERT}}])"

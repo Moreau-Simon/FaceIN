@@ -60,6 +60,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 0cc14c597ff045d589a002ca0d37a122
+      name: 'FaceIN : collecte api réussie'
+      type: DEPENDENT
+      key: facein.api.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 1f8f536238e24cd0903517bd5a6e1829
+        expression: last(/Template FaceIN Advanced Monitoring/facein.api.collecte_ok)=0
+        name: 'FaceIN : collecte « api » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> api. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 3a2b026279174414bbdbb0a05f07e037
       name: 'FaceIN : collecte nodes'
       type: ZABBIX_AGENT
@@ -105,6 +133,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 232583c82e85462dbc5d2f10f58459c7
+      name: 'FaceIN : collecte nodes réussie'
+      type: DEPENDENT
+      key: facein.nodes.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f4d10e0faa3d4d40bc797392aeec9dd6
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.collecte_ok)=0
+        name: 'FaceIN : collecte « nodes » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> nodes. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: bcf174c222cc4c8cbae1460f76b1c942
       name: 'FaceIN : collecte patroni'
       type: ZABBIX_AGENT
@@ -150,6 +206,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 6bd9c3595cfc4f97a95edc56fe2c8538
+      name: 'FaceIN : collecte patroni réussie'
+      type: DEPENDENT
+      key: facein.patroni.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 0a714da18bef4256b021f3e621285063
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.collecte_ok)=0
+        name: 'FaceIN : collecte « patroni » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> patroni. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 13a92e08241548c1ae69a5c0816b94d8
       name: 'FaceIN : collecte postgres'
       type: ZABBIX_AGENT
@@ -195,6 +279,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: a0a1be7844b04632b812bbea032130c1
+      name: 'FaceIN : collecte postgres réussie'
+      type: DEPENDENT
+      key: facein.postgres.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: e3ef52ec2cd145e68cbe084fcbb21a1e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.postgres.collecte_ok)=0
+        name: 'FaceIN : collecte « postgres » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> postgres. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 0b3a4f5fd8ac4f6a914ea2e8209478d7
       name: 'FaceIN : collecte etcd'
       type: ZABBIX_AGENT
@@ -240,6 +352,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 68719d93989b4b9da6fc3c3f4841e08f
+      name: 'FaceIN : collecte etcd réussie'
+      type: DEPENDENT
+      key: facein.etcd.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8562bee8b3074e1b9a1c45d2062ec586
+        expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.collecte_ok)=0
+        name: 'FaceIN : collecte « etcd » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> etcd. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 03e1875769924e80b230e18e363a81e8
       name: 'FaceIN : collecte haproxy'
       type: ZABBIX_AGENT
@@ -285,6 +425,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: fee46d47f9014bcabfa590248c84d8b6
+      name: 'FaceIN : collecte haproxy réussie'
+      type: DEPENDENT
+      key: facein.haproxy.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[haproxy]
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f2012d759f4b4890be42ffa30bdaf1a2
+        expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.collecte_ok)=0
+        name: 'FaceIN : collecte « haproxy » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> haproxy. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: a092ff0e3eca4f5681d943a8cd33e2c8
       name: 'FaceIN : collecte nginx'
       type: ZABBIX_AGENT
@@ -330,6 +498,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: a856dcc6d61b440ea3be7019862df0eb
+      name: 'FaceIN : collecte nginx réussie'
+      type: DEPENDENT
+      key: facein.nginx.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f57647e473bb4be68bea62896758f83e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.collecte_ok)=0
+        name: 'FaceIN : collecte « nginx » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> nginx. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 19934886d07c4e93bd5d1f41cdf3b65e
       name: 'FaceIN : collecte docker'
       type: ZABBIX_AGENT
@@ -375,6 +571,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 85690526ae444c1d8c24d4339261b4ce
+      name: 'FaceIN : collecte docker réussie'
+      type: DEPENDENT
+      key: facein.docker.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 5c0955c8052a4b0d83bc6e132e3c212c
+        expression: last(/Template FaceIN Advanced Monitoring/facein.docker.collecte_ok)=0
+        name: 'FaceIN : collecte « docker » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> docker. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 88c2498a45da4f8b9d887b4c8b437058
       name: 'FaceIN : collecte tls'
       type: ZABBIX_AGENT
@@ -420,6 +644,34 @@ zabbix_export:
         value: facein
       value_type: FLOAT
       units: ms
+    - uuid: 02c6d3e48f4d453f8d524fd059ac817a
+      name: 'FaceIN : collecte tls réussie'
+      type: DEPENDENT
+      key: facein.tls.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 6aeb71072b0a4e479e0e32f018240287
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.collecte_ok)=0
+        name: 'FaceIN : collecte « tls » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> tls. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
     - uuid: 29360bb00ed347a99762f74c3c5ec2cf
       name: 'API : instances configurées'
       type: DEPENDENT
@@ -2023,6 +2275,33 @@ zabbix_export:
         value: facein
       value_type: TEXT
       trends: '0'
+    - uuid: 2308d2779f784cc4b787ee2599813776
+      name: 'TLS : certificats à surveiller trouvés'
+      type: DEPENDENT
+      key: facein.tls.fichiers_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.fichiers_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f2a2584e2cc3416c80ffd4c4a8a75570
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.fichiers_ok)=0
+        name: 'TLS : aucun certificat surveillé (FACEIN_CERT_GLOB)'
+        priority: HIGH
     - uuid: b4c8d82b301d4d3293cd7f016089dcd4
       name: 'Agent Zabbix : disponible'
       key: agent.ping

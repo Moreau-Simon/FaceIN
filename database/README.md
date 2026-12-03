@@ -17,11 +17,15 @@ docker compose up --build -d
 docker compose ps
 ```
 
-HAProxy expose :
+HAProxy expose, sur le réseau Docker interne `reseau-base-client` uniquement :
 
-- `localhost:5000` : connexions d'écriture vers le primaire (`GET /primary`).
-- `localhost:5001` : connexions de lecture vers les réplicas (`GET /replica`).
-- `localhost:7000` : statistiques HAProxy, publiées uniquement sur l'interface locale.
+- `haproxy:5000` : connexions d'écriture vers le primaire (`GET /primary`).
+- `haproxy:5001` : connexions de lecture vers les réplicas (`GET /replica`).
+- `haproxy:7000` : statistiques HAProxy, lues par la passerelle de supervision.
+
+Aucun de ces ports n'est publié sur l'hôte : les réseaux de la stack sont
+internes. Pour une session SQL d'administration, passer par un conteneur
+(`docker compose exec pg-1 psql -U postgres`).
 
 L'API FaceIN tourne sur deux instances internes derrière un HAProxy HTTP,
 lui-même accessible uniquement par NGINX. Les routes et certificats HTTPS
@@ -38,8 +42,9 @@ réseaux dans [nginx/README.md](../nginx/README.md).
 
 Pour le profil production, utilisez
 `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
-Les ports PostgreSQL 5000/5001 restent internes au réseau Docker ; seul le
-port de statistiques 7000 est accessible depuis localhost. Tous les secrets
+Les ports PostgreSQL 5000/5001 et le port de statistiques 7000 restent
+internes au réseau Docker ; la supervision les lit au travers de la passerelle
+`monitoring-readonly-proxy` (`127.0.0.1:18111`). Tous les secrets
 et chemins de certificats requis doivent être fournis dans `.env`.
 
 ## Contrôle de bascule

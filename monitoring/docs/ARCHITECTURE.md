@@ -6,19 +6,24 @@ Relevée dans `docker-compose.yml`, les configurations et le code — aucun nom 
 
 | Service Compose | Rôle | Port(s) internes | Réseaux | Santé existante |
 |---|---|---|---|---|
-| `nginx` | Point d'entrée HTTP(S) | 80, 443 (loopback en dev, toutes interfaces en prod) ; 8080 (stats, publié sur `127.0.0.1:18080`) | `reseau-entree` | `/healthz` sur 8080 |
-| `haproxy-api` | Répartition entre `api` et `api-2` | 8000 ; 8404 (stats, publié sur `127.0.0.1:18404`) | `reseau-entree`, `reseau-api` | `GET /api/health` |
-| `api`, `api-2` | API Gateway FastAPI | 8000 (publié sur `127.0.0.1:18000/18001`) | `reseau-api`, `reseau-noeuds`, `reseau-base-client` | `GET /api/health` |
+| `nginx` | Point d'entrée HTTP(S) | 80, 443 (loopback en dev, toutes interfaces en prod) ; 8080 (stats, interne) | `reseau-entree`, `reseau-public` | `/healthz` sur 8080 |
+| `haproxy-api` | Répartition entre `api` et `api-2` | 8000 ; 8404 (stats, interne) | `reseau-entree`, `reseau-api` | `GET /api/health` |
+| `api`, `api-2` | API Gateway FastAPI | 8000 (interne) | `reseau-api`, `reseau-noeuds`, `reseau-base-client` | `GET /api/health` |
 | `node-a/b/c` | Nœuds de vérification gRPC (mTLS) | 50051, 50052, 50053 ; 9101 (`/status`) | `reseau-noeuds` | `grpc.health.v1` (`healthcheck.py`) |
 | `haproxy` | Entrée PostgreSQL (primaire 5000, réplicas 5001) | 5000, 5001 ; 7000 (stats) | `reseau-base-client`, `reseau-postgres` | page de statistiques |
 | `pg-1/2/3` | PostgreSQL 16 + Patroni | 5432 ; 8008 (API REST interne) | `reseau-postgres`, `reseau-patroni` | `GET :8008/health` |
 | `etcd-1/2/3` | DCS de Patroni (quorum 2/3) | 2379, 2380 (internes) | `reseau-patroni` | `etcdctl endpoint health` |
 | `docker-proxy` | API Docker en lecture seule pour l'agent natif | 2375 (publié sur `127.0.0.1`) | `reseau-supervision` | Routes GET filtrées |
-| `monitoring-readonly-proxy` | Passerelle hôte vers Patroni/etcd | 8000 (publié sur `127.0.0.1:18111`) | `reseau-supervision`, `reseau-patroni` | Routes GET en liste blanche |
+| `monitoring-readonly-proxy` | Passerelle de collecte : exécute `facein_check.py` dans les réseaux Docker | 8000 (publié sur `127.0.0.1:18111`) | `reseau-supervision`, `reseau-api`, `reseau-noeuds`, `reseau-patroni`, `reseau-base-client`, `reseau-entree` | `GET /collecte/<composant>`, `GET /nginx_status` |
 | `client_api` | Pop-up FaceIN (statique) | 3000 | `reseau-entree` | — |
 
-Tous les réseaux Compose sont internes. Les ports de collecte nécessaires à l'agent
-natif sont publiés sur le loopback; seuls 80/443 de NGINX sont exposés en production.
+Tous les réseaux applicatifs sont internes (`internal: true`) : Docker ne publie aucun
+port d'un conteneur relié uniquement à des réseaux internes. Deux réseaux ne le sont pas :
+`reseau-public` (NGINX seul, pour publier 80/443) et `reseau-supervision` (les deux proxies,
+publiés sur `127.0.0.1`). L'agent natif collecte `api`, `nodes`, `patroni`, `postgres`,
+`etcd` et `haproxy` via `GET 127.0.0.1:18111/collecte/<composant>` ; `nginx`, `tls`,
+`docker` et `host` sont collectés directement sur l'hôte. `scripts/verifier_exposition.py`
+(exécuté par la CI) refuse toute autre publication.
 
 Mécanismes métier supervisés, tels qu'ils existent dans le code :
 - **Consensus** (`nodes/node/consensus/validation.py`) : le nœud qui reçoit
@@ -34,10 +39,11 @@ Mécanismes métier supervisés, tels qu'ils existent dans le code :
 ```
 Zabbix Server (VM2) ──(passif, 10050)──► Agent Zabbix natif (VM1)
                                           │ facein.check[<composant>] → facein_check.py
-                                          ├─► API, nœuds et HAProxy
-                                          │   via les ports publiés sur 127.0.0.1
-                                          ├─► NGINX via ses ports publiés sur 127.0.0.1
-                                          ├─► Patroni/etcd :18111 (routes GET filtrées)
+                                          ├─► passerelle 127.0.0.1:18111/collecte/<c>
+                                          │   (api, nodes, patroni, postgres, etcd,
+                                          │    haproxy : collecte faite dans Docker)
+                                          ├─► NGINX 127.0.0.1:80/443 + /nginx_status
+                                          │   relayé par la passerelle
                                           ├─► docker-proxy :2375 (GET filtré, loopback)
                                           └─► certificats publics selon FACEIN_CERT_GLOB
 ```

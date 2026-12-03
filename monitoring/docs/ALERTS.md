@@ -45,7 +45,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | Certificat {#CERT} : EXPIRÉ | `last(/facein.tls.jours[{#CERT}])<=0` | — |
 | Certificat {#CERT} : hors de sa période de validité | `last(/facein.tls.valide[{#CERT}])=0 and last(/facein.tls.present[{#CERT}])=1` | — |
 
-## Haute (29)
+## Haute (39)
 
 | Alerte | Expression | Dépend de |
 |---|---|---|
@@ -53,6 +53,15 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | PostgreSQL : le primaire ne répond pas via HAProxy | `last(/facein.pg.up)=0 and last(/facein.pg.configure)=1` | PostgreSQL sans leader (aucun primaire Patroni) |
 | etcd : un membre n'est pas sain | `last(/facein.etcd.members_healthy)<last(/facein.etcd.members_total)` | etcd : perte du quorum (moins de 2 membres sains sur 3) |
 | NGINX : échec de vérification TLS du certificat servi | `last(/facein.nginx.tls_verifie)=0 and last(/facein.nginx.status_up)=1` | — |
+| FaceIN : collecte « api » en échec (supervision aveugle) | `last(/facein.api.collecte_ok)=0` | — |
+| FaceIN : collecte « nodes » en échec (supervision aveugle) | `last(/facein.nodes.collecte_ok)=0` | — |
+| FaceIN : collecte « patroni » en échec (supervision aveugle) | `last(/facein.patroni.collecte_ok)=0` | — |
+| FaceIN : collecte « postgres » en échec (supervision aveugle) | `last(/facein.postgres.collecte_ok)=0` | — |
+| FaceIN : collecte « etcd » en échec (supervision aveugle) | `last(/facein.etcd.collecte_ok)=0` | — |
+| FaceIN : collecte « haproxy » en échec (supervision aveugle) | `last(/facein.haproxy.collecte_ok)=0` | — |
+| FaceIN : collecte « nginx » en échec (supervision aveugle) | `last(/facein.nginx.collecte_ok)=0` | — |
+| FaceIN : collecte « docker » en échec (supervision aveugle) | `last(/facein.docker.collecte_ok)=0` | — |
+| FaceIN : collecte « tls » en échec (supervision aveugle) | `last(/facein.tls.collecte_ok)=0` | — |
 | API : vérificateur ZKP indisponible | `last(/facein.api.zkp_ko)>0` | — |
 | Perte du quorum gRPC : moins de la majorité des nœuds sert grpc.health.v1 | `last(/facein.nodes.quorum_grpc)=0` | Consensus impossible : aucun nœud ne peut réunir le seuil de votes |
 | Patroni : perte de communication avec l'API REST de tous les membres | `last(/facein.patroni.api_joignables)=0` | — |
@@ -63,6 +72,7 @@ Les seuils sont des macros, modifiables sur l'hôte sans toucher au template. Le
 | NGINX : l'API n'est pas joignable via /api/ | `last(/facein.nginx.api_via_nginx)=0` | NGINX : HTTPS indisponible<br>API FaceIN complètement indisponible |
 | NGINX : pop-up FaceIN (/popup/) indisponible | `last(/facein.nginx.popup_code)<>200` | NGINX : HTTPS indisponible |
 | TLS : CA de confiance absente ou invalide | `last(/facein.tls.ca_config_ok)=0` | — |
+| TLS : aucun certificat surveillé (FACEIN_CERT_GLOB) | `last(/facein.tls.fichiers_ok)=0` | — |
 | Agent Zabbix FaceIN injoignable | `nodata(/agent.ping,{$FACEIN.NODATA})=1` | — |
 | Hôte : disque saturé (> {$FACEIN.DISK.CRIT} %) | `last(/vfs.fs.size[/,pused])>{$FACEIN.DISK.CRIT}` | — |
 | API {#API} : instance injoignable | `last(/facein.api.up[{#API}])=0` | API FaceIN complètement indisponible |

@@ -1,8 +1,11 @@
 # Configuration Docker Compose de FaceIN
 # NGINX est le point d'entrée HTTP(S) ; les réseaux Docker segmentent l'edge,
 # l'API, les nœuds, PostgreSQL et le quorum Patroni/etcd.
-# Les réseaux internes segmentent les services ; les ports nécessaires à l'hôte
-# sont publiés explicitement sur le loopback.
+# Les réseaux applicatifs sont internes (aucune sortie, aucun port publiable) :
+# Docker ne publie jamais le port d'un conteneur relié uniquement à des réseaux
+# « internal ». Seul NGINX rejoint en plus le réseau non interne reseau-public
+# pour publier 80/443. La supervision passe par les deux proxies de
+# docker-compose.monitoring.yml, seuls points d'accès publiés sur 127.0.0.1.
 # Les trois noeuds applicatifs construisent la même image depuis ./nodes.
 
 x-api-common: &api-common
@@ -219,10 +222,6 @@ services:
     image: haproxy:3.0-alpine
     container_name: facein-haproxy
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5000:5000"
-      - "127.0.0.1:5001:5001"
-      - "127.0.0.1:7000:7000"
     volumes:
       - ./database/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
@@ -245,8 +244,6 @@ services:
     image: haproxy:3.0-alpine
     container_name: facein-haproxy-api
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:18404:8404"
     volumes:
       - ./api/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
@@ -270,7 +267,6 @@ services:
     ports:
       - "127.0.0.1:80:80"
       - "127.0.0.1:443:443"
-      - "127.0.0.1:18080:8080"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/static:/usr/share/nginx/html:ro
@@ -285,6 +281,8 @@ services:
         condition: service_started
     networks:
       - reseau-entree
+      # Seul réseau non interne : indispensable pour publier 80/443
+      - reseau-public
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -298,9 +296,6 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-a
-    ports:
-      - "127.0.0.1:15051:50051"
-      - "127.0.0.1:19101:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -325,9 +320,6 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-b
-    ports:
-      - "127.0.0.1:15052:50052"
-      - "127.0.0.1:19102:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -352,9 +344,6 @@ services:
       context: ./nodes
       dockerfile: node/Dockerfile
     container_name: node-c
-    ports:
-      - "127.0.0.1:15053:50053"
-      - "127.0.0.1:19103:9101"
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
     environment:
@@ -377,14 +366,10 @@ services:
   api:
     <<: *api-common
     container_name: facein-api
-    ports:
-      - "127.0.0.1:18000:8000"
 
   api-2:
     <<: *api-common
     container_name: facein-api-2
-    ports:
-      - "127.0.0.1:18001:8000"
 
   # Pop-up FaceIN, accessible uniquement via NGINX.
   client_api:
@@ -399,6 +384,9 @@ services:
       - reseau-entree
 
 networks:
+  # Uniquement NGINX : publication de 80/443
+  reseau-public:
+    driver: bridge
   reseau-entree:
     driver: bridge
     internal: true

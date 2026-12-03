@@ -87,10 +87,10 @@ certificat public n'est généré par le dépôt.
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
 
 En production, seuls les ports `80` et `443` de NGINX sont publiés sur toutes
-les interfaces de l'hôte. Les ports de collecte nécessaires à l'agent natif
-(notamment `18080`, `18404`, `18000/18001`, `5000/5001`, `7000`, `12379-12381`,
-`15051-15053`, `19101-19103` et `2375`) restent liés à `127.0.0.1` ; `8000`
-et `3000` ne sont pas publiés. NGINX écrase les en-têtes proxy entrants pour
+les interfaces de l'hôte (sur `127.0.0.1` en développement). Aucun port
+applicatif, de base ou de statistiques n'est publié : la supervision passe par
+`docker-proxy` (`127.0.0.1:2375`) et par la passerelle `monitoring-readonly-proxy`
+(`127.0.0.1:18111`), qui collecte dans les réseaux Docker. NGINX écrase les en-têtes proxy entrants pour
 transmettre l'adresse du client ; HAProxy API conserve cette adresse et
 l'utilise pour l'affinité des instances. Les réponses 4xx/5xx de l'API sont
 transmises sans réécriture. La taille maximale d'une requête est de 10 Mo et
@@ -98,11 +98,12 @@ les timeouts API sont de 180 secondes.
 
 ## Segmentation des réseaux Docker
 
-Les réseaux privés sont déclarés `internal: true`. Le réseau d'entrée et les
-réseaux `reseau-pub-*` ne sont pas internes : ils permettent la publication des
-ports liés au loopback, en reprenant les mêmes groupes de services que leurs
-réseaux privés correspondants. Il n'existe pas de réseau de collecte commun à
-toute la stack.
+Les réseaux privés sont déclarés `internal: true` : Docker ne publie aucun port
+d'un conteneur relié uniquement à des réseaux internes. Seuls deux réseaux ne sont
+pas internes : `reseau-public`, rejoint par NGINX seul pour publier 80/443, et
+`reseau-supervision`, rejoint par les deux proxies de supervision publiés sur le
+loopback. La passerelle de collecte rejoint les réseaux qu'elle supervise ; aucun
+autre service n'est relié à un réseau non interne.
 
 | Réseau | Services connectés | Flux permis |
 | --- | --- | --- |
@@ -112,11 +113,8 @@ toute la stack.
 | `reseau-base-client` | `api`, `api-2`, HAProxy PostgreSQL | API vers le point d'accès PostgreSQL |
 | `reseau-postgres` | HAProxy PostgreSQL, `pg-1`, `pg-2`, `pg-3` | Proxy vers les bases et réplication Patroni |
 | `reseau-patroni` | `pg-1`, `pg-2`, `pg-3`, `etcd-1`, `etcd-2`, `etcd-3` | Patroni vers etcd et quorum etcd |
-| `reseau-pub-noeuds` | `api`, `api-2`, `node-a/b/c` | Publication loopback, groupe API et nœuds |
-| `reseau-pub-postgres` | `haproxy`, `pg-1/2/3` | Publication loopback, groupe PostgreSQL |
-| `reseau-pub-patroni` | `pg-1/2/3`, `etcd-1/2/3` | Publication loopback, groupe Patroni/etcd |
-| `reseau-pub-docker` | `docker-proxy` | Publication loopback isolée du proxy Docker |
-| `reseau-supervision` | `docker-proxy` (overlay de supervision) | Réseau interne dédié au proxy Docker |
+| `reseau-public` (non interne) | NGINX | Publication de 80/443 |
+| `reseau-supervision` (non interne) | `docker-proxy`, `monitoring-readonly-proxy` | Publication loopback des deux proxies (2375, 18111) |
 
 Ainsi, NGINX n'a pas d'accès réseau direct à PostgreSQL, etcd ni aux nœuds
 gRPC. Les API n'accèdent à PostgreSQL qu'au travers de son HAProxy.
@@ -157,11 +155,10 @@ La première commande `curl` doit recevoir une redirection vers HTTPS. Le
 second appel utilise `-k` uniquement pour un certificat local non approuvé ;
 ne l'utilisez pas pour valider la confiance d'un certificat de production.
 Dans `docker compose ps` en production, seuls les ports 80/443 de NGINX sont
-publiés sur toutes les interfaces ; les ports de collecte publiés sont liés à
-`127.0.0.1`. `client_api` reste sans publication hôte ; le port applicatif
-`8000` de HAProxy API est interne, mais son port de statistiques `8404` est
-publié sur `127.0.0.1:18404`. Les ports `18000/18001` des API sont eux aussi
-publiés sur le loopback.
+publiés sur toutes les interfaces ; seuls `docker-proxy` (2375) et
+`monitoring-readonly-proxy` (18111) sont publiés en plus, sur `127.0.0.1`.
+`client_api`, HAProxy API (8000/8404), les API, les nœuds et la base ne
+publient aucun port.
 
 Arrêt sans supprimer les données :
 

@@ -10,6 +10,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[api]` | FaceIN : collecte api |  | `—` |
 | `facein.api.collecte_ms` | FaceIN : durée de collecte api | ms | `$.collecte_ms` |
+| `facein.api.collecte_ok` | FaceIN : collecte api réussie |  | `$.collecte_ok` |
 | `facein.api.instances_total` | API : instances configurées |  | `$.instances_total` |
 | `facein.api.instances_up` | API : instances qui répondent |  | `$.instances_up` |
 | `facein.api.instances_en_ligne` | API : instances en ligne (statut en_ligne) |  | `$.instances_en_ligne` |
@@ -23,6 +24,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[nodes]` | FaceIN : collecte nodes |  | `—` |
 | `facein.nodes.collecte_ms` | FaceIN : durée de collecte nodes | ms | `$.collecte_ms` |
+| `facein.nodes.collecte_ok` | FaceIN : collecte nodes réussie |  | `$.collecte_ok` |
 | `facein.nodes.total` | Nœuds : configurés |  | `$.nodes_total` |
 | `facein.nodes.majorite` | Nœuds : majorité requise |  | `$.majorite` |
 | `facein.nodes.transport_up` | Nœuds : transport TCP joignable |  | `$.transport_up` |
@@ -42,6 +44,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[patroni]` | FaceIN : collecte patroni |  | `—` |
 | `facein.patroni.collecte_ms` | FaceIN : durée de collecte patroni | ms | `$.collecte_ms` |
+| `facein.patroni.collecte_ok` | FaceIN : collecte patroni réussie |  | `$.collecte_ok` |
 | `facein.patroni.api_joignables` | Patroni : API REST joignables |  | `$.api_joignables` |
 | `facein.patroni.leaders` | Patroni : leaders |  | `$.leaders` |
 | `facein.patroni.replicas` | Patroni : réplicas en streaming |  | `$.replicas_streaming` |
@@ -56,6 +59,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[postgres]` | FaceIN : collecte postgres |  | `—` |
 | `facein.postgres.collecte_ms` | FaceIN : durée de collecte postgres | ms | `$.collecte_ms` |
+| `facein.postgres.collecte_ok` | FaceIN : collecte postgres réussie |  | `$.collecte_ok` |
 | `facein.pg.up` | PostgreSQL (primaire via HAProxy) : répond |  | `$.up` |
 | `facein.pg.configure` | PostgreSQL : collecte SQL configurée |  | `$.configure` |
 | `facein.pg.latency` | PostgreSQL : temps de connexion + SELECT 1 | ms | `$.latency_ms` |
@@ -74,6 +78,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[etcd]` | FaceIN : collecte etcd |  | `—` |
 | `facein.etcd.collecte_ms` | FaceIN : durée de collecte etcd | ms | `$.collecte_ms` |
+| `facein.etcd.collecte_ok` | FaceIN : collecte etcd réussie |  | `$.collecte_ok` |
 | `facein.etcd.members_healthy` | etcd : membres sains |  | `$.members_healthy` |
 | `facein.etcd.members_total` | etcd : membres configurés |  | `$.members_total` |
 | `facein.etcd.quorum` | etcd : quorum |  | `$.quorum` |
@@ -86,6 +91,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[haproxy]` | FaceIN : collecte haproxy |  | `—` |
 | `facein.haproxy.collecte_ms` | FaceIN : durée de collecte haproxy | ms | `$.collecte_ms` |
+| `facein.haproxy.collecte_ok` | FaceIN : collecte haproxy réussie |  | `$.collecte_ok` |
 | `facein.haproxy.instances_up` | HAProxy : pages de statistiques joignables |  | `$.instances_up` |
 | `facein.haproxy.servers_down` | HAProxy : serveurs indisponibles |  | `$.servers_down` |
 
@@ -95,6 +101,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[nginx]` | FaceIN : collecte nginx |  | `—` |
 | `facein.nginx.collecte_ms` | FaceIN : durée de collecte nginx | ms | `$.collecte_ms` |
+| `facein.nginx.collecte_ok` | FaceIN : collecte nginx réussie |  | `$.collecte_ok` |
 | `facein.nginx.https_up` | NGINX : HTTPS répond (/healthz) |  | `$.https_up` |
 | `facein.nginx.https_latency` | NGINX : latence HTTPS | ms | `$.https_latency_ms` |
 | `facein.nginx.tls_verifie` | NGINX : certificat vérifié (chaîne + nom) |  | `$.tls_verifie` |
@@ -114,6 +121,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[docker]` | FaceIN : collecte docker |  | `—` |
 | `facein.docker.collecte_ms` | FaceIN : durée de collecte docker | ms | `$.collecte_ms` |
+| `facein.docker.collecte_ok` | FaceIN : collecte docker réussie |  | `$.collecte_ok` |
 | `facein.docker.up` | Docker : proxy de supervision joignable |  | `$.up` |
 | `facein.docker.total` | Docker : conteneurs du projet |  | `$.total` |
 | `facein.docker.running` | Docker : conteneurs en cours d'exécution |  | `$.running` |
@@ -125,11 +133,13 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 |---|---|---|---|
 | `facein.check[tls]` | FaceIN : collecte tls |  | `—` |
 | `facein.tls.collecte_ms` | FaceIN : durée de collecte tls | ms | `$.collecte_ms` |
+| `facein.tls.collecte_ok` | FaceIN : collecte tls réussie |  | `$.collecte_ok` |
 | `facein.tls.min_jours` | TLS : jours avant la prochaine expiration | d | `$.min_jours_restants` |
 | `facein.tls.expires` | TLS : certificats expirés |  | `$.expires` |
 | `facein.tls.chaine_ko` | TLS : certificats non signés par la CA |  | `$.chaine_ko` |
 | `facein.tls.ca_config_ok` | TLS : CA de confiance configurées et lisibles |  | `$.ca_config_ok` |
 | `facein.tls.ca_errors` | TLS : erreurs de configuration des CA |  | `$.ca_errors` |
+| `facein.tls.fichiers_ok` | TLS : certificats à surveiller trouvés |  | `$.fichiers_ok` |
 
 ## infrastructure
 

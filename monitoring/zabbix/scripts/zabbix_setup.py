@@ -13,7 +13,7 @@ Configure un serveur Zabbix 7.0 pour FaceIN via son API (JSON-RPC).
 2. lie le template à l'hôte technique indiqué, corrige son interface agent si
    FACEIN_ZABBIX_AGENT_IP / FACEIN_ZABBIX_AGENT_DNS est fourni, applique le PSK
    si ZABBIX_TLS_PSK_IDENTITY et ZABBIX_TLS_PSK_FILE sont fournis ;
-3. crée ou met à jour le tableau de bord public « FaceIN — alertes » (problèmes
+3. crée ou met à jour le tableau de bord « FaceIN — alertes » (privé par défaut ; problèmes
    actifs par gravité et liste des problèmes de l'hôte), que les tableaux de bord
    de template ne permettent pas. Le propriétaire peut être fixé avec
    FACEIN_ZABBIX_DASHBOARD_OWNER (nom d'utilisateur Zabbix réel).
@@ -87,17 +87,21 @@ def importer_template(z):
     with open(TEMPLATE, encoding="utf-8") as f:
         source = f.read()
     regle = {"createMissing": True, "updateExisting": True}
-    regle_non_destructive = {"createMissing": True, "updateExisting": True}
+    # deleteMissing ne s'applique qu'aux éléments DU TEMPLATE importé : un item,
+    # déclencheur, règle LLD ou tableau de template retiré du YAML est supprimé du
+    # template (sinon il resterait actif sur les hôtes liés). Les éléments propres à
+    # l'hôte, ses autres templates et les tableaux de bord globaux ne sont pas touchés.
+    regle_synchronisee = {"createMissing": True, "updateExisting": True, "deleteMissing": True}
     z.appel("configuration.import", {
         "format": "yaml",
         "source": source,
         "rules": {
             "template_groups": regle,
             "templates": regle,
-            "items": regle_non_destructive,
-            "triggers": regle_non_destructive,
-            "discoveryRules": regle_non_destructive,
-            "templateDashboards": regle_non_destructive,
+            "items": regle_synchronisee,
+            "triggers": regle_synchronisee,
+            "discoveryRules": regle_synchronisee,
+            "templateDashboards": regle_synchronisee,
             "templateLinkage": {"createMissing": True},
         },
     })
@@ -251,7 +255,7 @@ def main():
     hostid, groupid = creer_hote(z, templateid)
     print(f"Hôte « {HOTE} » lié au template (id {hostid})")
     dashboardid, etat = creer_tableau_alertes(z, hostid, groupid)
-    print(f"Tableau de bord public « FaceIN — alertes » {etat} (id {dashboardid})")
+    print(f"Tableau de bord « FaceIN — alertes » {etat} (id {dashboardid})")
     z.appel("user.logout", [])
     return 0
 

@@ -151,66 +151,10 @@ jobs:
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
-          # Configuration valide, aucun accès direct aux API de gestion et
-          # collecteur relié uniquement aux réseaux internes.
+          # Seuls nginx et les proxies publient, et uniquement depuis un réseau non
+          # interne (Docker ignore la publication sur un réseau « internal »).
           docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --format json \
-            | python3 -c "
-          import json, sys
-          configuration = json.load(sys.stdin)
-          services = configuration['services']
-          networks = configuration.get('networks', {})
-          volumes = services['docker-proxy']['volumes']
-          cles = [v['source'] for v in volumes if v['source'].endswith('.key') or 'privkey' in v['source']]
-          reseaux_attendus = {
-              'api': {'reseau-api', 'reseau-noeuds', 'reseau-base-client'},
-              'api-2': {'reseau-api', 'reseau-noeuds', 'reseau-base-client'},
-              'node-a': {'reseau-noeuds'},
-              'node-b': {'reseau-noeuds'},
-              'node-c': {'reseau-noeuds'},
-              'haproxy': {'reseau-base-client', 'reseau-postgres'},
-              'pg-1': {'reseau-postgres', 'reseau-patroni'},
-              'pg-2': {'reseau-postgres', 'reseau-patroni'},
-              'pg-3': {'reseau-postgres', 'reseau-patroni'},
-              'etcd-1': {'reseau-patroni'},
-              'etcd-2': {'reseau-patroni'},
-              'etcd-3': {'reseau-patroni'},
-          }
-          erreurs = []
-          if cles:
-              erreurs.append(f'clé privée montée dans docker-proxy : {cles}')
-          if set(services['docker-proxy']['networks']) != {'reseau-supervision'}:
-              erreurs.append('docker-proxy doit rester sur le réseau de supervision interne')
-          if set(services.get('monitoring-readonly-proxy', {}).get('networks', {})) != {
-              'reseau-supervision', 'reseau-patroni'
-          }:
-              erreurs.append('le proxy Patroni/etcd doit joindre uniquement ses réseaux internes')
-          services_gestion = [f'pg-{i}' for i in range(1, 4)] + [f'etcd-{i}' for i in range(1, 4)]
-          for service in services_gestion:
-              if services[service].get('ports'):
-                  erreurs.append(f'{service}: publication de port interdite')
-          ports_proxy = {
-              (p.get('host_ip'), str(p.get('published')), p.get('target'), p.get('protocol'))
-              for p in services['monitoring-readonly-proxy'].get('ports', [])
-          }
-          if ports_proxy != {('127.0.0.1', '18111', 8000, 'tcp')}:
-              erreurs.append('le proxy Patroni/etcd doit etre publie uniquement sur 127.0.0.1:18111')
-          if any(p.get('host_ip') != '127.0.0.1' for service in (
-              'docker-proxy', 'monitoring-readonly-proxy'
-          ) for p in services[service].get('ports', [])):
-              erreurs.append('les ports des proxies doivent être liés au loopback')
-          if any(not network.get('internal') for network in networks.values()):
-              erreurs.append('tous les réseaux Compose doivent être internes')
-          for service, reseaux in reseaux_attendus.items():
-              manquants = reseaux - set(services[service]['networks'])
-              if manquants:
-                  erreurs.append(f'{service} ne joint pas {sorted(manquants)}')
-          if any('reseau-collecte' in service.get('networks', {}) for service in services.values()):
-              erreurs.append('le réseau partagé reseau-collecte ne doit plus exister')
-          if erreurs:
-              print('::error::' + ' ; '.join(erreurs))
-              sys.exit(1)
-          print('Réseaux internes et proxy de supervision conformes.')
-          "
+            | python3 monitoring/zabbix/scripts/verifier_exposition.py dev
 
       # Variables factices : vérifie seulement que la surcharge de production est
       # valide, qu'aucune variable obligatoire n'y manque, qu'aucune simulation
@@ -241,41 +185,7 @@ jobs:
             echo "::error::Simulation ZKP active dans la configuration de production."
             exit 1
           fi
-          echo "$rendu_json" | python3 -c "
-          import json, sys
-          configuration = json.load(sys.stdin)
-          services = configuration['services']
-          erreurs = []
-          if 'docker-proxy' not in services or 'monitoring-readonly-proxy' not in services:
-              erreurs.append('proxy de supervision absent de la production')
-          elif set(services['docker-proxy'].get('networks', {})) != {'reseau-supervision'}:
-              erreurs.append('docker-proxy doit rester sur le réseau de supervision interne')
-          if set(services.get('monitoring-readonly-proxy', {}).get('networks', {})) != {
-              'reseau-supervision', 'reseau-patroni'
-          }:
-              erreurs.append('le proxy Patroni/etcd doit joindre uniquement ses réseaux internes')
-          services_gestion = [f'pg-{i}' for i in range(1, 4)] + [f'etcd-{i}' for i in range(1, 4)]
-          for service in services_gestion:
-              if services.get(service, {}).get('ports'):
-                  erreurs.append(f'{service}: publication de port interdite')
-          ports_proxy = {
-              (p.get('host_ip'), str(p.get('published')), p.get('target'), p.get('protocol'))
-              for p in services.get('monitoring-readonly-proxy', {}).get('ports', [])
-          }
-          if ports_proxy != {('127.0.0.1', '18111', 8000, 'tcp')}:
-              erreurs.append('le proxy Patroni/etcd doit etre publie uniquement sur 127.0.0.1:18111')
-          if any(p.get('host_ip') != '127.0.0.1' for service in (
-              'docker-proxy', 'monitoring-readonly-proxy'
-          ) for p in services.get(service, {}).get('ports', [])):
-              erreurs.append('les ports des proxies doivent être liés au loopback')
-          for pg in ('pg-1', 'pg-2', 'pg-3'):
-              if not (services.get(pg, {}).get('environment') or {}).get('MONITORING_DB_PASSWORD'):
-                  erreurs.append(f'{pg} sans MONITORING_DB_PASSWORD')
-          if erreurs:
-              print('::error::' + ' ; '.join(erreurs))
-              sys.exit(1)
-          print('Supervision obligatoire ajoutée à la production.')
-          "
+          echo "$rendu_json" | python3 monitoring/zabbix/scripts/verifier_exposition.py prod
           echo "Configuration de production valide."
 
   # ---------------------------------------------------------------------------
@@ -634,15 +544,56 @@ jobs:
             --wasm circuits/build/distance_js/distance.wasm \
             --zkey circuits/build/distance.zkey
 
+      # La collecte réelle de l'agent natif : passerelle (127.0.0.1:18111) pour les
+      # services internes, ports 80/443 de NGINX et docker-proxy (127.0.0.1:2375).
+      - name: Supervision — passerelle de collecte et proxy Docker
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml             up -d --build docker-proxy monitoring-readonly-proxy
+          for tentative in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:18111/collecte/api && break
+            sleep 2
+          done
+          export FACEIN_NGINX_CA="$PWD/certs/nginx/fullchain.pem"
+          export FACEIN_DOCKER_PROJECT="$(docker compose config --format json | jq -r .name)"
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          attendus = {
+              "api": {"instances_up": 2}, "nodes": {"grpc_serving": 3},
+              "patroni": {"leaders": 1}, "etcd": {"quorum": 1},
+              "haproxy": {"instances_up": 2}, "nginx": {"https_up": 1, "status_up": 1},
+              "docker": {"up": 1},
+          }
+          erreurs = []
+          for composant, valeurs in attendus.items():
+              sortie = subprocess.run([sys.executable, "monitoring/zabbix/facein_check.py", composant],
+                                      capture_output=True, text=True, check=False).stdout
+              doc = json.loads(sortie)
+              print(composant, {c: doc.get(c) for c in ("collecte_ok", *valeurs, "error")})
+              if doc.get("collecte_ok", 1) != 1:
+                  erreurs.append(f"{composant} : collecte en échec")
+              erreurs += [f"{composant} : {c}={doc.get(c)} (attendu {v})"
+                          for c, v in valeurs.items() if doc.get(c) != v]
+          if erreurs:
+              print("::error::" + " ; ".join(erreurs))
+              sys.exit(1)
+          print("Collecte de supervision conforme.")
+          EOF
+          # Aucun port interne (base, API, nœuds, Patroni, etcd, HAProxy) joignable depuis l'hôte
+          for port in 5000 5001 7000 8000 8008 8404 2379 50051 9101 18000 18404 15051 19101; do
+            if timeout 2 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null; then
+              echo "::error::Port $port joignable depuis l'hôte"; exit 1
+            fi
+          done
+
       - name: Journaux des conteneurs
         if: failure()
         run: |
-          docker compose ps
-          docker compose logs --no-color --tail=200
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml ps
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml logs --no-color --tail=200
 
       - name: Arrêter et nettoyer
         if: always()
-        run: docker compose down -v --remove-orphans
+        run: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml down -v --remove-orphans
 
   # ===========================================================================
   # Base de données

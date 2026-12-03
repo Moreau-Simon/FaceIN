@@ -1,6 +1,7 @@
-"""Tests for the local Patroni/etcd read-only gateway."""
+"""Tests de la passerelle de collecte en lecture seule (readonly-proxy/proxy.py)."""
 
 import http.client
+import json
 import os
 import sys
 import threading
@@ -11,44 +12,74 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import proxy  # noqa: E402
 
 
-def test_routes_allow_only_required_monitoring_paths():
-    assert proxy.upstream_url("/patroni/pg-1/cluster") == "http://pg-1:8008/cluster"
-    assert proxy.upstream_url("/patroni/pg-3/history") == "http://pg-3:8008/history"
-    assert proxy.upstream_url("/etcd/etcd-2/health") == "http://etcd-2:2379/health"
-    assert proxy.upstream_url("/etcd/etcd-3/metrics") == "http://etcd-3:2379/metrics"
-    assert proxy.upstream_url("/patroni/pg-1/config") is None
-    assert proxy.upstream_url("/patroni/pg-1/cluster?x=1") is None
-    assert proxy.upstream_url("/etcd/etcd-1/v3/kv/put") is None
-    assert proxy.upstream_url("http://example.invalid/patroni/pg-1/cluster") is None
+def test_routes_autorisees_uniquement():
+    assert proxy.composant_demande("/collecte/api") == "api"
+    assert proxy.composant_demande("/collecte/postgres") == "postgres"
+    # Composants collectés sur l'hôte, inconnus ou chemins détournés : refusés
+    for chemin in ("/collecte/docker", "/collecte/tls", "/collecte/nginx", "/collecte/inconnu",
+                   "/collecte/api?x=1", "/collecte/api/../docker", "/collecte/", "/collecte/API"):
+        assert proxy.composant_demande(chemin) is None, chemin
+    assert proxy.upstream_url("/nginx_status") == "http://nginx:8080/nginx_status"
+    # Plus aucun relais générique vers les API Patroni/etcd (écriture non authentifiée)
+    for chemin in ("/patroni/pg-1/cluster", "/etcd/etcd-1/health", "/nginx_status?x", "/"):
+        assert proxy.upstream_url(chemin) is None, chemin
 
 
-def test_http_gateway_forwards_get_and_rejects_other_methods(monkeypatch):
-    appels = []
-    monkeypatch.setattr(
-        proxy, "fetch_upstream",
-        lambda url: (appels.append(url) or (200, b'{"members":[]}', "application/json")),
-    )
+def _serveur():
     server = ThreadingHTTPServer(("127.0.0.1", 0), proxy.Gestionnaire)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    return server, thread
+
+
+def test_collecte_executee_dans_la_passerelle_sans_boucle(monkeypatch):
+    appels = []
+
+    def executer(composant, via_passerelle=True):
+        appels.append((composant, via_passerelle))
+        return {"collecte_ok": 1, "instances_up": 2}
+
+    monkeypatch.setattr(proxy.facein_check, "executer", executer)
+    server, thread = _serveur()
     try:
         connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-        connection.request("GET", "/patroni/pg-1/cluster")
+        connection.request("GET", "/collecte/api")
         response = connection.getresponse()
         assert response.status == 200
-        assert response.read() == b'{"members":[]}'
-        assert appels == ["http://pg-1:8008/cluster"]
+        assert json.loads(response.read()) == {"collecte_ok": 1, "instances_up": 2}
+        assert appels == [("api", False)]
 
-        connection.request("POST", "/patroni/pg-1/switchover")
+        connection.request("GET", "/collecte/docker")
+        response = connection.getresponse()
+        assert response.status == 404
+        response.read()
+
+        connection.request("POST", "/collecte/api")
         response = connection.getresponse()
         assert response.status == 405
         assert response.getheader("Allow") == "GET"
-        assert response.read() == b""
+        response.read()
+        assert appels == [("api", False)]
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
 
-        connection.request("GET", "/patroni/pg-1/config")
+
+def test_relais_nginx_status(monkeypatch):
+    appels = []
+    monkeypatch.setattr(
+        proxy, "fetch_upstream",
+        lambda url: (appels.append(url) or (200, b"Active connections: 1", "text/plain")),
+    )
+    server, thread = _serveur()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("GET", "/nginx_status")
         response = connection.getresponse()
-        assert response.status == 404
-        assert appels == ["http://pg-1:8008/cluster"]
+        assert response.status == 200 and response.read() == b"Active connections: 1"
+        assert appels == ["http://nginx:8080/nginx_status"]
         connection.close()
     finally:
         server.shutdown()
@@ -112,7 +143,7 @@ def test_gateway_logs_upstream_network_error(monkeypatch, caplog):
     thread.start()
     try:
         connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-        connection.request("GET", "/patroni/pg-1/cluster")
+        connection.request("GET", "/nginx_status")
         response = connection.getresponse()
 
         assert response.status == 502
