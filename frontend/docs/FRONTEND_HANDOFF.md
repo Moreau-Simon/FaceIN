@@ -4,7 +4,7 @@ Ce document explique comment récupérer et lancer le frontend, ce qu’il conti
 
 ## État actuel
 
-Le dossier `frontend/` contient une application multipage construite avec React, TypeScript et Vite. Le parcours biométrique et l’espace client de la branche cloud sont portés, avec leurs assets, mais les modules d’exécution `src/lib/facein/` sont absents de cet espace de travail et ignorés par Git. Le build et les parcours ne sont pas validables tant que ces modules ne sont pas récupérés. Le dépôt ne fournit par ailleurs ni service de production ni vérification bout en bout.
+Le dossier `frontend/` contient une application multipage construite avec React, TypeScript et Vite. Le parcours biométrique cloud et ses modules d’exécution `src/lib/facein/` sont présents. Le parcours est conservé dans `src/features/connection/ConnectionPage.tsx`, mais la route publique utilise encore une démonstration inerte et l’espace client n’est pas raccordé. Le dépôt ne fournit ni service de production ni validation bout en bout.
 
 La structure principale est organisée ainsi :
 
@@ -28,8 +28,8 @@ Les dix entrées HTML conservent leurs URL :
 | Page | URL locale | État |
 |---|---|---|
 | Accueil | `/` | Présentation du projet et démonstrations visuelles |
-| Connexion | `/connexion.html` | État d’indisponibilité explicite ; modules d’exécution manquants |
-| Espace client | `/espace.html` | État d’indisponibilité explicite ; modules d’exécution manquants |
+| Connexion | `/connexion.html` | Démonstration inerte ; le parcours cloud n’est pas raccordé à cette route |
+| Espace client | `/espace.html` | Non raccordé à un service de production |
 | Fonctionnement | `/comment-ca-marche.html` | Description du fonctionnement envisagé |
 | Intégration | `/integrer.html` | Guide et exemples illustratifs, sans SDK ou endpoint disponible |
 | Offres | `/tarif.html` | Tarifs et offres indicatifs, sans facturation connectée |
@@ -46,9 +46,9 @@ Les éléments ci-dessous sont un backlog proposé, pas des fonctionnalités dé
 
 ### Priorité 0 — définir et connecter les services réels
 
-1. **Récupérer les modules FaceIN locaux.** Le code cloud importe `src/lib/facein/`, absent de cet espace de travail et ignoré par Git. Fournir ces modules, vérifier qu’ils ne contiennent aucun secret, puis relancer le typecheck et le build.
-2. **Écrire et vérifier les contrats d’API.** Définir les endpoints, formats de requête/réponse, erreurs, délais, authentification, versionnement et environnements de test. Documenter les responsabilités du frontend et du backend.
-3. **Valider l’authentification et le parcours biométrique.** Vérifier où et comment les données sont traitées, ce qui est transmis, la durée de conservation, la révocation et les consentements. Ne présenter les étapes ni les garanties du parcours cloud comme opérationnelles avant validation bout en bout.
+1. **Raccorder les pages publiques au parcours cloud.** La page de connexion active reste une démonstration. L’espace client et son historique local ne sont pas raccordés à une route de production.
+2. **Valider l’intégration derrière HTTPS/NGINX.** Tester `/api` avec l’API courante, le circuit mis à jour, les défis de vie et le parcours WebAuthn sur des appareils réels.
+3. **Compléter le parcours partenaire.** La configuration d’origines partenaires est explicite ; l’identifiant `service_cible` et la vérification par `/api/jetons/verifier` restent à venir et ne sont pas implémentés ici.
 4. **Rendre le formulaire de contact opérationnel.** Connecter une destination de réception, ajouter la validation serveur et une protection contre les abus, puis afficher des états de succès et d’échec fiables. Aujourd’hui, le formulaire ne transmet pas les messages.
 5. **Connecter les offres à la facturation.** Confirmer les montants, conditions et règles d’abonnement (notamment les offres de groupe/Enterprise), puis intégrer le prestataire de paiement et ses états d’abonnement. Les prix affichés ne déclenchent aucun paiement.
 6. **Fournir le vrai kit d’intégration.** Publier et documenter le SDK, les endpoints et des exemples testés. Les extraits actuels sont illustratifs et ne doivent pas être présentés comme une intégration utilisable.
