@@ -11,7 +11,8 @@ Ordre des opérations :
    quorum, rien n'est supprimé (503) : le client réessaie plus tard. Le nœud
    resté hors ligne reçoit la révocation par la synchronisation Merkle.
 2. Suppression de l'utilisateur et de toutes ses données dans le store.
-3. Révocation du jeton utilisé pour la demande.
+3. Recalcul de la racine de Merkle des engagements actifs (non bloquant).
+4. Révocation du jeton utilisé pour la demande.
 
 Le vecteur facial de référence n'a jamais quitté l'appareil : c'est le client
 qui l'efface de son IndexedDB après la réponse.
@@ -24,12 +25,14 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 try:
     from models import DeleteAccountResponse
+    from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import propagate_revocation_to_nodes
     from services.jwt_manager import revoquer_token, verify_token
     from services.rate_limiter import enforce_rate_limit
     from services.store import delete_user, user_exists
 except ImportError:
     from api.models import DeleteAccountResponse
+    from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import propagate_revocation_to_nodes
     from api.services.jwt_manager import revoquer_token, verify_token
     from api.services.rate_limiter import enforce_rate_limit
@@ -108,7 +111,10 @@ def supprimer_compte(request: Request) -> DeleteAccountResponse:
             detail="Erreur interne lors de la suppression du compte.",
         )
 
-    # 3. Le jeton de la demande ne doit plus ouvrir de session.
+    # 3. La racine de Merkle ne doit plus contenir l'engagement supprimé.
+    declencher_recalcul_merkle("suppression de compte")
+
+    # 4. Le jeton de la demande ne doit plus ouvrir de session.
     revoquer_token(jeton)
 
     logger.info("[%s] Compte supprimé (révocation %s).", user_id, revocation.get("majority"))

@@ -36,6 +36,7 @@ if NODES_DIR not in sys.path:
     sys.path.insert(0, NODES_DIR)
 
 from models import RegisterRequest, RevokeRequest  # noqa: E402
+from routes.account import supprimer_compte  # noqa: E402
 from routes.merkle import declencher_recalcul_merkle, merkle_consensus  # noqa: E402
 from routes.register import register  # noqa: E402
 from routes.revoke import revoke  # noqa: E402
@@ -100,13 +101,14 @@ def engagements_numerotes(n):
     return [eng(f"user{i:02d}", str(10**19 + i)) for i in range(n)]
 
 
-def requete(methode="POST", chemin="/api/revoke"):
+def requete(methode="POST", chemin="/api/revoke", jeton=None):
+    headers = [(b"authorization", f"Bearer {jeton}".encode())] if jeton else []
     return Request(
         {
             "type": "http",
             "method": methode,
             "path": chemin,
-            "headers": [],
+            "headers": headers,
             "client": ("127.0.0.1", 12345),
             "query_string": b"",
         }
@@ -724,6 +726,39 @@ class TestRoutesMerkle(_StoreMemoire):
             )
         self.assertTrue(reponse.success)
         self.assertIsNone(store.get_commitment("bob"))
+
+    # --- Suppression de compte ---
+    def supprimer(self, user_id, revocation=QUORUM_OK):
+        jeton = jwt_manager.generate_token(user_id)
+        with patch("routes.account.propagate_revocation_to_nodes", return_value=revocation):
+            return supprimer_compte(requete("DELETE", "/api/compte", jeton=jeton))
+
+    def test_suppression_de_compte_recalcule_la_racine(self):
+        for user_id, valeur in (("alice", A), ("bob", B), ("carol", C)):
+            self.inscrire(user_id, valeur)
+
+        reponse = self.supprimer("bob")
+
+        self.assertTrue(reponse.success)
+        self.assertFalse(store.user_exists("bob"))
+        self.assertEqual(
+            store.get_derniere_racine("api-gateway")["racine_hash"], RACINE_ALICE_CAROL_BOB_REVOQUE
+        )
+
+    def test_suppression_refusee_ne_recalcule_pas(self):
+        self.inscrire("alice", A)
+        with patch("routes.merkle.recalculer_racine_merkle") as recalcul:
+            with self.assertRaises(HTTPException) as ctx:
+                self.supprimer("alice", revocation=QUORUM_KO)
+        self.assertEqual(ctx.exception.status_code, 503)
+        recalcul.assert_not_called()
+
+    def test_suppression_echec_du_recalcul_non_bloquant(self):
+        self.inscrire("alice", A)
+        with patch("routes.merkle.recalculer_racine_merkle", side_effect=RuntimeError("base indisponible")):
+            reponse = self.supprimer("alice")
+        self.assertTrue(reponse.success)
+        self.assertFalse(store.user_exists("alice"))
 
     # --- Consensus ---
     def test_consensus_ok(self):
