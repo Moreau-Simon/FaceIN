@@ -25,8 +25,10 @@ try:
     from models import HealthResponse  # noqa: E402
     from routes.account import router as account_router  # noqa: E402
     from routes.authenticate import router as authenticate_router  # noqa: E402
+    from routes.merkle import router as merkle_router  # noqa: E402
     from routes.nonce import router as nonce_router  # noqa: E402
     from routes.register import router as register_router  # noqa: E402
+    from routes.revoke import router as revoke_router  # noqa: E402
     from routes.webauthn import router as webauthn_router  # noqa: E402
     from services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
@@ -42,8 +44,10 @@ except ImportError:
     from api.models import HealthResponse  # noqa: E402
     from api.routes.account import router as account_router  # noqa: E402
     from api.routes.authenticate import router as authenticate_router  # noqa: E402
+    from api.routes.merkle import router as merkle_router  # noqa: E402
     from api.routes.nonce import router as nonce_router  # noqa: E402
     from api.routes.register import router as register_router  # noqa: E402
+    from api.routes.revoke import router as revoke_router  # noqa: E402
     from api.routes.webauthn import router as webauthn_router  # noqa: E402
     from api.services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from api.services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
@@ -203,6 +207,8 @@ app.include_router(nonce_router, prefix="/api", tags=["Nonce"])
 app.include_router(authenticate_router, prefix="/api", tags=["Authentification"])
 app.include_router(webauthn_router, prefix="/api", tags=["Passkeys"])
 app.include_router(account_router, prefix="/api", tags=["Compte"])
+app.include_router(revoke_router, prefix="/api", tags=["Révocation"])
+app.include_router(merkle_router, prefix="/api", tags=["Merkle"])
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["Statut"])

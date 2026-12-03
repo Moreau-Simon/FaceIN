@@ -10,11 +10,13 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 try:
     from models import RegisterRequest, RegisterResponse
+    from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import propagate_commitment_to_nodes
     from services.rate_limiter import enforce_rate_limit
     from services.store import register_new_commitment, user_exists
 except ImportError:
     from api.models import RegisterRequest, RegisterResponse
+    from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import propagate_commitment_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.store import register_new_commitment, user_exists
@@ -61,6 +63,9 @@ def register(payload: RegisterRequest, request: Request = None) -> RegisterRespo
     if not cree:
         logger.warning("Inscription concurrente refusée, identifiant déjà créé : '%s'", user_id)
         raise conflit
+
+    # La racine de Merkle doit couvrir le nouvel engagement (non bloquant)
+    declencher_recalcul_merkle("inscription")
 
     # Propagation explicite et sécurisée vers le réseau de nœuds de vérification
     try:
