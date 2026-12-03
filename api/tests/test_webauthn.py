@@ -166,6 +166,15 @@ class BaseWebAuthn(unittest.TestCase):
             "expires_at": exp,
             "jeton": jeton,
             "defis": [{"type": d, "debut_ms": 1000 + 3000 * i, "fin_ms": 2000 + 3000 * i} for i, d in enumerate(defis)],
+            "anti_spoof": {
+                "score": 0.82,
+                "texture": 0.74,
+                "profondeur": 0.68,
+                "mouvement": 0.85,
+                "ecran": 0.08,
+                "frames": 48,
+                "alertes": [],
+            },
         }
         return AuthenticateRequest(
             user_id=user, proof=PREUVE, public_signals=signaux(commitment, nonce),

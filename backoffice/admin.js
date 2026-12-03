@@ -1,114 +1,12 @@
-const API_BASE_URL = "http://localhost:8000";
-
-const FALLBACK_DATA = {
-  users: [
-    {
-      user_id: "alice.martin",
-      commitment: "0x8f4e91c2b04d66e1a9f3c7d28410be557a1b",
-      created_at: "2026-11-15 10:12",
-      statut: "actif"
-    },
-    {
-      user_id: "romain.parent",
-      commitment: "0x3c19d4a07e5129f8b302a6c4d819ef409e22",
-      created_at: "2026-11-16 14:40",
-      statut: "actif"
-    },
-    {
-      user_id: "simon.moreau",
-      commitment: "0x5a71e09c3b82d41f6e90a1c7b538d204f618",
-      created_at: "2026-11-16 17:05",
-      statut: "actif"
-    },
-    {
-      user_id: "talia.bonanno",
-      commitment: "0x1d94c7a8e203f5b6184c90d2a7e3f184c209",
-      created_at: "2026-11-17 09:30",
-      statut: "actif"
-    },
-    {
-      user_id: "nathan.dev",
-      commitment: "0x7b02f8e1c49a30d7e512b8f0a634c91211c4",
-      created_at: "2026-11-14 09:05",
-      statut: "revoque"
-    }
-  ],
-  audits: [
-    {
-      timestamp: "2026-11-17 16:35",
-      user_id: "talia.bonanno",
-      node: "node-a",
-      result: "accepte",
-      reason: "valid",
-      detail: "Preuve ZKP Poseidon valide (quorum 3/3)"
-    },
-    {
-      timestamp: "2026-11-17 15:42",
-      user_id: "alice.martin",
-      node: "node-b",
-      result: "accepte",
-      reason: "valid",
-      detail: "Preuve ZKP Poseidon valide (quorum 3/3)"
-    },
-    {
-      timestamp: "2026-11-17 15:18",
-      user_id: "nathan.dev",
-      node: "node-b",
-      result: "refuse",
-      reason: "revoked",
-      detail: "Engagement cryptographique révoqué"
-    },
-    {
-      timestamp: "2026-11-17 14:55",
-      user_id: "romain.parent",
-      node: "node-a",
-      result: "accepte",
-      reason: "valid",
-      detail: "Preuve ZKP Poseidon valide (quorum 3/3)"
-    },
-    {
-      timestamp: "2026-11-17 14:21",
-      user_id: "inconnu.04",
-      node: "node-c",
-      result: "refuse",
-      reason: "nonce_expired",
-      detail: "Nonce anti-rejeu expiré (> 60s)"
-    },
-    {
-      timestamp: "2026-11-17 14:10",
-      user_id: "simon.moreau",
-      node: "node-c",
-      result: "accepte",
-      reason: "valid",
-      detail: "Preuve ZKP Poseidon valide (quorum 3/3)"
-    }
-  ],
-  weeklyStats: [
-    { day: "Mer", accepted: 18, refused: 1 },
-    { day: "Jeu", accepted: 24, refused: 2 },
-    { day: "Ven", accepted: 21, refused: 1 },
-    { day: "Sam", accepted: 15, refused: 0 },
-    { day: "Dim", accepted: 19, refused: 1 },
-    { day: "Lun", accepted: 29, refused: 2 },
-    { day: "Auj.", accepted: 34, refused: 2 }
-  ],
-  nodes: [
-    { name: "node-a", address: "node-a:50051", latencyMs: 11, handledCount: 62, online: true },
-    { name: "node-b", address: "node-b:50052", latencyMs: 14, handledCount: 54, online: true },
-    { name: "node-c", address: "node-c:50053", latencyMs: 13, handledCount: 53, online: true }
-  ],
-  nonces: {
-    active: 14,
-    expired: 6
-  }
-};
+const API_BASE_URL = `${window.location.origin}/api`;
+let adminToken = "";
 
 const state = {
-  users: structuredClone(FALLBACK_DATA.users),
-  audits: structuredClone(FALLBACK_DATA.audits),
-  weeklyStats: structuredClone(FALLBACK_DATA.weeklyStats),
-  nodes: structuredClone(FALLBACK_DATA.nodes),
-  nonces: structuredClone(FALLBACK_DATA.nonces),
+  users: [],
+  audits: [],
+  weeklyStats: [],
+  nodes: [],
+  nonces: { active: 0, expired: 0 },
   searchQuery: "",
   statusFilter: "all",
   apiConnected: false
@@ -117,6 +15,16 @@ const state = {
 function formatHash(hash) {
   if (!hash || hash.length <= 18) return hash;
   return `${hash.slice(0, 10)}...${hash.slice(-6)}`;
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "short",
+    timeStyle: "short"
+  }).format(date);
 }
 
 function escapeHtml(value) {
@@ -137,7 +45,22 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 1500) {
   }
 }
 
-function updateConnectionBadge(connected) {
+function adminFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", `Bearer ${adminToken}`);
+  return fetchWithTimeout(`${API_BASE_URL}${path}`, { ...options, headers }, 6000);
+}
+
+async function responseError(response) {
+  try {
+    const body = await response.json();
+    return body.detail || body.message || `Erreur API (${response.status})`;
+  } catch {
+    return `Erreur API (${response.status})`;
+  }
+}
+
+function updateConnectionBadge(connected, message) {
   state.apiConnected = connected;
   const pill = document.getElementById("api-status-pill");
   const text = document.getElementById("api-status-text");
@@ -147,24 +70,59 @@ function updateConnectionBadge(connected) {
     text.textContent = "API connectée";
   } else {
     pill.className = "status-pill status-pill--warning";
-    text.textContent = "Mode démo local";
+    text.textContent = message || "Connexion administrateur requise";
   }
 }
 
+function clearDashboardData() {
+  state.users = [];
+  state.audits = [];
+  state.weeklyStats = [];
+  state.nodes = [];
+  state.nonces = { active: 0, expired: 0 };
+}
+
 async function syncFromApi() {
+  if (!adminToken) {
+    clearDashboardData();
+    updateConnectionBadge(false, "Connexion administrateur requise");
+    renderAll();
+    return;
+  }
+
   try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/admin/overview`);
-    if (!res.ok) throw new Error("API indisponible");
+    const res = await adminFetch("/admin/overview");
+    if (!res.ok) {
+      const message = await responseError(res);
+      if (res.status === 401) {
+        adminToken = "";
+        document.getElementById("admin-token").value = "";
+      }
+      throw new Error(message);
+    }
     const data = await res.json();
 
-    if (Array.isArray(data.users)) state.users = data.users;
-    if (Array.isArray(data.audits)) state.audits = data.audits;
-    if (Array.isArray(data.weeklyStats)) state.weeklyStats = data.weeklyStats;
-    if (Array.isArray(data.nodes)) state.nodes = data.nodes;
-    if (data.nonces) state.nonces = data.nonces;
+    if (
+      !Array.isArray(data.users) ||
+      !Array.isArray(data.audits) ||
+      !Array.isArray(data.weeklyStats) ||
+      !Array.isArray(data.nodes) ||
+      !data.nonces
+    ) {
+      throw new Error("Réponse du tableau de bord incomplète.");
+    }
+    state.users = data.users;
+    state.audits = data.audits;
+    state.weeklyStats = data.weeklyStats;
+    state.nodes = data.nodes;
+    state.nonces = data.nonces;
     updateConnectionBadge(true);
-  } catch (_) {
-    updateConnectionBadge(false);
+    document.getElementById("admin-feedback").textContent = "";
+  } catch (error) {
+    clearDashboardData();
+    updateConnectionBadge(false, "API indisponible");
+    document.getElementById("admin-feedback").textContent =
+      error instanceof Error ? error.message : "Connexion à l’API impossible.";
   }
   renderAll();
 }
@@ -180,26 +138,36 @@ function renderStatsAndCharts() {
   document.getElementById("kpi-revoked-hint").textContent =
     `${revokedCount} ${revokedCount > 1 ? "engagements révoqués" : "engagement révoqué"}`;
 
-  // Taux de succès ZKP calculé sur le journal d'audit
-  const totalAudits = state.audits.length;
-  const acceptedAudits = state.audits.filter((a) => a.result === "accepte").length;
-  const successRate = totalAudits > 0 ? ((acceptedAudits / totalAudits) * 100).toFixed(1) : "100.0";
+  const totalAccepted = state.weeklyStats.reduce((sum, day) => sum + day.accepted, 0);
+  const totalRefused = state.weeklyStats.reduce((sum, day) => sum + day.refused, 0);
+  const totalAudits = totalAccepted + totalRefused;
+  const successRate = totalAudits > 0
+    ? ((totalAccepted / totalAudits) * 100).toFixed(1)
+    : null;
 
-  document.getElementById("kpi-success-rate").textContent = `${successRate} %`;
-  document.getElementById("kpi-success-bar").style.width = `${successRate}%`;
+  document.getElementById("kpi-success-rate").textContent =
+    successRate === null ? "—" : `${successRate} %`;
+  document.getElementById("kpi-success-bar").style.width = `${successRate || 0}%`;
   document.getElementById("kpi-auth-summary").textContent =
-    `${acceptedAudits} acceptée(s) sur ${totalAudits} tentative(s)`;
+    totalAudits > 0
+      ? `${totalAccepted} acceptée(s) sur ${totalAudits} tentative(s)`
+      : "Aucune tentative sur les 7 derniers jours";
 
   // Latence moyenne et nœuds
   const onlineNodes = state.nodes.filter((n) => n.online);
-  const avgLatency =
-    onlineNodes.length > 0
-      ? Math.round(onlineNodes.reduce((sum, n) => sum + n.latencyMs, 0) / onlineNodes.length)
-      : 0;
+  const avgLatency = onlineNodes.length > 0
+    ? `${Math.round(onlineNodes.reduce((sum, n) => sum + n.latencyMs, 0) / onlineNodes.length)} ms`
+    : "—";
 
-  document.getElementById("kpi-avg-latency").textContent = `${avgLatency} ms`;
+  document.getElementById("kpi-avg-latency").textContent = avgLatency;
   document.getElementById("kpi-nodes-badge").textContent =
     `${onlineNodes.length} / ${state.nodes.length} nœuds`;
+  const quorumStatus = document.getElementById("nodes-quorum-status");
+  const quorumAvailable = onlineNodes.length >= 2;
+  quorumStatus.className = `mini-pill ${
+    quorumAvailable ? "mini-pill--success" : "mini-pill--warning"
+  }`;
+  quorumStatus.textContent = quorumAvailable ? "Quorum disponible" : "Quorum indisponible";
 
   // Nonces anti-rejeu
   const expiredEl = document.getElementById("kpi-nonces-expired");
@@ -216,7 +184,7 @@ function renderStatsAndCharts() {
     1,
     ...state.weeklyStats.map((d) => d.accepted + d.refused)
   );
-  document.getElementById("weekly-total").textContent = `${weeklyTotal} preuves`;
+  document.getElementById("weekly-total").textContent = `${weeklyTotal} tentatives`;
 
   document.getElementById("weekly-bar-chart").innerHTML = state.weeklyStats
     .map((item) => {
@@ -252,8 +220,16 @@ function renderStatsAndCharts() {
       count: refusedAudits.filter((a) => a.reason === "nonce_expired").length
     },
     {
+      label: "Nonce invalide",
+      count: refusedAudits.filter((a) => a.reason === "nonce_invalid").length
+    },
+    {
       label: "Preuve Poseidon invalide",
       count: refusedAudits.filter((a) => a.reason === "invalid_proof").length
+    },
+    {
+      label: "Autres motifs",
+      count: refusedAudits.filter((a) => a.reason === "other").length
     }
   ];
 
@@ -287,10 +263,10 @@ function renderStatsAndCharts() {
         <div class="node-mini-card">
           <div class="node-mini-card__top">
             <strong>${escapeHtml(node.name)}</strong>
-            <span class="node-dot" title="En ligne"></span>
+            <span class="node-dot ${node.online ? "" : "node-dot--offline"}" title="${node.online ? "En ligne" : "Hors ligne"}"></span>
           </div>
           <span class="node-mini-card__stat">${share} %</span>
-          <small>${node.handledCount} preuves · ${node.latencyMs} ms</small>
+          <small>${node.handledCount} votes · ${node.latencyMs === null ? "—" : `${node.latencyMs} ms`}</small>
         </div>
       `;
     })
@@ -307,7 +283,7 @@ function renderAuditRows(audits) {
       const accepted = item.result === "accepte";
       return `
         <tr>
-          <td>${escapeHtml(item.timestamp)}</td>
+          <td>${escapeHtml(formatDateTime(item.timestamp))}</td>
           <td class="user-cell">${escapeHtml(item.user_id)}</td>
           <td><code>${escapeHtml(item.node)}</code></td>
           <td>
@@ -360,25 +336,21 @@ function renderAll() {
     usersBody.innerHTML = filteredUsers
       .map((user) => {
         const isActive = user.statut === "actif";
+        const isRevoked = user.statut === "revoque";
+        const statusLabel = isActive ? "Actif" : isRevoked ? "Révoqué" : "Sans engagement";
         return `
           <tr>
             <td class="user-cell">${escapeHtml(user.user_id)}</td>
             <td>
               <span class="hash-cell">
-                <code title="${escapeHtml(user.commitment)}">${escapeHtml(formatHash(user.commitment))}</code>
-                <button
-                  type="button"
-                  class="copy-mini"
-                  data-copy-hash="${escapeHtml(user.commitment)}"
-                >
-                  Copier
-                </button>
+                <code title="${escapeHtml(user.commitment || "")}">${escapeHtml(formatHash(user.commitment) || "—")}</code>
+                ${user.commitment ? `<button type="button" class="copy-mini" data-copy-hash="${escapeHtml(user.commitment)}">Copier</button>` : ""}
               </span>
             </td>
-            <td>${escapeHtml(user.created_at)}</td>
+            <td>${escapeHtml(formatDateTime(user.created_at))}</td>
             <td>
-              <span class="badge ${isActive ? "badge--success" : "badge--danger"}">
-                ${isActive ? "Actif" : "Révoqué"}
+              <span class="badge ${isActive ? "badge--success" : isRevoked ? "badge--danger" : ""}">
+                ${statusLabel}
               </span>
             </td>
             <td class="col-actions">
@@ -388,7 +360,7 @@ function renderAll() {
                 data-revoke-user="${escapeHtml(user.user_id)}"
                 ${isActive ? "" : "disabled"}
               >
-                ${isActive ? "Révoquer" : "Révoqué"}
+                ${isActive ? "Révoquer" : isRevoked ? "Révoqué" : "Indisponible"}
               </button>
             </td>
           </tr>
@@ -405,8 +377,8 @@ function renderAll() {
         <tr>
           <td class="user-cell">${escapeHtml(node.name)}</td>
           <td><code>${escapeHtml(node.address)}</code></td>
-          <td>${node.latencyMs} ms</td>
-          <td>${node.handledCount} preuves</td>
+          <td>${node.latencyMs === null ? "—" : `${node.latencyMs} ms`}</td>
+          <td>${node.handledCount} votes</td>
           <td>
             <span class="badge ${node.online ? "badge--success" : "badge--danger"}">
               ${node.online ? "En ligne" : "Hors ligne"}
@@ -437,30 +409,18 @@ async function revokeUser(userId) {
   if (!user || user.statut === "revoque") return;
 
   try {
-    const res = await fetchWithTimeout(
-      `${API_BASE_URL}/admin/engagements/${encodeURIComponent(userId)}/revoke`,
+    const res = await adminFetch(
+      `/admin/engagements/${encodeURIComponent(userId)}/revoke`,
       { method: "POST" }
     );
-    if (res.ok) updateConnectionBadge(true);
-  } catch (_) {
-    // Fallback local
+    if (!res.ok) throw new Error(await responseError(res));
+    document.getElementById("admin-feedback").textContent =
+      `L’engagement de ${userId} a été révoqué.`;
+    await syncFromApi();
+  } catch (error) {
+    document.getElementById("admin-feedback").textContent =
+      error instanceof Error ? error.message : "La révocation a échoué.";
   }
-
-  user.statut = "revoque";
-  const now = new Date().toISOString().slice(0, 16).replace("T", " ");
-  state.audits.unshift({
-    timestamp: now,
-    user_id: userId,
-    node: "admin-console",
-    result: "refuse",
-    reason: "revoked",
-    detail: "Engagement révoqué manuellement par l’administrateur"
-  });
-
-  const today = state.weeklyStats[state.weeklyStats.length - 1];
-  if (today) today.refused += 1;
-
-  renderAll();
 }
 
 document.querySelectorAll(".nav-tab").forEach((btn) => {
@@ -486,6 +446,13 @@ document.getElementById("status-filter").addEventListener("change", (event) => {
 
 document.getElementById("refresh-btn").addEventListener("click", syncFromApi);
 
+document.getElementById("admin-auth-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  adminToken = document.getElementById("admin-token").value.trim();
+  await syncFromApi();
+  if (state.apiConnected) document.getElementById("admin-token").value = "";
+});
+
 document.getElementById("users-table-body").addEventListener("click", async (event) => {
   const copyBtn = event.target.closest("[data-copy-hash]");
   if (copyBtn) {
@@ -510,22 +477,20 @@ document.getElementById("purge-nonces-btn").addEventListener("click", async () =
   feedback.hidden = false;
 
   try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/admin/nonces/purge`, {
+    const res = await adminFetch("/admin/nonces/purge", {
       method: "POST"
     });
-    if (!res.ok) throw new Error("Erreur API");
+    if (!res.ok) throw new Error(await responseError(res));
     const data = await res.json();
     updateConnectionBadge(true);
-    state.nonces.expired = 0;
-    feedback.textContent = `Maintenance effectuée : ${data.purged ?? 0} nonce(s) expiré(s) supprimé(s) de PostgreSQL.`;
-  } catch (_) {
-    const purgedLocal = state.nonces.expired;
-    state.nonces.expired = 0;
-    feedback.textContent = `Purge exécutée en mode local : ${purgedLocal} nonce(s) expiré(s) nettoyé(s).`;
+    feedback.textContent =
+      `${data.purged} métadonnée(s) expirée(s) supprimée(s). Les nonces bruts restent gérés par les nœuds.`;
+    await syncFromApi();
+  } catch (error) {
+    feedback.textContent =
+      error instanceof Error ? error.message : "Le nettoyage a échoué.";
   }
-
-  renderAll();
 });
 
 renderAll();
-syncFromApi();
+updateConnectionBadge(false, "Connexion administrateur requise");

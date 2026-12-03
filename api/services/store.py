@@ -7,6 +7,8 @@ Supporte deux backends configurables via la variable STORE_BACKEND :
 """
 
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+import json
 import logging
 import os
 import threading
@@ -33,9 +35,12 @@ class MemoryStore:
         self.engagements: Dict[str, Dict[str, Any]] = {}
         self.nonces: Dict[str, Dict[str, Any]] = {}
         self.users: set = set()
+        self.user_emails: Dict[str, str] = {}
+        self.users_by_email: Dict[str, str] = {}
         self.revoked_jtis: Dict[str, float] = {}
         self.service_authorizations: Dict[tuple, str] = {}
         self.webauthn_credentials: Dict[str, Dict[str, Any]] = {}
+        self.authentication_events: List[Dict[str, Any]] = []
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
         self._lock = threading.Lock()
 
@@ -49,32 +54,55 @@ class MemoryStore:
         self.engagements.clear()
         self.nonces.clear()
         self.users.clear()
+        self.user_emails.clear()
+        self.users_by_email.clear()
         self.revoked_jtis.clear()
         self.service_authorizations.clear()
         self.webauthn_credentials.clear()
+        self.authentication_events.clear()
 
     def user_exists(self, user_id: str) -> bool:
         return user_id in self.users or user_id in self.engagements
 
+    def user_exists_by_email(self, email: str) -> bool:
+        return email.strip().lower() in self.users_by_email
+
     # --- Engagements ---
-    def save_engagement(self, user_id: str, commitment: str) -> None:
+    def save_engagement(
+        self, user_id: str, commitment: str, email: Optional[str] = None
+    ) -> None:
+        if email is not None:
+            normalized_email = email.strip().lower()
+            existing_user = self.users_by_email.get(normalized_email)
+            if existing_user is not None and existing_user != user_id:
+                raise ValueError("Cette adresse e-mail est déjà enregistrée.")
+            previous_email = self.user_emails.get(user_id)
+            if previous_email and previous_email != normalized_email:
+                self.users_by_email.pop(previous_email, None)
+            self.user_emails[user_id] = normalized_email
+            self.users_by_email[normalized_email] = user_id
         self.users.add(user_id)
         self.engagements[user_id] = {
             "user_id": user_id,
             "commitment": commitment,
             "statut": "actif",
+            "created_at": datetime.now(timezone.utc),
         }
 
-    def create_user_with_engagement(self, user_id: str, commitment: str) -> bool:
+    def create_user_with_engagement(
+        self, user_id: str, commitment: str, email: Optional[str] = None
+    ) -> bool:
         """
         Crée atomiquement un nouvel utilisateur et son engagement actif.
 
-        Retourne False (sans rien modifier) si l'identifiant existe déjà.
+        Retourne False (sans rien modifier) si l'identifiant ou l'e-mail existe déjà.
         """
         with self._lock:
-            if self.user_exists(user_id):
+            if self.user_exists(user_id) or (
+                email is not None and self.user_exists_by_email(email)
+            ):
                 return False
-            self.save_engagement(user_id, commitment)
+            self.save_engagement(user_id, commitment, email)
             return True
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
@@ -82,6 +110,78 @@ class MemoryStore:
         if e and e.get("statut") == "actif":
             return {"user_id": user_id, "commitment": e["commitment"]}
         return None
+
+    def list_admin_users(self, limit: int = 1000) -> List[Dict[str, Any]]:
+        users = []
+        for user_id in self.users:
+            engagement = self.engagements.get(user_id, {})
+            users.append(
+                {
+                    "user_id": user_id,
+                    "commitment": engagement.get("commitment", ""),
+                    "created_at": engagement.get("created_at"),
+                    "statut": engagement.get("statut", "inconnu"),
+                }
+            )
+        users.sort(
+            key=lambda item: item.get("created_at") or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+        return users[:limit]
+
+    def record_authentication_event(
+        self,
+        user_id: Optional[str],
+        result: str,
+        reason: str,
+        node: str,
+        node_votes: Dict[str, bool],
+    ) -> None:
+        self.authentication_events.append(
+            {
+                "timestamp": datetime.now(timezone.utc),
+                "user_id": user_id,
+                "node": node,
+                "result": result,
+                "reason": reason,
+                "node_votes": dict(node_votes),
+            }
+        )
+
+    def list_authentication_events(self, limit: int = 500) -> List[Dict[str, Any]]:
+        events = sorted(
+            self.authentication_events,
+            key=lambda item: item["timestamp"],
+            reverse=True,
+        )
+        return [dict(event) for event in events[:limit]]
+
+    def get_admin_weekly_stats(self) -> List[Dict[str, Any]]:
+        today = datetime.now(timezone.utc).date()
+        days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+        counts = {day.isoformat(): {"accepted": 0, "refused": 0} for day in days}
+        for event in self.authentication_events:
+            timestamp = event["timestamp"]
+            if isinstance(timestamp, str):
+                timestamp = datetime.fromisoformat(timestamp)
+            day = timestamp.date().isoformat()
+            if day in counts:
+                key = "accepted" if event["result"] == "accepte" else "refused"
+                counts[day][key] += 1
+        return [{"day": day, **counts[day]} for day in counts]
+
+    def get_admin_node_vote_counts(self) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for event in self.authentication_events:
+            for node_id in event["node_votes"]:
+                counts[node_id] = counts.get(node_id, 0) + 1
+        return counts
+
+    def get_admin_nonce_counts(self, now: Optional[float] = None) -> Dict[str, int]:
+        current_time = time.time() if now is None else float(now)
+        active = sum(item["expires_at"] >= current_time for item in self.nonces.values())
+        expired = sum(item["expires_at"] < current_time for item in self.nonces.values())
+        return {"active": active, "expired": expired}
 
     def revoke_engagement(self, user_id: str, reason: Optional[str] = None) -> bool:
         e = self.engagements.get(user_id)
@@ -195,6 +295,9 @@ class MemoryStore:
             if not self.user_exists(user_id):
                 return False
             self.users.discard(user_id)
+            email = self.user_emails.pop(user_id, None)
+            if email:
+                self.users_by_email.pop(email, None)
             self.engagements.pop(user_id, None)
             for nonce in [n for n, v in self.nonces.items() if v.get("user_id") == user_id]:
                 del self.nonces[nonce]
@@ -202,6 +305,9 @@ class MemoryStore:
                 del self.service_authorizations[cle]
             for cred in [k for k, v in self.webauthn_credentials.items() if v["user_id"] == user_id]:
                 del self.webauthn_credentials[cred]
+            for event in self.authentication_events:
+                if event["user_id"] == user_id:
+                    event["user_id"] = None
             return True
 
 
@@ -222,6 +328,8 @@ class PostgresStore:
         )
         # ThreadedConnectionPool pour accès multithread concurrent sécurisé
         self._pool = pool.ThreadedConnectionPool(minconn=2, maxconn=20, dsn=self.database_url)
+        self._dashboard_schema_ready = False
+        self._dashboard_schema_lock = threading.Lock()
 
     def ping(self) -> bool:
         """Contrôle de disponibilité de la base de données au démarrage."""
@@ -258,10 +366,44 @@ class PostgresStore:
             if self._pool is not None:
                 self._pool.putconn(conn)
 
+    def _ensure_dashboard_schema(self) -> None:
+        with self._dashboard_schema_lock:
+            if self._dashboard_schema_ready:
+                return
+            with self.get_cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS evenements_authentification (
+                        id BIGSERIAL PRIMARY KEY,
+                        utilisateur_id VARCHAR(64),
+                        horodatage TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        resultat VARCHAR(10) NOT NULL
+                            CHECK (resultat IN ('accepte', 'refuse')),
+                        motif TEXT NOT NULL DEFAULT '',
+                        noeud VARCHAR(50) NOT NULL DEFAULT 'gateway',
+                        votes JSONB NOT NULL DEFAULT '{}'::jsonb
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_evenements_auth_horodatage
+                        ON evenements_authentification(horodatage DESC);
+                    CREATE INDEX IF NOT EXISTS idx_evenements_auth_utilisateur
+                        ON evenements_authentification(utilisateur_id);
+                    """
+                )
+            self._dashboard_schema_ready = True
+
     def user_exists(self, user_id: str) -> bool:
         """Vérifie l'existence de l'utilisateur indépendamment de l'état de son engagement."""
         with self.get_cursor() as cur:
             cur.execute("SELECT 1 FROM utilisateurs WHERE nom = %s LIMIT 1;", (user_id,))
+            return cur.fetchone() is not None
+
+    def user_exists_by_email(self, email: str) -> bool:
+        """Vérifie l'existence d'une adresse e-mail sans tenir compte de la casse."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM utilisateurs WHERE lower(email) = %s LIMIT 1;",
+                (email.strip().lower(),),
+            )
             return cur.fetchone() is not None
 
     def clear(self) -> None:
@@ -280,18 +422,22 @@ class PostgresStore:
             )
 
     # --- Engagements atomiques ---
-    def save_engagement(self, user_id: str, commitment: str) -> None:
+    def save_engagement(
+        self, user_id: str, commitment: str, email: Optional[str] = None
+    ) -> None:
         """Enregistre un engagement de façon atomique et sans race condition."""
+        normalized_email = email.strip().lower() if email is not None else None
         with self.get_cursor() as cur:
             # Upsert atomique de l'utilisateur (gère les accès concurrents sans doublons)
             cur.execute(
                 """
-                INSERT INTO utilisateurs (nom)
-                VALUES (%s)
-                ON CONFLICT (nom) DO UPDATE SET nom = EXCLUDED.nom
+                INSERT INTO utilisateurs (nom, email)
+                VALUES (%s, %s)
+                ON CONFLICT (nom) DO UPDATE
+                    SET email = COALESCE(EXCLUDED.email, utilisateurs.email)
                 RETURNING id;
                 """,
-                (user_id,),
+                (user_id, normalized_email),
             )
             user_uuid = cur.fetchone()[0]
 
@@ -314,24 +460,27 @@ class PostgresStore:
                 (user_uuid, commitment),
             )
 
-    def create_user_with_engagement(self, user_id: str, commitment: str) -> bool:
+    def create_user_with_engagement(
+        self, user_id: str, commitment: str, email: Optional[str] = None
+    ) -> bool:
         """
         Crée atomiquement un nouvel utilisateur et son engagement actif.
 
         L'INSERT ... ON CONFLICT DO NOTHING s'appuie sur la contrainte UNIQUE de
-        utilisateurs.nom : en cas d'inscriptions concurrentes du même identifiant,
+        utilisateurs.nom et utilisateurs.email : en cas d'inscriptions concurrentes,
         une seule transaction crée la ligne, les autres ne modifient rien.
-        Retourne False si l'identifiant existe déjà.
+        Retourne False si l'identifiant ou l'adresse e-mail existe déjà.
         """
+        normalized_email = email.strip().lower() if email is not None else None
         with self.get_cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO utilisateurs (nom)
-                VALUES (%s)
-                ON CONFLICT (nom) DO NOTHING
+                INSERT INTO utilisateurs (nom, email)
+                VALUES (%s, %s)
+                ON CONFLICT DO NOTHING
                 RETURNING id;
                 """,
-                (user_id,),
+                (user_id, normalized_email),
             )
             row = cur.fetchone()
             if row is None:
@@ -363,6 +512,139 @@ class PostgresStore:
                 return None
             return {"user_id": user_id, "commitment": row[0]}
 
+    def list_admin_users(self, limit: int = 1000) -> List[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT u.nom, COALESCE(e.valeur, ''),
+                       COALESCE(e.date_creation, u.date_inscription),
+                       COALESCE(e.statut, 'inconnu')
+                FROM utilisateurs u
+                LEFT JOIN LATERAL (
+                    SELECT valeur, statut, date_creation
+                    FROM engagements_cryptographiques
+                    WHERE utilisateur_id = u.id
+                    ORDER BY date_creation DESC, id DESC
+                    LIMIT 1
+                ) e ON TRUE
+                ORDER BY u.date_inscription DESC, u.nom
+                LIMIT %s;
+                """,
+                (int(limit),),
+            )
+            return [
+                {
+                    "user_id": row[0],
+                    "commitment": row[1],
+                    "created_at": row[2],
+                    "statut": row[3],
+                }
+                for row in cur.fetchall()
+            ]
+
+    def record_authentication_event(
+        self,
+        user_id: Optional[str],
+        result: str,
+        reason: str,
+        node: str,
+        node_votes: Dict[str, bool],
+    ) -> None:
+        self._ensure_dashboard_schema()
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO evenements_authentification
+                    (utilisateur_id, resultat, motif, noeud, votes)
+                VALUES (%s, %s, %s, %s, %s::jsonb);
+                """,
+                (user_id, result, reason, node, json.dumps(node_votes)),
+            )
+
+    def list_authentication_events(self, limit: int = 500) -> List[Dict[str, Any]]:
+        self._ensure_dashboard_schema()
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT horodatage, utilisateur_id, noeud, resultat, motif, votes
+                FROM evenements_authentification
+                ORDER BY horodatage DESC, id DESC
+                LIMIT %s;
+                """,
+                (int(limit),),
+            )
+            return [
+                {
+                    "timestamp": row[0],
+                    "user_id": row[1],
+                    "node": row[2],
+                    "result": row[3],
+                    "reason": row[4],
+                    "node_votes": row[5] or {},
+                }
+                for row in cur.fetchall()
+            ]
+
+    def get_admin_weekly_stats(self) -> List[Dict[str, Any]]:
+        self._ensure_dashboard_schema()
+        start = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ) - timedelta(days=6)
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT to_char(horodatage AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS jour,
+                       COUNT(*) FILTER (WHERE resultat = 'accepte'),
+                       COUNT(*) FILTER (WHERE resultat = 'refuse')
+                FROM evenements_authentification
+                WHERE horodatage >= %s
+                GROUP BY jour
+                ORDER BY jour;
+                """,
+                (start,),
+            )
+            counts = {
+                row[0]: {"accepted": int(row[1]), "refused": int(row[2])}
+                for row in cur.fetchall()
+            }
+        return [
+            {
+                "day": (start.date() + timedelta(days=offset)).isoformat(),
+                **counts.get(
+                    (start.date() + timedelta(days=offset)).isoformat(),
+                    {"accepted": 0, "refused": 0},
+                ),
+            }
+            for offset in range(7)
+        ]
+
+    def get_admin_node_vote_counts(self) -> Dict[str, int]:
+        self._ensure_dashboard_schema()
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT vote.key, COUNT(*)
+                FROM evenements_authentification e,
+                     LATERAL jsonb_each(e.votes) AS vote
+                GROUP BY vote.key;
+                """
+            )
+            return {str(row[0]): int(row[1]) for row in cur.fetchall()}
+
+    def get_admin_nonce_counts(self, now: Optional[float] = None) -> Dict[str, int]:
+        current_time = time.time() if now is None else float(now)
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*) FILTER (WHERE expires_at >= %s),
+                       COUNT(*) FILTER (WHERE expires_at < %s)
+                FROM nonces;
+                """,
+                (current_time, current_time),
+            )
+            row = cur.fetchone()
+            return {"active": int(row[0]), "expired": int(row[1])}
+
     def revoke_engagement(self, user_id: str, reason: Optional[str] = None) -> bool:
         with self.get_cursor() as cur:
             cur.execute(
@@ -390,6 +672,7 @@ class PostgresStore:
         - journal_audit : conservé (chaîne de hachage) mais anonymisé.
         Retourne False si l'utilisateur est inconnu.
         """
+        self._ensure_dashboard_schema()
         with self.get_cursor() as cur:
             cur.execute("SELECT id FROM utilisateurs WHERE nom = %s FOR UPDATE;", (user_id,))
             row = cur.fetchone()
@@ -417,6 +700,10 @@ class PostgresStore:
             cur.execute("DELETE FROM historique_engagements WHERE utilisateur_id = %s;", (uid,))
             cur.execute(
                 "UPDATE journal_audit SET utilisateur_id = NULL WHERE utilisateur_id = %s;", (uid,)
+            )
+            cur.execute(
+                "UPDATE evenements_authentification SET utilisateur_id = NULL WHERE utilisateur_id = %s;",
+                (user_id,),
             )
             cur.execute("DELETE FROM nonces WHERE user_id = %s;", (user_id,))
             cur.execute("DELETE FROM utilisateurs WHERE id = %s;", (uid,))
@@ -708,9 +995,11 @@ def save_commitment(user_id: str, commitment: str) -> None:
     get_store().save_engagement(user_id, commitment)
 
 
-def register_new_commitment(user_id: str, commitment: str) -> bool:
-    """Inscription atomique : False si l'identifiant est déjà enregistré."""
-    return get_store().create_user_with_engagement(user_id, commitment)
+def register_new_commitment(
+    user_id: str, commitment: str, email: Optional[str] = None
+) -> bool:
+    """Inscription atomique : False si l'identifiant ou l'e-mail est déjà enregistré."""
+    return get_store().create_user_with_engagement(user_id, commitment, email)
 
 
 def get_commitment(user_id: str) -> Optional[str]:
@@ -720,6 +1009,9 @@ def get_commitment(user_id: str) -> Optional[str]:
 
 def user_exists(user_id: str) -> bool:
     return get_store().user_exists(user_id)
+
+def user_exists_by_email(email: str) -> bool:
+    return get_store().user_exists_by_email(email)
 
 
 def delete_user(user_id: str) -> bool:
@@ -733,6 +1025,14 @@ def save_nonce(nonce: str, user_id: str, expires_at: float) -> None:
 
 def verify_nonce(nonce: str, user_id: str) -> bool:
     return get_store().consume_nonce(nonce, user_id)
+
+
+def save_admin_nonce_metric(nonce_digest: str, user_id: str, expires_at: float) -> None:
+    get_store().save_nonce(nonce_digest, user_id, expires_at)
+
+
+def consume_admin_nonce_metric(nonce_digest: str, user_id: str) -> bool:
+    return get_store().consume_nonce(nonce_digest, user_id)
 
 
 def save_revoked_jti(jti: str, expires_at: float) -> None:

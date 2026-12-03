@@ -40,6 +40,18 @@ class TestStore(unittest.TestCase):
         self.assertIsNone(self.store.get_engagement("alice"))
         self.assertFalse(self.store.revoke_engagement("alice"))
 
+    def test_email_inscription_unique_normalise_et_supprime(self):
+        self.assertTrue(
+            self.store.create_user_with_engagement("alice", "v1", "Alice@Example.fr")
+        )
+        self.assertTrue(self.store.user_exists_by_email("alice@example.fr"))
+        self.assertFalse(
+            self.store.create_user_with_engagement("bob", "v2", "ALICE@example.fr")
+        )
+        self.assertFalse(self.store.user_exists("bob"))
+        self.assertTrue(self.store.delete_user("alice"))
+        self.assertFalse(self.store.user_exists_by_email("alice@example.fr"))
+
     # --- nonces ---
     def test_nonce_usage_unique(self):
         self.store.save_nonce("n1", "alice", 2000.0)

@@ -151,6 +151,41 @@ def verifier_sante_noeuds(timeout_sec: float = 1.0) -> dict[str, Any]:
     }
 
 
+def etat_noeuds_backoffice(
+    preuves_traitees: Optional[dict[str, int]] = None,
+    timeout_sec: float = 0.5,
+) -> list[dict[str, Any]]:
+    """Retourne l'état et la latence mesurée de chaque nœud configuré."""
+    counts = preuves_traitees or {}
+    result = []
+    for node in DEFAULT_NODES:
+        start = time.perf_counter()
+        online = False
+        latency_ms = None
+        if grpc is not None:
+            try:
+                channel = _creer_canal(f"{node['host']}:{node['port']}")
+                grpc.channel_ready_future(channel).result(timeout=timeout_sec)
+                latency_ms = round((time.perf_counter() - start) * 1000)
+                online = True
+            except Exception as exc:
+                logger.debug(
+                    "[%s] Sonde backoffice indisponible : %s",
+                    node["id"],
+                    type(exc).__name__,
+                )
+        result.append(
+            {
+                "name": node["id"],
+                "address": f"{node['host']}:{node['port']}",
+                "latencyMs": latency_ms,
+                "handledCount": int(counts.get(node["id"], 0)),
+                "online": online,
+            }
+        )
+    return result
+
+
 def _verifier_noeud_unitaire(
     node: dict[str, Any],
     user_id: str,

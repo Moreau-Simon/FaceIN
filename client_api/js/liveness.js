@@ -1,192 +1,239 @@
 /**
  * FaceIn — Module de détection de vie (liveness anti-photo)
  *
- * Contre-mesure à l'attaque par présentation (photo/écran devant la caméra) :
- * le serveur impose une liste aléatoire de défis que l'utilisateur doit
- * exécuter devant la webcam. Une photo ne peut ni cligner ni tourner la tête.
+ * Défense contre les attaques par présentation (photo, écran, vidéo en rejeu) :
+ * le serveur impose une séquence aléatoire de gestes. Les gestes et les mesures
+ * passives rendent une image fixe insuffisante, sans garantir le rejet de toute
+ * vidéo de rejeu sur une webcam RGB seule.
  *
- * Ne nécessite aucun modèle supplémentaire : il réutilise les 68 landmarks
- * de face-api.js (faceLandmark68Net), déjà chargés par FaceCapture.
+ * Moteur : MediaPipe Face Landmarker (voir js/face-mesh.js), 468 landmarks 3D
+ * + blendshapes. face-api.js reste utilisé pour le descripteur 128D du circuit
+ * ZKP, mais n'intervient plus dans le test de vie : les ratios 2D sur 68 points
+ * étaient trop fragiles, en particulier pour les mouvements verticaux.
  *
- * Deux couches de défense :
- * 1. Défis actifs aléatoires imposés par le serveur (une photo ne peut pas
- *    cligner des yeux ni tourner la tête) ;
- * 2. Contrôle de continuité temporelle entre frames (empêche l'échange de
- *    plusieurs photos pendant un défi : un visage réel ne "téléporte" pas).
+ * Trois couches de défense :
+ * 1. Défis actifs aléatoires imposés par le serveur ;
+ * 2. Contrôle de continuité temporelle (un visage réel ne « téléporte » pas
+ *    entre deux frames : empêche l'échange de plusieurs photos pendant un défi) ;
+ * 3. Analyse passive anti-falsification (voir js/anti-spoof.js) : texture/moiré
+ *    d'écran, relief facial pendant les mouvements de tête, micro-mouvement.
+ *
+ * LIMITE ASSUMÉE : ce module tourne dans le navigateur, donc dans un
+ * environnement que l'utilisateur contrôle. Un client modifié peut forger le
+ * rapport. Ces contrôles sont une défense en profondeur, pas une preuve
+ * cryptographique. La garantie serveur forte reste la passkey WebAuthn.
  */
 class LivenessModule {
   constructor() {
     // --- Paramètres du test de vie (calibrables) ---
-    this.DEBUG = true; // log console + mesures affichées à l'écran (false après calibrage)
-    this.FPS = 10; // frames analysées par seconde
-    this.DUREE_REFERENCE_MS = 1500; // durée visée pour la calibration (visage de face)
-    this.DUREE_CALIBRATION_MAX_MS = 4000; // délai max pour obtenir assez de frames valides
-    this.FRAMES_REFERENCE_MIN = 8; // nombre minimal de frames valides pour calibrer
-    this.DUREE_MAX_DEFI_MS = 10000; // délai accordé pour exécuter un défi
-    // Confiance minimale du détecteur. 0.65 perdait le visage dès que la tête
-    // tournait ou que les yeux se fermaient ; 0.5 reste fiable pour un visage réel.
-    this.CONFIANCE_MIN = 0.5;
+    this.DEBUG = false; // true : log console des mesures (calibrage uniquement)
+    this.FPS = (window.CONFIG && window.CONFIG.FACE_MESH_FPS) || 12; // frames analysées par seconde
+    this.DUREE_REFERENCE_MS = 1200; // durée visée pour la calibration
+    this.DUREE_CALIBRATION_MAX_MS = 6000; // chargement du modèle + placement compris
+    this.FRAMES_REFERENCE_MIN = 8; // frames valides minimales pour calibrer
+    // Doit rester aligné sur DUREE_MAX_DEFI_MS côté serveur. Trois défis de 12 s
+    // maximum restent sous les 60 s de vie du nonce avec la démonstration incluse.
+    this.DUREE_MAX_DEFI_MS = 12000; // délai accordé pour exécuter un défi
+    // Marge de sécurité : la dernière détection peut dépasser l'échéance de
+    // quelques dizaines de ms. Le serveur refuse un défi de plus de 12 s.
+    this.MARGE_FIN_DEFI_MS = 300;
+    this.PAS_REFERENCE_MS = 1000 / this.FPS;
 
-    // Clignement
-    this.SEUIL_EAR_CLIGNEMENT = 0.26; // ouverture des yeux en dessous = clignement
-    this.RATIO_EAR_FERME = 0.85; // œil "fermé" si EAR < 85 % de la référence
-    this.RATIO_EAR_OUVERT = 0.92; // œil "rouvert" si EAR remonte à 92 % de la référence
-    // Fermer les yeux déplace légèrement les coins d'yeux détectés, ce qui fait
-    // bouger les ratios rotation/bouche : les tolérances doivent être réalistes.
-    this.STABILITE_ROT_BLINK = 0.15;
-    this.STABILITE_BOUCHE_BLINK = 0.25; // 25 % de la valeur de référence
+    // --- Seuils de pose, relatifs à la position neutre calibrée ---
+    // yaw : déplacement latéral du nez (fraction de la largeur du visage).
+    this.SEUIL_YAW = 0.075;
+    this.SEUIL_RETOUR_YAW = 0.045;
+    this.FRAMES_STABLES_YAW = 4;
+    this.FRAMES_STABLES_RETOUR_YAW = 3;
+    // pitch : écart vertical du nez (fraction de la hauteur du visage).
+    // Positif = nez qui descend sous la ligne des yeux (tête baissée).
+    this.SEUIL_PITCH = 0.055;
+    // Nombre de frames consécutives au-delà du seuil (anti-bruit).
+    this.FRAMES_STABLES = 2;
 
-    // Rotation
-    this.SEUIL_ROTATION = 0.06; // écart du rapport nez/yeux vs position de face
-    this.FRAMES_ROTATION = 2; // frames consécutives au-delà du seuil (anti-bruit)
+    // --- Seuils d'expression (blendshapes MediaPipe, 0..1) ---
+    this.SEUIL_OEIL_FERME = 0.55; // Fermeture relative à la référence calibrée.
+    this.SEUIL_OEIL_OUVERT = 0.25; // Hystérésis pour confirmer la réouverture.
+    this.SEUIL_SOURIRE = 0.30; // gain de mouthSmile par rapport au neutre
+    this.SEUIL_SOURIRE_ABS = 0.35; // plancher absolu du sourire
+    // Pendant un clignement, la pose doit rester stable (anti-photo pivotée).
+    this.TOLERANCE_POSE_BLINK = 0.04;
 
-    // Sourire
-    this.GAIN_SOURIRE = 1.08; // la bouche doit s'élargir de 8 %
+    // --- Continuité temporelle (anti-échange de supports) ---
+    // Mesures relatives à la HAUTEUR du visage : la largeur rétrécit
+    // naturellement quand la tête tourne.
+    this.MAX_SAUT_CENTRE = 0.45; // déplacement max du centre (× hauteur)
+    this.MAX_SAUT_ECHELLE = 0.30; // variation max de la hauteur entre 2 frames
+    this.DISCONTINUITES_MAX = 4; // sauts consécutifs tolérés avant échec
 
-    // Les frames brutes de la webcam ne sont PAS miroirées : quand l'utilisateur
-    // tourne la tête vers SA gauche, le rapport nez/yeux AUGMENTE dans l'image.
-    // (-1 correspond à cette réalité, validée par les mesures réelles ;
-    //  remettez +1 si votre flux vidéo est miroité.)
-    this.SENS_ROTATION = -1;
-
-    // --- Continuité temporelle (anti-échange de photos pendant un défi) ---
-    // Un visage réel bouge continûment. Les sauts sont mesurés relativement à la
-    // HAUTEUR du visage (la largeur de la boîte rétrécit naturellement quand on
-    // tourne la tête) et la tolérance augmente si l'écart entre 2 frames valides
-    // est long (le détecteur peut perdre le visage quelques frames).
-    this.MAX_SAUT_CENTRE = 0.35; // déplacement max du centre entre 2 frames (× hauteur du visage)
-    this.MAX_SAUT_ECHELLE = 0.3; // variation max de la hauteur du visage entre 2 frames
-    this.DISCONTINUITES_MAX = 3; // nombre de sauts consécutifs tolérés avant d'échouer
-    this.PAS_REFERENCE_MS = 150; // écart "normal" entre 2 frames valides
+    // --- Rapport passif de la dernière session ---
+    this.dernierRapportAntiSpoof = null;
 
     // Callback d'affichage (renseigné par executerDefis)
     this._onStatus = null;
+    this._onCalibrating = null;
+    this._onChallenge = null;
+    this._onChallengeDone = null;
     this._texteCourant = "";
 
-    // --- Catalogue des défis (les clés correspondent à nonce.py) ---
-    this._DEFIS = {
-      blink: {
-        texte: "clignez lentement des yeux",
-        tester: (v, r, s) => s._testerBlink(v, r),
-      },
+    // --- Libellés d'interface (une seule source pour le scanner et le statut) ---
+    this.LIBELLES = {
+      blink: { titre: "Fermez puis rouvrez les yeux", court: "Clignez des yeux" },
       turn_left: {
-        texte: "tournez la tête vers votre gauche",
-        tester: (v, r, s) => s._testerTurn(v, r, -1),
+        titre: "Tournez à gauche puis revenez de face",
+        court: "À gauche puis de face",
       },
       turn_right: {
-        texte: "tournez la tête vers votre droite",
-        tester: (v, r, s) => s._testerTurn(v, r, +1),
+        titre: "Tournez à droite puis revenez de face",
+        court: "À droite puis de face",
+      },
+      smile: { titre: "Souriez franchement", court: "Souriez" },
+      look_up: { titre: "Levez la tête vers le haut", court: "Levez la tête" },
+      look_down: { titre: "Baissez la tête vers le bas", court: "Baissez la tête" },
+    };
+    this.DEFIS_DISPONIBLES = [
+      "blink",
+      "turn_left",
+      "turn_right",
+      "smile",
+      "look_up",
+      "look_down",
+    ];
+
+    // --- Catalogue des défis (clés alignées sur api/services/liveness.py) ---
+    this._DEFIS = {
+      blink: {
+        texte: "fermez puis rouvrez lentement les yeux",
+        tester: (video, ref, self) => self._testerBlink(video, ref),
+      },
+      turn_left: {
+        texte: "tournez la tête vers votre gauche puis revenez de face",
+        tester: (video, ref, self) => self._testerYaw(video, ref, +1),
+      },
+      turn_right: {
+        texte: "tournez la tête vers votre droite puis revenez de face",
+        tester: (video, ref, self) => self._testerYaw(video, ref, -1),
       },
       smile: {
         texte: "souriez franchement",
-        tester: (v, r, s) => s._testerSmile(v, r),
+        tester: (video, ref, self) => self._testerSmile(video, ref),
+      },
+      look_up: {
+        texte: "levez la tête vers le haut",
+        tester: (video, ref, self) => self._testerPitch(video, ref, -1),
+      },
+      look_down: {
+        texte: "baissez la tête vers le bas",
+        tester: (video, ref, self) => self._testerPitch(video, ref, +1),
       },
     };
   }
 
-  /* ============== Mesures sur les 68 landmarks ============== */
+  /**
+   * Tire des défis pour l'inscription, quand aucun nonce serveur n'existe.
+   *
+   * L'authentification utilise toujours les défis DÉRIVÉS DU NONCE par l'API
+   * (`/api/nonce/{user_id}`). Pour l'inscription, ce tirage local sert de
+   * contrôle anti-présentation : les gestes et l'analyse passive compliquent
+   * l'usage d'une photo ou d'un écran, sans garantir le rejet de tout rejeu.
+   * Il n'est pas transmis comme preuve serveur et ne vérifie pas l'identité.
+   *
+   * Trois défis distincts parmi six ; chaque tirage comprend au moins un
+   * mouvement de tête, car seuls deux défis sont des expressions.
+   *
+   * @param {number} [nombre=3]
+   * @returns {string[]}
+   */
+  tirerDefisLocaux(nombre = 3) {
+    const cles = this.DEFIS_DISPONIBLES;
+    const melange = [...cles];
+    const hasard = new Uint32Array(1);
 
-  _d(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  }
+    for (let i = melange.length - 1; i > 0; i -= 1) {
+      if (window.crypto?.getRandomValues) {
+        window.crypto.getRandomValues(hasard);
+      } else {
+        hasard[0] = Math.floor(Math.random() * 0xffffffff);
+      }
+      const j = hasard[0] % (i + 1);
+      [melange[i], melange[j]] = [melange[j], melange[i]];
+    }
 
-  // Rapport d'ouverture d'un œil (6 points). Ouvert ≈ 0.28-0.35, fermé < 0.20.
-  _ear(eye) {
-    const h = this._d(eye[1], eye[5]) + this._d(eye[2], eye[4]);
-    const w = this._d(eye[0], eye[3]);
-    return w > 0 ? h / (2 * w) : 0;
-  }
-
-  _earMoyen(lm) {
-    return (this._ear(lm.getLeftEye()) + this._ear(lm.getRightEye())) / 2;
-  }
-
-  // Position latérale du bout du nez entre les coins extérieurs des yeux.
-  // Visage de face ≈ 0.5 ; tourner la tête écarte cette valeur de 0.5.
-  _ratioRotation(lm) {
-    const coinGauche = lm.getLeftEye()[0];
-    const coinDroit = lm.getRightEye()[3];
-    const nez = lm.getNose()[6]; // bout du nez
-    const largeur = coinDroit.x - coinGauche.x;
-    return largeur !== 0 ? (nez.x - coinGauche.x) / largeur : 0.5;
-  }
-
-  // Largeur de la bouche relative à l'écartement des yeux (augmente en souriant).
-  _ratioBouche(lm) {
-    const bouche = lm.getMouth();
-    const yeux = this._d(lm.getLeftEye()[0], lm.getRightEye()[3]);
-    return yeux > 0 ? this._d(bouche[0], bouche[6]) / yeux : 0;
+    return melange.slice(0, Math.min(nombre, melange.length));
   }
 
   /* ============== Outils ============== */
 
   _attendre(ms) {
-    return new Promise((r) => setTimeout(r, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  // Affichage des mesures en direct à l'écran (uniquement en mode DEBUG).
-  _afficherMesures(lm) {
+  _afficherMesures(frame) {
     if (!this.DEBUG || !this._onStatus) return;
-    const suffixe = lm
-      ? ` [EAR=${this._earMoyen(lm).toFixed(2)} rot=${this._ratioRotation(lm).toFixed(2)} bouche=${this._ratioBouche(lm).toFixed(2)}]`
+    const suffixe = frame
+      ? ` [yaw=${frame.pose.yaw.toFixed(3)} pitch=${frame.pose.pitch.toFixed(3)} ` +
+        `yeux=${frame.yeux.moyenne.toFixed(2)} sourire=${frame.sourire.toFixed(2)}]`
       : " [visage non détecté]";
-    this._onStatus(`Test de vie : ${this._texteCourant}${suffixe}`);
+    this._onStatus(`Test anti-photo : ${this._texteCourant}${suffixe}`);
   }
 
-  // Détection avec landmarks (le résultat contient .landmarks ET .detection.box,
-  // la boîte étant nécessaire au contrôle de continuité).
   async _detecter(video) {
-    const options = new faceapi.SsdMobilenetv1Options({
-      minConfidence: this.CONFIANCE_MIN,
-    });
-    return faceapi.detectSingleFace(video, options).withFaceLandmarks();
+    if (!window.FaceMesh) {
+      throw new Error(
+        "Moteur d'analyse faciale 3D absent : rechargez la page FaceIn.",
+      );
+    }
+    const frame = await window.FaceMesh.detecter(video);
+    // Maillage 3D léger : on ne dessine que les coordonnées déjà calculées.
+    window.FaceOverlay?.dessiner(video, frame);
+    return frame;
   }
 
-  // Échantillonne des frames pendant dureeMs ; s'arrête dès que validateur(lm) renvoie true.
-  // Contrôle AUSSI la continuité : un échange de photo devant la caméra produit un
-  // "téléport" du visage (position et/ou taille) entre deux frames consécutives.
+  /**
+   * Échantillonne des frames pendant dureeMs ; s'arrête dès que
+   * validateur(frame) renvoie true. Contrôle aussi la continuité du visage.
+   */
   async _framesPendant(video, dureeMs, validateur) {
-    const pas = 1000 / this.FPS;
-    const fin = Date.now() + dureeMs;
+    const pas = this.PAS_REFERENCE_MS;
+    const fin = Date.now() + dureeMs - this.MARGE_FIN_DEFI_MS;
     let precedente = null;
     let tPrecedente = 0;
     let discontinuites = 0;
 
     while (Date.now() < fin) {
       const t0 = Date.now();
-      const res = await this._detecter(video);
+      const frame = await this._detecter(video);
 
-      // Filtre des détections aberrantes : quand la tête est très tournée, le
-      // détecteur peut se fixer sur le bord du visage ou l'arrière-plan et
-      // produire des mesures impossibles (ex. EAR = 45). Ces frames sont
-      // ignorées comme s'il n'y avait pas de visage.
-      if (res && this._plausible(res.landmarks)) {
+      if (frame && this._plausible(frame)) {
         const dt = precedente ? t0 - tPrecedente : this.PAS_REFERENCE_MS;
-        if (!this._continuiteOk(res, precedente, dt)) {
-          discontinuites++;
+        if (!this._continuiteOk(frame, precedente, dt)) {
+          discontinuites += 1;
           if (discontinuites >= this.DISCONTINUITES_MAX) {
             throw new Error(
               "Mouvement du visage discontinu (échange de support devant la caméra ?). " +
-                "Test de vie échoué.",
+                "Test anti-photo échoué.",
             );
           }
         } else {
           discontinuites = 0;
         }
-        precedente = res;
+        precedente = frame;
         tPrecedente = t0;
 
-        const valide = validateur(res.landmarks, res);
-        this._afficherMesures(res.landmarks);
+        if (window.AntiSpoof) window.AntiSpoof.analyser(frame, video);
+
+        const valide = validateur(frame);
+        this._afficherMesures(frame);
         if (this.DEBUG) {
-          const lm = res.landmarks;
           console.log(
-            "[Liveness] EAR=" +
-              this._earMoyen(lm).toFixed(3) +
-              " rot=" +
-              this._ratioRotation(lm).toFixed(3) +
-              " bouche=" +
-              this._ratioBouche(lm).toFixed(3) +
+            "[Liveness] yaw=" +
+              frame.pose.yaw.toFixed(3) +
+              " pitch=" +
+              frame.pose.pitch.toFixed(3) +
+              " yeux=" +
+              frame.yeux.moyenne.toFixed(3) +
+              " sourire=" +
+              frame.sourire.toFixed(3) +
               (valide ? " → VALIDÉ ✔" : ""),
           );
         }
@@ -195,33 +242,33 @@ class LivenessModule {
         this._afficherMesures(null);
         if (this.DEBUG) {
           console.log(
-            res
+            frame
               ? "[Liveness] frame ignorée (mesures non plausibles)"
               : "[Liveness] aucun visage détecté sur cette frame",
           );
         }
       }
-      // Attente adaptative : la détection prend déjà 100-300 ms,
-      // on n'ajoute que le temps manquant pour viser un vrai this.FPS.
+
+      // Attente adaptative : la détection consomme déjà une partie du budget.
       const ecoule = Date.now() - t0;
       if (ecoule < pas) await this._attendre(pas - ecoule);
     }
     return false;
   }
 
-  // Le centre du visage doit rester dans un rayon de MAX_SAUT_CENTRE hauteurs de
-  // visage entre 2 frames, et sa taille ne doit pas varier brutalement.
-  // La tolérance est proportionnelle à l'écart de temps réel entre les 2 frames.
-  _continuiteOk(res, precedente, dtMs) {
+  // Le centre du visage doit rester dans un rayon de MAX_SAUT_CENTRE hauteurs
+  // de visage entre 2 frames, et sa taille ne doit pas varier brutalement.
+  _continuiteOk(frame, precedente, dtMs) {
     if (!precedente) return true;
-    const b = res.detection.box;
-    const p = precedente.detection.box;
+    const b = frame.boite;
+    const p = precedente.boite;
     const sautCentre =
       Math.hypot(
-        b.x + b.width / 2 - (p.x + p.width / 2),
-        b.y + b.height / 2 - (p.y + p.height / 2),
-      ) / p.height;
-    const sautEchelle = Math.abs(b.height - p.height) / p.height;
+        b.x + b.largeur / 2 - (p.x + p.largeur / 2),
+        b.y + b.hauteur / 2 - (p.y + p.hauteur / 2),
+      ) / Math.max(1e-6, p.hauteur);
+    const sautEchelle =
+      Math.abs(b.hauteur - p.hauteur) / Math.max(1e-6, p.hauteur);
     const tolerance = Math.max(1, dtMs / this.PAS_REFERENCE_MS);
     return (
       sautCentre <= this.MAX_SAUT_CENTRE * tolerance &&
@@ -230,117 +277,189 @@ class LivenessModule {
   }
 
   // Mesures plausibles pour un vrai visage : rejette les détections aberrantes
-  // (l'EAR réel reste < 0.55 ; le bout du nez reste ~entre les coins d'yeux).
-  _plausible(lm) {
-    const ear = this._earMoyen(lm);
-    const rot = this._ratioRotation(lm);
-    const bouche = this._ratioBouche(lm);
+  // (visage minuscule, pose impossible, blendshapes hors bornes).
+  _plausible(frame) {
+    if (!frame || !frame.landmarks || frame.landmarks.length < 468) return false;
+    const { boite, pose, yeux, sourire, boucheOuverte } = frame;
     return (
-      ear >= 0.05 &&
-      ear <= 0.55 &&
-      rot >= -0.1 &&
-      rot <= 0.9 &&
-      bouche >= 0.15 &&
-      bouche <= 1.5
+      boite.largeur > 0.04 &&
+      boite.largeur < 1.0 &&
+      boite.hauteur > 0.04 &&
+      boite.hauteur < 1.0 &&
+      pose.yaw > -0.6 &&
+      pose.yaw < 0.6 &&
+      pose.pitch > -0.25 &&
+      pose.pitch < 0.95 &&
+      Math.abs(pose.roll) < 1.2 &&
+      yeux.gauche >= 0 &&
+      yeux.gauche <= 1 &&
+      yeux.droit >= 0 &&
+      yeux.droit <= 1 &&
+      sourire >= 0 &&
+      sourire <= 1 &&
+      boucheOuverte >= 0 &&
+      boucheOuverte <= 1
     );
   }
 
-  // Calibration : moyenne des mesures sur des frames valides, visage de face.
-  // On continue d'échantillonner (jusqu'à DUREE_CALIBRATION_MAX_MS) tant qu'on
-  // n'a pas assez de frames : l'utilisateur a besoin d'un instant pour se placer.
+  /**
+   * Calibration : moyenne de la pose et des expressions sur un visage de face.
+   * Sert de référence relative : on mesure un ÉCART, pas une valeur absolue.
+   */
   async _mesurerReference(video) {
-    const pas = 1000 / this.FPS;
+    const pas = this.PAS_REFERENCE_MS;
     const nCible = Math.max(
       this.FRAMES_REFERENCE_MIN,
       Math.round(this.DUREE_REFERENCE_MS / pas),
     );
     const fin = Date.now() + this.DUREE_CALIBRATION_MAX_MS;
-    let somme = { ear: 0, rot: 0, bouche: 0 };
+    const somme = {
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      yeux: 0,
+      yeuxGauche: 0,
+      yeuxDroit: 0,
+      ear: 0,
+      sourire: 0,
+    };
     let vus = 0;
+    let dernier = null;
+    let tDernier = 0;
 
     while (vus < nCible && Date.now() < fin) {
       const t0 = Date.now();
-      const res = await this._detecter(video);
-      const lm = res ? res.landmarks : null;
-      if (lm && this._plausible(lm)) {
-        somme.ear += this._earMoyen(lm);
-        somme.rot += this._ratioRotation(lm);
-        somme.bouche += this._ratioBouche(lm);
-        vus++;
+      const frame = await this._detecter(video);
+
+      if (frame && this._plausible(frame)) {
+        const dt = dernier ? t0 - tDernier : this.PAS_REFERENCE_MS;
+        // Pendant la calibration, on exige un visage stable : un support
+        // substitué à ce moment-là produirait un saut et serait ignoré.
+        if (!this._continuiteOk(frame, dernier, dt)) {
+          dernier = frame;
+          tDernier = t0;
+        } else {
+          somme.yaw += frame.pose.yaw;
+          somme.pitch += frame.pose.pitch;
+          somme.roll += frame.pose.roll;
+          somme.yeux += frame.yeux.moyenne;
+          somme.yeuxGauche += frame.yeux.gauche;
+          somme.yeuxDroit += frame.yeux.droit;
+          somme.ear += frame.yeux.ear;
+          somme.sourire += frame.sourire;
+          vus += 1;
+          dernier = frame;
+          tDernier = t0;
+          if (window.AntiSpoof) window.AntiSpoof.analyser(frame, video);
+        }
       }
+
       const ecoule = Date.now() - t0;
       if (ecoule < pas) await this._attendre(pas - ecoule);
     }
-    if (vus < this.FRAMES_REFERENCE_MIN) {
+
+    if (vus < this.FRAMES_REFERENCE_MIN || !dernier) {
       throw new Error(
-        "Aucun visage détecté pendant la calibration du test de vie. " +
-          "Placez-vous de face, avec un bon éclairage.",
+        "Aucun visage stable détecté pendant le test anti-photo. " +
+          "Placez-vous de face, avec un bon éclairage et sans masque.",
       );
     }
+
+    // La pose neutre sert de référence à l'analyse de profondeur passive.
+    if (window.AntiSpoof) window.AntiSpoof.definirReference(dernier);
+
     return {
-      ear: somme.ear / vus,
-      rot: somme.rot / vus,
-      bouche: somme.bouche / vus,
+      yaw: somme.yaw / vus,
+      pitch: somme.pitch / vus,
+      roll: somme.roll / vus,
+      yeux: somme.yeux / vus,
+      yeuxGauche: somme.yeuxGauche / vus,
+      yeuxDroit: somme.yeuxDroit / vus,
+      yeuxEar: somme.ear / vus,
+      sourire: somme.sourire / vus,
     };
   }
 
   /* ============== Défis individuels ============== */
 
   async _testerBlink(video, ref) {
-    // Seuil adaptatif : chute relative de l'ouverture des yeux par rapport à la référence.
-    const seuilFerme = Math.min(
-      this.SEUIL_EAR_CLIGNEMENT,
-      ref.ear * this.RATIO_EAR_FERME,
-    );
-    const seuilOuvert = ref.ear * this.RATIO_EAR_OUVERT;
     let ferme = false;
-
-    // Un vrai clignement = yeux fermés PUIS rouverts, sans que la tête ne bouge
-    // franchement (anti-photo pivotée). Exiger la réouverture évite aussi qu'un
-    // simple bruit de landmarks valide le défi.
-    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (lm) => {
-      const ear = this._earMoyen(lm);
+    const referenceGauche = ref.yeuxGauche ?? ref.yeux;
+    const referenceDroite = ref.yeuxDroit ?? ref.yeux;
+    const referenceOuverture = ref.yeuxEar;
+    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (frame) => {
+      const ouverture = frame.yeux.ear;
+      const scoreGauche = (frame.yeux.gauche - referenceGauche) /
+        Math.max(0.3, 1 - referenceGauche);
+      const scoreDroit = (frame.yeux.droit - referenceDroite) /
+        Math.max(0.3, 1 - referenceDroite);
+      const scoreRelatif = (scoreGauche + scoreDroit) / 2;
+      const scoreOuverture = referenceOuverture > 0
+        ? (referenceOuverture - ouverture) / Math.max(0.08, referenceOuverture * 0.5)
+        : scoreRelatif;
+      const fermeture = Math.max(scoreRelatif, scoreOuverture);
       const stable =
-        Math.abs(this._ratioRotation(lm) - ref.rot) <=
-          this.STABILITE_ROT_BLINK &&
-        Math.abs(this._ratioBouche(lm) - ref.bouche) <=
-          ref.bouche * this.STABILITE_BOUCHE_BLINK;
+        Math.abs(frame.pose.yaw - ref.yaw) <= this.TOLERANCE_POSE_BLINK &&
+        Math.abs(frame.pose.pitch - ref.pitch) <= this.TOLERANCE_POSE_BLINK;
       if (!stable) {
         ferme = false; // la tête a bougé : on repart de zéro
         return false;
       }
-      if (ear < seuilFerme) ferme = true; // yeux fermés détectés
-      return ferme && ear >= seuilOuvert; // puis rouverts => clignement validé
+      if (fermeture >= this.SEUIL_OEIL_FERME) ferme = true;
+      return ferme && fermeture <= this.SEUIL_OEIL_OUVERT;
     });
   }
 
-  async _testerTurn(video, ref, sens) {
-    // Cible : le rapport doit franchir ref.rot ± SEUIL_ROTATION dans la
-    // direction attendue. delta donne ET la cible ET le sens de comparaison
-    // (comparer avec `sens` seul inverserait le défi).
-    const delta = this.SENS_ROTATION * sens;
-    const cible = ref.rot + delta * this.SEUIL_ROTATION;
+  async _testerYaw(video, ref, sens) {
+    // sens = +1 : le nez part vers la droite de l'image (gauche du sujet).
+    // Le geste doit dépasser le seuil, rester stable, puis revenir près du neutre.
+    const cible = ref.yaw + sens * this.SEUIL_YAW;
+    let phase = "tour";
     let consecutives = 0;
-    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (lm) => {
-      const r = this._ratioRotation(lm);
-      const atteint = delta > 0 ? r >= cible : r <= cible;
+    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (frame) => {
+      const ecart = frame.pose.yaw - ref.yaw;
+      if (phase === "tour") {
+        const atteint = sens > 0 ? frame.pose.yaw >= cible : frame.pose.yaw <= cible;
+        consecutives = atteint ? consecutives + 1 : 0;
+        if (consecutives >= this.FRAMES_STABLES_YAW) {
+          phase = "retour";
+          consecutives = 0;
+        }
+        return false;
+      }
+
+      const revenu = Math.abs(ecart) <= this.SEUIL_RETOUR_YAW;
+      consecutives = revenu ? consecutives + 1 : 0;
+      return consecutives >= this.FRAMES_STABLES_RETOUR_YAW;
+    });
+  }
+
+  async _testerPitch(video, ref, sens) {
+    // sens = -1 : tête levée (le nez remonte vers la ligne des yeux).
+    // sens = +1 : tête baissée (le nez descend sous la ligne des yeux).
+    const delta = sens;
+    const cible = ref.pitch + delta * this.SEUIL_PITCH;
+    let consecutives = 0;
+    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (frame) => {
+      const pitch = frame.pose.pitch;
+      const atteint = delta > 0 ? pitch >= cible : pitch <= cible;
       consecutives = atteint ? consecutives + 1 : 0;
-      return consecutives >= this.FRAMES_ROTATION;
+      return consecutives >= this.FRAMES_STABLES;
     });
   }
 
   async _testerSmile(video, ref) {
-    const cible = ref.bouche * this.GAIN_SOURIRE;
-    // DURCISSEMENT anti-support-plat : un VRAI sourire rétrécit légèrement
-    // les yeux (les joues montent — visible dans nos mesures réelles :
-    // EAR 0.316 → 0.276 en souriant). Déplacer une photo change le rapport
-    // de bouche mais laisse l'EAR constant → rejet.
-    return this._framesPendant(
-      video,
-      this.DUREE_MAX_DEFI_MS,
-      (lm) =>
-        this._ratioBouche(lm) >= cible && this._earMoyen(lm) <= ref.ear * 0.95,
-    );
+    const cibleRelatif = ref.sourire + this.SEUIL_SOURIRE;
+    const cible = Math.max(this.SEUIL_SOURIRE_ABS, cibleRelatif);
+    let consecutives = 0;
+    return this._framesPendant(video, this.DUREE_MAX_DEFI_MS, (frame) => {
+      // Un vrai sourire s'accompagne souvent d'un léger plissement des yeux.
+      // On ne l'exige pas (certaines personnes sourient sans plisser), mais
+      // l'analyse passive de profondeur/mouvement reste active.
+      const atteint = frame.sourire >= cible;
+      consecutives = atteint ? consecutives + 1 : 0;
+      return consecutives >= this.FRAMES_STABLES;
+    });
   }
 
   /* ============== Orchestrateur ============== */
@@ -348,65 +467,106 @@ class LivenessModule {
   /**
    * Exécute la liste de défis imposée par le serveur.
    * @param {HTMLVideoElement} video
-   * @param {string[]} defis - clés tirées par l'API (ex: ["blink", "smile"])
+   * @param {string[]} defis - clés tirées par l'API (ex: ["look_up", "smile"])
    * @param {Object} callbacks - { onStatus(message), onErreur(message) }
    * @returns {Promise<Array<{type: string, debut_ms: number, fin_ms: number}>>}
-   *   Rapport d'exécution transmis à /api/authenticate (lié à la session par le
-   *   serveur ; il ne constitue PAS à lui seul une preuve d'exécution réelle).
+   *   Rapport d'exécution transmis à /api/authenticate. Les mesures passives
+   *   sont exposées séparément dans `dernierRapportAntiSpoof`.
    * @throws {Error} si un défi n'est pas exécuté dans le délai imparti
    */
   async executerDefis(video, defis, callbacks = {}) {
     const onStatus = callbacks.onStatus || (() => {});
     const onErreur = callbacks.onErreur || (() => {});
     this._onStatus = onStatus;
+    this._onCalibrating = callbacks.onCalibrating || (() => {});
+    this._onChallenge = callbacks.onChallenge || (() => {});
+    this._onChallengeDone = callbacks.onChallengeDone || (() => {});
+    this.dernierRapportAntiSpoof = null;
 
-    if (typeof faceapi === "undefined") {
-      throw new Error("face-api.js n'est pas chargé : test de vie impossible.");
+    if (!video) {
+      throw new Error("Flux caméra indisponible : test de vie impossible.");
+    }
+    if (window.AntiSpoof) window.AntiSpoof.reset();
+
+    onStatus("Test anti-photo : chargement de l'analyse 3D...");
+    try {
+      await window.FaceMesh.init();
+    } catch (erreur) {
+      // Le détail technique reste en console : l'interface n'affiche qu'une
+      // consigne courte et actionnable.
+      console.error("[Liveness] Chargement MediaPipe impossible :", erreur);
+      throw new Error(
+        "Moteur d'analyse 3D indisponible. Vérifiez votre connexion puis réessayez.",
+      );
     }
 
-    onStatus("Test de vie : placez-vous de face, regardez la caméra...");
+    onStatus("Test anti-photo : placez-vous de face, regardez la caméra...");
+    this._onCalibrating();
 
     // 1. Calibration des mesures de référence
     const ref = await this._mesurerReference(video);
     if (this.DEBUG) {
       console.log(
-        `[Liveness] Référence calibrée : EAR=${ref.ear.toFixed(3)} ` +
-          `rot=${ref.rot.toFixed(3)} bouche=${ref.bouche.toFixed(3)}`,
+        `[Liveness] Référence calibrée : yaw=${ref.yaw.toFixed(3)} ` +
+          `pitch=${ref.pitch.toFixed(3)} yeux=${ref.yeux.toFixed(3)} ` +
+          `sourire=${ref.sourire.toFixed(3)}`,
       );
     }
 
     // 2. Exécution séquentielle des défis imposés par le serveur
     const rapport = [];
-    for (const cle of defis) {
+    for (let index = 0; index < defis.length; index += 1) {
+      const cle = defis[index];
       const defi = this._DEFIS[cle];
       if (!defi) {
         // Le serveur exige la liste exacte : un défi inconnu ne peut pas être ignoré
-        throw new Error(`Défi de vie non pris en charge par ce client : « ${cle} ».`);
+        throw new Error(`Défi anti-photo non pris en charge par ce client : « ${cle} ».`);
       }
       this._texteCourant = defi.texte;
-      onStatus(`Test de vie : ${defi.texte}`);
+      // Le scanner reçoit l'étape structurée (compteur + glyphe) avant le
+      // message de statut, qui ne doit pas écraser cette consigne.
+      this._onChallenge(cle, index, defis.length);
+      onStatus(`Test anti-photo : ${defi.texte}`);
+      const dureeDemonstration = Number(window.CONFIG?.GLYPH_DEMO_MS ?? 1800);
+      await this._attendre(
+        Number.isFinite(dureeDemonstration) ? Math.max(0, dureeDemonstration) : 1800,
+      );
       const debut = Date.now();
       const reussi = await defi.tester(video, ref, this);
       if (!reussi) {
         onErreur(
-          `Défi non exécuté dans les ${this.DUREE_MAX_DEFI_MS / 1000} s : « ${defi.texte} »`,
+          `Geste non réalisé dans les ${this.DUREE_MAX_DEFI_MS / 1000} s : « ${defi.texte} »`,
         );
         throw new Error(
-          `Test de vie échoué : « ${defi.texte} ». ` +
-            "Authentification refusée (protection anti-photo).",
+          `Test anti-photo échoué : « ${defi.texte} ». ` +
+            "Recommencez en suivant la flèche et en laissant votre visage dans le cadre.",
         );
       }
       rapport.push({ type: cle, debut_ms: debut, fin_ms: Date.now() });
+      this._onChallengeDone(cle, index, defis.length);
     }
 
-    // Petite pause : l'utilisateur vient d'exécuter les défis (tête tournée,
-    // visage rapproché...) et doit se replacer de face avant l'extraction du
-    // descripteur — sinon la capture échoue ("Aucun visage détecté").
-    onStatus(
-      "Test de vie réussi ✔ — replacez-vous de face devant la caméra...",
-    );
-    await this._attendre(2000);
-    onStatus("Test de vie réussi ✔");
+    // 3. Verdict de l'analyse passive (texture, profondeur, mouvement)
+    if (!window.AntiSpoof) {
+      throw new Error(
+        "Module anti-falsification absent : mettez à jour votre client FaceIn.",
+      );
+    }
+    const verdict = window.AntiSpoof.verifier(defis);
+    if (!verdict.accepte) {
+      onErreur(verdict.raison);
+      throw new Error(verdict.raison);
+    }
+    this.dernierRapportAntiSpoof = window.AntiSpoof.rapport();
+    if (this.DEBUG) {
+      console.log("[Liveness] Anti-spoof :", this.dernierRapportAntiSpoof);
+    }
+
+    // Petite pause : l'utilisateur vient d'exécuter les défis et doit se
+    // replacer de face avant l'extraction du descripteur.
+    onStatus("Test anti-photo réussi ✔ — replacez-vous de face devant la caméra...");
+    await this._attendre(1800);
+    onStatus("Test anti-photo réussi ✔");
     this._onStatus = null;
     return rapport;
   }

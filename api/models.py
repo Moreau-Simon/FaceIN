@@ -14,6 +14,7 @@ BN254_FIELD_ORDER = (
 )
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
+EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$")
 
 
 def validate_user_id_format(value: str) -> str:
@@ -56,6 +57,7 @@ def validate_bn254_element(value: str, field_name: str = "commitment") -> str:
 # =====================================================================
 class RegisterRequest(BaseModel):
     user_id: str = Field(..., description="Identifiant unique de l'utilisateur (3 à 64 caractères)")
+    email: str = Field(..., max_length=254, description="Adresse e-mail du compte")
     commitment: str = Field(
         ...,
         description="Empreinte Poseidon de référence dans le corps fini BN254",
@@ -65,6 +67,14 @@ class RegisterRequest(BaseModel):
     @classmethod
     def check_user_id(cls, v: str) -> str:
         return validate_user_id_format(v)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if len(cleaned) > 254 or not EMAIL_REGEX.fullmatch(cleaned):
+            raise ValueError("L'adresse e-mail n'est pas valide.")
+        return cleaned
 
     @field_validator("commitment")
     @classmethod
@@ -115,12 +125,34 @@ class DefiExecute(BaseModel):
     fin_ms: int = Field(..., ge=0, description="Horodatage client de la réussite du défi (ms)")
 
 
+class AntiSpoofReport(BaseModel):
+    """
+    Mesures passives anti-falsification produites par le client.
+
+    Ces scores ne constituent pas une preuve cryptographique (le client peut les
+    forger) : ils servent de défense en profondeur et de journal d'audit. Le
+    serveur rejette les valeurs aberrantes ou incompatibles avec un vrai visage.
+    """
+
+    score: float = Field(..., ge=0, le=1, description="Score global de naturel (1 = visage réel)")
+    texture: float = Field(0.0, ge=0, le=1, description="Texture de peau / absence d'écran ou d'impression")
+    profondeur: float = Field(0.0, ge=0, le=1, description="Cohérence 3D du visage pendant les mouvements")
+    mouvement: float = Field(0.0, ge=0, le=1, description="Mouvement vivant entre les frames")
+    ecran: float = Field(0.0, ge=0, le=1, description="Probabilité de recapture d'écran (moiré, grille, saturation)")
+    frames: int = Field(..., ge=0, description="Nombre de frames analysées")
+    alertes: List[str] = Field(default_factory=list, description="Signaux faibles détectés (audit)")
+
+
 class LivenessReport(BaseModel):
     """Rapport d'exécution des défis : lié à la session, mais produit par le navigateur."""
 
     expires_at: int = Field(..., ge=0, description="Expiration reçue avec le nonce")
     jeton: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$", description="defis_jeton reçu avec le nonce")
     defis: List[DefiExecute] = Field(..., min_length=1, max_length=16)
+    anti_spoof: Optional[AntiSpoofReport] = Field(
+        None,
+        description="Mesures passives anti-falsification (obligatoires pour les clients à jour)",
+    )
 
 
 # =====================================================================

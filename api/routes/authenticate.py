@@ -6,7 +6,9 @@ et consulte le réseau de pairs gRPC pour le consensus distribué.
 
 Architecture nonce :
 - Le nonce est géré UNIQUEMENT par les nœuds gRPC (autorité unique).
-- L'API ne stocke PAS le nonce et ne l'appelle PAS verify_nonce() localement.
+- L'API ne stocke jamais le nonce brut ; seul son condensat SHA-256 est conservé
+  pour les métriques du backoffice.
+- L'API ne valide pas le nonce localement : sa consommation reste côté nœud.
 - La consommation du nonce est ATOMIQUE dans VerifierPreuve() côté nœud :
   vérification propriétaire + service_cible + expiry AVANT suppression.
 - L'API valide uniquement le FORMAT du nonce (64 hex chars) avant l'envoi gRPC.
@@ -21,8 +23,10 @@ Contrôles de présence (chantier 11) :
 """
 
 import json
+from functools import wraps
+import hashlib
 import logging
-from typing import Optional
+from typing import Any, Callable, Optional
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
@@ -35,6 +39,8 @@ try:
         get_commitment,
         get_webauthn_credentials,
         is_service_authorized,
+        consume_admin_nonce_metric,
+        get_store,
         update_webauthn_sign_count,
     )
     from services.webauthn_service import ErreurWebAuthn, verifier_assertion
@@ -53,6 +59,8 @@ except ImportError:
         get_commitment,
         get_webauthn_credentials,
         is_service_authorized,
+        consume_admin_nonce_metric,
+        get_store,
         update_webauthn_sign_count,
     )
     from api.services.webauthn_service import ErreurWebAuthn, verifier_assertion
@@ -78,6 +86,70 @@ def _refus(raison: str, message: str) -> AuthenticateResponse:
         raison_refus=raison,
         message=message,
     )
+
+
+def _auditer_authentification(
+    handler: Callable[..., AuthenticateResponse],
+) -> Callable[..., AuthenticateResponse]:
+    @wraps(handler)
+    def wrapped(
+        payload: AuthenticateRequest,
+        request: Optional[Request] = None,
+    ) -> AuthenticateResponse:
+        nonce_digest = hashlib.sha256(payload.nonce.strip().encode("utf-8")).hexdigest()
+        consume_admin_nonce_metric(nonce_digest, payload.user_id.strip())
+        if request is not None:
+            request.state.backoffice_node = "gateway"
+            request.state.backoffice_node_votes = {}
+
+        try:
+            response = handler(payload, request)
+        except HTTPException as exc:
+            _record_authentication_event(
+                user_id=payload.user_id.strip(),
+                result="refuse",
+                reason=str(exc.detail),
+                request=request,
+            )
+            raise
+
+        _record_authentication_event(
+            user_id=payload.user_id.strip(),
+            result="accepte" if response.authenticated else "refuse",
+            reason=response.raison_refus or response.reason or "",
+            request=request,
+        )
+        return response
+
+    return wrapped
+
+
+def _record_authentication_event(
+    user_id: str,
+    result: str,
+    reason: str,
+    request: Optional[Request],
+) -> None:
+    node = getattr(request.state, "backoffice_node", "gateway") if request else "gateway"
+    node_votes = (
+        getattr(request.state, "backoffice_node_votes", {})
+        if request
+        else {}
+    )
+    try:
+        get_store().record_authentication_event(
+            user_id=user_id,
+            result=result,
+            reason=reason,
+            node=node,
+            node_votes=node_votes,
+        )
+    except Exception as exc:
+        logger.exception("Impossible de persister l'événement d'authentification.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le journal d'authentification est temporairement indisponible.",
+        ) from exc
 
 
 def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -> Optional[AuthenticateResponse]:
@@ -139,6 +211,7 @@ def _mask_commitment(comm: Optional[str]) -> str:
         "et émission d'un jeton JWT."
     ),
 )
+@_auditer_authentification
 def authenticate(payload: AuthenticateRequest, request: Request = None) -> AuthenticateResponse:
     user_id = payload.user_id.strip()
     nonce = payload.nonce.strip()
@@ -234,6 +307,9 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
     except Exception as exc:
         logger.error("[%s] Erreur de communication avec le réseau gRPC : %s", user_id, type(exc).__name__)
         consensus_result = {"consensus": False, "majority": "0/3", "reason": "Erreur réseau gRPC"}
+    if request is not None:
+        request.state.backoffice_node = consensus_result.get("initiator") or "gateway"
+        request.state.backoffice_node_votes = consensus_result.get("votes", {})
 
     if not consensus_result.get("consensus", False):
         logger.warning(

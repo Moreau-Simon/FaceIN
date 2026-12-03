@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 try:
     from models import HealthResponse  # noqa: E402
+    from routes.admin import router as admin_router  # noqa: E402
     from routes.account import router as account_router  # noqa: E402
     from routes.authenticate import router as authenticate_router  # noqa: E402
     from routes.nonce import router as nonce_router  # noqa: E402
@@ -40,6 +41,7 @@ try:
     )
 except ImportError:
     from api.models import HealthResponse  # noqa: E402
+    from api.routes.admin import router as admin_router  # noqa: E402
     from api.routes.account import router as account_router  # noqa: E402
     from api.routes.authenticate import router as authenticate_router  # noqa: E402
     from api.routes.nonce import router as nonce_router  # noqa: E402
@@ -201,6 +203,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 app.include_router(register_router, prefix="/api", tags=["Enregistrement"])
 app.include_router(nonce_router, prefix="/api", tags=["Nonce"])
 app.include_router(authenticate_router, prefix="/api", tags=["Authentification"])
+app.include_router(admin_router, prefix="/api/admin", tags=["Administration"])
 app.include_router(webauthn_router, prefix="/api", tags=["Passkeys"])
 app.include_router(account_router, prefix="/api", tags=["Compte"])
 
@@ -257,7 +260,12 @@ def health_check():
 # Service du frontend de démonstration partenaire (port 8000 unifié)
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 PARTNER_DEMO_DIR = os.path.join(PROJECT_ROOT, "partner-demo")
+BACKOFFICE_DIR = os.path.join(PROJECT_ROOT, "backoffice")
+if not os.path.isdir(BACKOFFICE_DIR):
+    BACKOFFICE_DIR = os.path.join(BASE_DIR, "backoffice")
 
+if os.path.isdir(BACKOFFICE_DIR):
+    app.mount("/backoffice", StaticFiles(directory=BACKOFFICE_DIR, html=True), name="backoffice")
 if os.path.isdir(PARTNER_DEMO_DIR):
     app.mount("/demo", StaticFiles(directory=PARTNER_DEMO_DIR, html=True), name="partner-demo-alias")
     app.mount("/", StaticFiles(directory=PARTNER_DEMO_DIR, html=True), name="partner-demo")

@@ -52,9 +52,10 @@ class StorageManager {
      * Enregistre le vecteur de référence pour un utilisateur sous forme de Float64Array
      * @param {string} userId - Identifiant pseudo de l'utilisateur
      * @param {Float32Array|Float64Array|number[]} vector - Vecteur 128D de référence
+     * @param {{email?: string}} [profil] - Données de contact locales (jamais envoyées)
      * @returns {Promise<boolean>} Résout à true si la sauvegarde a réussi
      */
-    async saveVector(userId, vector) {
+    async saveVector(userId, vector, profil = {}) {
         const db = await this.init();
 
         return new Promise((resolve, reject) => {
@@ -77,6 +78,10 @@ class StorageManager {
                 vector: float64Vector,
                 dateEnregistrement: new Date().toISOString()
             };
+            // L'e-mail reste local : il sert de contact sur cet appareil et
+            // n'est jamais inclus dans l'engagement envoyé à l'API.
+            const email = String(profil.email ?? '').trim().toLowerCase();
+            if (email) record.email = email;
 
             const request = store.put(record);
 
@@ -119,6 +124,40 @@ class StorageManager {
 
             request.onerror = (event) => {
                 reject(new Error(`Erreur lors de la récupération du vecteur: ${event.target.error?.message || event.target.error}`));
+            };
+        });
+    }
+
+    /**
+     * Résout une adresse e-mail vers son identifiant public local.
+     * Les e-mails restent exclusivement dans IndexedDB sur cet appareil.
+     * @param {string} email
+     * @returns {Promise<string|null>}
+     */
+    async getUserIdByEmail(email) {
+        const normalizedEmail = String(email ?? '').trim().toLowerCase();
+        if (!normalizedEmail) {
+            throw new Error("L'adresse e-mail est requise.");
+        }
+
+        const db = await this.init();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([this.storeName], 'readonly');
+            const request = transaction.objectStore(this.storeName).getAll();
+
+            request.onsuccess = (event) => {
+                const matches = event.target.result.filter(
+                    (record) => String(record.email ?? '').trim().toLowerCase() === normalizedEmail,
+                );
+                if (matches.length > 1) {
+                    reject(new Error("Cette adresse e-mail correspond à plusieurs comptes locaux."));
+                    return;
+                }
+                resolve(matches[0]?.userId ?? null);
+            };
+
+            request.onerror = (event) => {
+                reject(new Error(`Erreur lors de la recherche du compte local: ${event.target.error?.message || event.target.error}`));
             };
         });
     }

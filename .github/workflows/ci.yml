@@ -706,10 +706,12 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      # Même serveur que le service « client_api » de docker-compose.yml
+      # Même serveur que le service « client_api » de docker-compose.yml :
+      # serve.py ajoute Cache-Control: no-cache, sans quoi Safari peut exécuter
+      # une ancienne copie des scripts après une mise à jour.
       - name: Démarrer les serveurs statiques
         run: |
-          if [ -d client_api ]; then (cd client_api && python -m http.server 3000 > /tmp/client_api.log 2>&1 &); fi
+          if [ -d client_api ]; then (cd client_api && python serve.py 3000 > /tmp/client_api.log 2>&1 &); fi
           if [ -d partner-demo ]; then (cd partner-demo && python -m http.server 3001 > /tmp/partner.log 2>&1 &); fi
           sleep 2
 
@@ -722,6 +724,10 @@ jobs:
           }
           if [ -d client_api ]; then
             verifier http://localhost:3000/
+            # Sans cet en-tête, Safari peut garder un ancien client en cache.
+            curl -sI http://localhost:3000/index.html | tr -d '\r' \
+              | grep -qi '^cache-control: no-cache' \
+              || { echo "Cache-Control: no-cache absent"; exit 1; }
             for fichier in $(git ls-files 'client_api/js/*.js' 'client_api/css/*.css' 'client_api/circuit/*' 'client_api/models/*'); do
               verifier "http://localhost:3000/${fichier#client_api/}"
             done

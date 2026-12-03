@@ -118,6 +118,7 @@ services:
       - no-new-privileges:true
     environment:
       - STORE_BACKEND=postgres
+      - BACKOFFICE_ADMIN_TOKEN=${BACKOFFICE_ADMIN_TOKEN:-}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
       - JWT_ENV=${JWT_ENV:-development}
       - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
@@ -151,7 +152,9 @@ services:
     working_dir: /app
     volumes:
       - ./client_api:/app:ro
-    command: python -m http.server 3000
+    # serve.py ajoute Cache-Control: no-cache : sans cela, Safari peut garder
+    # une ancienne version des scripts après une mise à jour.
+    command: python serve.py 3000
     ports:
       - "3000:3000"
     networks:
