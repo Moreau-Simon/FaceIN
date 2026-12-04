@@ -221,13 +221,22 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Node.js / NPM
+# Les package-lock.json sont versionnés : « npm ci » (CI, Docker) les exige.
 node_modules/
-package-lock.json
 npm-debug.log*
+
+# Fichiers système et outils locaux
+.DS_Store
+.embold/
+
+# Binaires circom téléchargés pour un poste (installer circom 2.x localement)
+circuits/circom-*.tar.gz
 
 # ZKP / Circom gros fichiers & clés privées
 circuits/build/
 circuits/*.ptau
+# Powers of Tau partagé : requis par scripts/generate_test_zkp_artifacts.sh (CI)
+!circuits/pot15_final.ptau
 circuits/*.zkey
 circuits/test/witness.wtns
 circuits/test/proof.json
