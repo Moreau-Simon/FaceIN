@@ -1,0 +1,152 @@
+# Surcharge Docker Compose pour l'environnement de PRODUCTION.
+# Usage : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# La supervision est ajoutée automatiquement : les proxies Docker et lecture seule
+# sont étendus depuis docker-compose.monitoring.yml; MONITORING_DB_PASSWORD est requis.
+#
+# Exigences :
+# - Toutes les variables sensibles (POSTGRES_PASSWORD, REPLICATION_PASSWORD,
+#   APP_DB_PASSWORD, JWT_SECRET_KEY, FACEIN_CHALLENGE_SECRET, MONITORING_DB_PASSWORD) et WebAuthn
+#   sont obligatoires.
+# - PostgreSQL n'est accessible que via HAProxy.
+# - Aucun mode mock ZKP n'est autorisé : FACEIN_ENV=production fait refuser le
+#   démarrage de l'API et des nœuds si MOCK_ZKP_VERIFICATION est actif.
+# - Les votes de consensus ne sont jamais simulés (aucun chemin de simulation dans le code).
+# - La CA et les certificats doivent être générés hors dépôt Git (voir
+#   scripts/creation_cert_nginx.sh pour NGINX et nodes/README.md pour les nœuds).
+
+services:
+  # Supervision obligatoire : définition unique dans docker-compose.monitoring.yml,
+  # reprise ici pour que la production ne puisse pas démarrer sans docker-proxy.
+  docker-proxy:
+    extends:
+      file: docker-compose.monitoring.yml
+      service: docker-proxy
+
+  monitoring-readonly-proxy:
+    extends:
+      file: docker-compose.monitoring.yml
+      service: monitoring-readonly-proxy
+    environment:
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+
+  # Seul NGINX est exposé sur les interfaces de VM1. PostgreSQL, HAProxy, l'API
+  # et les nœuds ne publient aucun port : la supervision les lit via la passerelle.
+  nginx:
+    ports: !override
+      - "80:80"
+      - "443:443"
+
+  haproxy:
+    security_opt:
+      - no-new-privileges:true
+
+  pg-1:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis en production}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis en production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
+    security_opt:
+      - no-new-privileges:true
+
+  pg-2:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis en production}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis en production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
+    security_opt:
+      - no-new-privileges:true
+
+  pg-3:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis en production}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis en production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
+    security_opt:
+      - no-new-privileges:true
+
+  node-a:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  node-b:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  node-c:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - STORE_BACKEND=postgres
+      - JWT_ENV=production
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis en production}
+      - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
+      - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+      - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:?FACEIN_CHALLENGE_SECRET requis en production}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:?WEBAUTHN_RP_ID requis en production}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:?WEBAUTHN_ORIGINS (https) requis en production}
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+      - DATABASE_URL=postgresql://${APP_DB_USER:-facein_app}:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_HOST=haproxy
+      - DB_PORT=5000
+      - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_USER=${APP_DB_USER:-facein_app}
+      - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}
+    # security_opt no-new-privileges déjà défini dans docker-compose.yml
+
+  api-2:
+    restart: unless-stopped
+    environment:
+      - FACEIN_ENV=production
+      - STORE_BACKEND=postgres
+      - JWT_ENV=production
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis en production}
+      - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
+      - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+      - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:?FACEIN_CHALLENGE_SECRET requis en production}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:?WEBAUTHN_RP_ID requis en production}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:?WEBAUTHN_ORIGINS (https) requis en production}
+      - MOCK_ZKP_VERIFICATION=false
+      - TLS_ENABLED=true
+      - DATABASE_URL=postgresql://${APP_DB_USER:-facein_app}:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_HOST=haproxy
+      - DB_PORT=5000
+      - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
+      - DB_USER=${APP_DB_USER:-facein_app}
+      - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}
+    # security_opt no-new-privileges déjà défini dans docker-compose.yml
+
+networks:
+  reseau-supervision:
+    driver: bridge

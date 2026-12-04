@@ -1,0 +1,1109 @@
+# ==============================================================================
+# FaceIN — Intégration continue
+# ==============================================================================
+# Un seul workflow pour tout le projet. Les jobs sont regroupés par domaine :
+#
+# Commun
+#   detect               Composants présents (api/, circuits/)
+#   lint                 flake8 (erreurs bloquantes) sur api/, scripts/ et nodes/,
+#                        shellcheck sur les scripts du dépôt
+#   compose              docker-compose.yml et surcharge de production (aucune
+#                        simulation active en production)
+#   audit                pip-audit et npm audit (informatif, non bloquant)
+#
+# Backend (API Gateway, circuit ZKP, stack complète)
+#   tests-api            api/tests hors Groth16 + tests du store mémoire
+#   tests-zkp-reel       Preuves Groth16 réelles (cérémonie de TEST jetable) et
+#                        cohérence des clés livrées dans le dépôt
+#   circuits             Compilation du circuit, setup Groth16, npm test ; publie
+#                        la clé de vérification, le WASM et la zkey produits
+#   docker-e2e           Stack Docker complète construite avec les clés du job
+#                        circuits, puis parcours d'authentification réel
+#
+# Base de données (PostgreSQL)
+#   bd-schema            Schéma sur base vide, réapplication (idempotence),
+#                        tables et migrations, absence d'instruction destructive
+#   bd-store             Tests du store sur un PostgreSQL 16 réel
+#   bd-persistance       Données conservées après redémarrage du conteneur
+#
+# Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
+#   front-syntaxe-js     node --check sur tous les modules JavaScript
+#   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
+#   front-references     Fichiers référencés par les pages HTML et config.js ;
+#                        avertissement pour les ressources CDN sans SRI
+#   front-serveur        Pages et ressources réellement servies en HTTP
+#
+# Réseau (nœuds de vérification gRPC)
+#   reseau-config        noeuds.yaml chargé par config.py, compilation des .proto
+#   reseau-tests-noeuds  nodes/node/tests, avec couverture
+#   reseau-certificats   Certificats de test : SAN, usages, expiration de la CA
+#   reseau-docker        3 nœuds réels en mTLS : health checks, heartbeats,
+#                        détection de la panne d'un nœud
+#
+# Aucune simulation positive : aucun job n'active MOCK_ZKP_VERIFICATION.
+# Les clés ZKP de docker-e2e sont des clés de CI (cérémonie à un seul
+# contributeur) : elles ne remplacent jamais des clés de production.
+# Toutes les bases de données sont éphémères.
+# ==============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: ["main", "develop", "gestion_backend", "HA"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"     # version des images Docker (python:3.12-slim)
+  NODE_VERSION: "20"
+  CIRCOM_VERSION: "v2.1.9"
+  FLAKE8_VERSION: "7.3.0"
+  POSTGRES_IMAGE: "postgres:16-alpine"   # même image que docker-compose.yml
+
+jobs:
+  # ===========================================================================
+  # Commun
+  # ===========================================================================
+  detect:
+    name: Détection des composants
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      api: ${{ steps.composants.outputs.api }}
+      circuits: ${{ steps.composants.outputs.circuits }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Identifier les dossiers présents
+        id: composants
+        run: |
+          for dossier in api circuits; do
+            if [ -d "$dossier" ]; then valeur=true; else valeur=false; fi
+            echo "${dossier}=${valeur}" >> "$GITHUB_OUTPUT"
+          done
+
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint Python et shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: flake8 (erreurs bloquantes)
+        run: |
+          pip install "flake8==${FLAKE8_VERSION}"
+          cibles=""
+          for dossier in api scripts nodes; do
+            if [ -d "$dossier" ]; then cibles="$cibles $dossier"; fi
+          done
+          if [ -z "$cibles" ]; then echo "Rien à analyser."; exit 0; fi
+          # shellcheck disable=SC2086
+          flake8 $cibles --count --select=E9,F63,F7,F82 --show-source --statistics \
+            --exclude="*_pb2.py,*_pb2_grpc.py,node_modules"
+
+      - name: shellcheck
+        run: |
+          fichiers=$(git ls-files 'scripts/*.sh' 'circuits/*.sh' 'circuits/test/*.sh' \
+            ':!:**/node_modules/**')
+          if [ -n "$fichiers" ]; then
+            # shellcheck disable=SC2086
+            shellcheck --severity=error $fichiers
+          fi
+
+  # ---------------------------------------------------------------------------
+  compose:
+    name: Configuration Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # Secrets sans valeur par défaut : la configuration doit être refusée sans
+      # eux, puis acceptée avec des valeurs factices.
+      - name: docker-compose.yml (développement)
+        run: |
+          if docker compose config --quiet 2> /tmp/erreur.log; then
+            echo "::error::docker-compose.yml accepte de démarrer sans ses secrets obligatoires."
+            exit 1
+          fi
+          echo "Refus attendu sans secrets : $(head -1 /tmp/erreur.log)"
+          POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
+          APP_DB_PASSWORD=ci-factice-app \
+          FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
+            docker compose config --quiet
+          echo "Configuration de développement valide."
+
+      - name: docker-compose.monitoring.yml (supervision Zabbix)
+        env:
+          POSTGRES_PASSWORD: ci-factice
+          REPLICATION_PASSWORD: ci-factice-repl
+          APP_DB_PASSWORD: ci-factice-app
+          FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          MONITORING_DB_PASSWORD: ci-factice-monitor
+        run: |
+          # Seuls nginx et les proxies publient, et uniquement depuis un réseau non
+          # interne (Docker ignore la publication sur un réseau « internal »).
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --format json \
+            | python3 monitoring/zabbix/scripts/verifier_exposition.py dev
+
+      # Variables factices : vérifie seulement que la surcharge de production est
+      # valide, qu'aucune variable obligatoire n'y manque, qu'aucune simulation
+      # n'y est active et que la supervision y est ajoutée automatiquement.
+      - name: docker-compose.prod.yml (production)
+        if: hashFiles('docker-compose.prod.yml') != ''
+        env:
+          POSTGRES_DB: facein
+          POSTGRES_USER: facein
+          POSTGRES_PASSWORD: ci-factice
+          REPLICATION_PASSWORD: ci-factice-repl
+          APP_DB_PASSWORD: ci-factice-app
+          JWT_SECRET_KEY: ci-factice-0123456789abcdef0123456789abcdef
+          FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          WEBAUTHN_RP_ID: facein.example
+          WEBAUTHN_ORIGINS: https://facein.example
+          MONITORING_DB_PASSWORD: ci-factice-monitor
+        run: |
+          # Sans le mot de passe de supervision, la production doit être refusée.
+          if env -u MONITORING_DB_PASSWORD \
+              docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet 2> /tmp/erreur.log; then
+            echo "::error::La production accepte de démarrer sans MONITORING_DB_PASSWORD."
+            exit 1
+          fi
+          echo "Refus attendu sans supervision : $(head -1 /tmp/erreur.log)"
+
+          rendu_json=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json)
+          if echo "$rendu_json" | grep -qiE '"MOCK_ZKP_VERIFICATION"[[:space:]]*:[[:space:]]*"(true|1|yes)"'; then
+            echo "::error::Simulation ZKP active dans la configuration de production."
+            exit 1
+          fi
+          echo "$rendu_json" | python3 monitoring/zabbix/scripts/verifier_exposition.py prod
+          echo "Configuration de production valide."
+
+  # ---------------------------------------------------------------------------
+  supervision:
+    name: Supervision Zabbix (collecteur, proxy Docker, template)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: monitoring/zabbix
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Installer les dépendances
+        run: pip install -r requirements-dev.txt
+
+      - name: Erreurs Python (flake8 E9,F)
+        run: make lint
+
+      - name: Tests unitaires (collecteur et proxy Docker)
+        run: make test
+
+      # Le template et la documentation des métriques/alertes sont générés :
+      # les fichiers livrés doivent correspondre au générateur.
+      - name: Template et documentation à jour
+        run: |
+          (cd templates && python generate_template.py --doc)
+          git diff --exit-code -- templates/facein_template.yaml ../docs/METRICS.md ../docs/ALERTS.md \
+            || { echo "::error::Régénérer avec : cd monitoring/zabbix/templates && python generate_template.py --doc"; exit 1; }
+
+  supervision-windows:
+    name: ACL Windows des certificats NGINX
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: monitoring/zabbix
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Ajouter OpenSSL fourni par Git for Windows
+        shell: pwsh
+        run: |
+          $opensslDirectory = "C:\Program Files\Git\usr\bin"
+          if (-not (Test-Path (Join-Path $opensslDirectory "openssl.exe"))) {
+            throw "OpenSSL est introuvable dans l'installation Git for Windows."
+          }
+          $opensslDirectory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Installer pytest et cryptography
+        run: python -m pip install pytest cryptography
+
+      - name: Vérifier les ACL des clés privées générées
+        run: python -m pytest tests/test_nginx_cert_script.py -q
+
+  # ---------------------------------------------------------------------------
+  audit:
+    name: Audit des dépendances (informatif)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          for fichier in api/requirements.txt nodes/node/requirements.txt; do
+            if [ -f "$fichier" ]; then
+              echo "== $fichier"
+              pip-audit -r "$fichier" || true
+            fi
+          done
+
+      - name: npm audit
+        if: hashFiles('circuits/package-lock.json') != ''
+        working-directory: circuits
+        run: npm audit --omit=dev || true
+
+  # ===========================================================================
+  # Backend
+  # ===========================================================================
+  tests-api:
+    name: Tests API Gateway
+    needs: detect
+    if: needs.detect.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      # Les tests de sécurité et de concurrence importent aussi des modules des nœuds.
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r api/requirements.txt -r nodes/node/requirements.txt pytest pytest-cov
+
+      - name: Générer le code protobuf
+        run: |
+          python -m grpc_tools.protoc -I nodes/shared/proto \
+            --python_out=api --grpc_python_out=api nodes/shared/proto/verification.proto
+          python -m grpc_tools.protoc -I nodes/shared/proto \
+            --python_out=nodes/node --grpc_python_out=nodes/node nodes/shared/proto/*.proto
+
+      - name: Lancer les tests
+        env:
+          MOCK_ZKP_VERIFICATION: "false"
+        run: |
+          cibles="api/tests"
+          if [ -f api/services/test_store.py ]; then cibles="$cibles api/services/test_store.py"; fi
+          # shellcheck disable=SC2086
+          python -m pytest $cibles -v --ignore=api/tests/test_zkp_crypto.py \
+            --cov=api --cov-report=term-missing
+
+  # ---------------------------------------------------------------------------
+  tests-zkp-reel:
+    name: Tests cryptographiques Groth16 réels
+    needs: detect
+    if: needs.detect.outputs.api == 'true' && needs.detect.outputs.circuits == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: circuits/package-lock.json
+
+      - name: Installer circom
+        run: |
+          curl -fsSL -o /usr/local/bin/circom \
+            "https://github.com/iden3/circom/releases/download/${CIRCOM_VERSION}/circom-linux-amd64"
+          chmod +x /usr/local/bin/circom
+          circom --version
+
+      - name: Installer les dépendances
+        run: |
+          (cd circuits && npm ci)
+          python -m pip install --upgrade pip
+          pip install -r api/requirements.txt -r nodes/node/requirements.txt pytest
+          python -m grpc_tools.protoc -I nodes/shared/proto \
+            --python_out=nodes/node --grpc_python_out=nodes/node nodes/shared/proto/*.proto
+
+      - name: Générer les artefacts Groth16 de test
+        run: bash scripts/generate_test_zkp_artifacts.sh
+
+      # Inclut TestCoherenceClesDuDepot : échoue tant que les clés livrées dans
+      # client_api/circuit et nodes/shared ne proviennent pas du circuit courant.
+      - name: Lancer les tests cryptographiques
+        env:
+          FACEIN_REQUIRE_REAL_ZKP: "1"
+          MOCK_ZKP_VERIFICATION: "false"
+        run: |
+          export PATH="$GITHUB_WORKSPACE/circuits/node_modules/.bin:$PATH"
+          python -m pytest api/tests/test_zkp_crypto.py -v
+
+  # ---------------------------------------------------------------------------
+  circuits:
+    name: Circuit ZKP (Circom + Groth16)
+    needs: detect
+    if: needs.detect.outputs.circuits == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: circuits/package-lock.json
+
+      - name: Installer circom
+        run: |
+          curl -fsSL -o /usr/local/bin/circom \
+            "https://github.com/iden3/circom/releases/download/${CIRCOM_VERSION}/circom-linux-amd64"
+          chmod +x /usr/local/bin/circom
+          circom --version
+
+      - name: Installer les dépendances npm
+        working-directory: circuits
+        run: npm ci
+
+      - name: Compiler le circuit et réaliser le setup Groth16 (clés de CI)
+        working-directory: circuits
+        run: ./build.sh
+
+      - name: Tests du circuit (preuve valide, rejet de l'imposteur)
+        working-directory: circuits
+        run: npm test
+
+      # Clés de CI cohérentes entre elles (prouveur + vérificateur), utilisées
+      # par docker-e2e à la place des clés livrées dans le dépôt.
+      - name: Publier les clés du circuit
+        uses: actions/upload-artifact@v4
+        with:
+          name: cles-circuit-ci
+          path: |
+            circuits/build/verification_key.json
+            circuits/build/distance.zkey
+            circuits/build/distance_js/distance.wasm
+          if-no-files-found: error
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
+  docker-e2e:
+    name: Docker — stack complète et authentification de bout en bout
+    needs: [detect, circuits]
+    # Évalué même sans circuits/ (branches réduites) ; ignoré si circuits a échoué.
+    if: ${{ always() && needs.detect.result == 'success' && needs.circuits.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Secrets obligatoires de docker-compose.yml (valeurs de CI, jamais réutilisées)
+    env:
+      POSTGRES_PASSWORD: ci-e2e-postgres
+      REPLICATION_PASSWORD: ci-e2e-replication
+      APP_DB_PASSWORD: ci-e2e-app
+      FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Récupérer les clés du circuit
+        if: needs.circuits.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: cles-circuit-ci
+          path: cles-ci
+
+      # Les images API et nœuds copient nodes/shared/verification_key.json ; le
+      # service client_api sert client_api/circuit. On y place les clés de CI cohérentes.
+      - name: Installer les clés de CI dans l'arborescence
+        if: needs.circuits.result == 'success'
+        run: |
+          cp cles-ci/verification_key.json nodes/shared/verification_key.json
+          mkdir -p client_api/circuit circuits/build/distance_js
+          cp cles-ci/distance_js/distance.wasm client_api/circuit/distance.wasm
+          cp cles-ci/distance.zkey client_api/circuit/distance.zkey
+          cp cles-ci/distance_js/distance.wasm circuits/build/distance_js/distance.wasm
+          cp cles-ci/distance.zkey circuits/build/distance.zkey
+
+      - name: Générer les certificats TLS de test
+        run: |
+          bash scripts/generate-test-certs.sh
+          echo "TLS_CA_CERT_HOST_PATH=./certs/ca.crt" >> "$GITHUB_ENV"
+
+      # NGINX est le seul point d'entrée (HTTPS) : certificat auto-signé de test
+      - name: Générer le certificat HTTPS de test de NGINX
+        run: |
+          mkdir -p certs/nginx
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost" \
+            -keyout certs/nginx/privkey.pem -out certs/nginx/fullchain.pem
+
+      - name: Construire et démarrer la stack
+        run: docker compose up -d --build
+
+      - name: Health checks
+        run: |
+          services=$(docker compose config --services | sort -u)
+
+          # Tout passe par NGINX (https://localhost), seul service publié.
+          https() { curl -fsS --cacert certs/nginx/fullchain.pem "$@"; }
+
+          api_ok=0
+          for tentative in $(seq 1 36); do
+            sante=$(https https://localhost/api/health || true)
+            if echo "$sante" | grep -q '"statut":"en_ligne"'; then
+              api_ok=1
+              break
+            fi
+            sleep 5
+          done
+          echo "Santé de l'API (via NGINX et HAProxy) : $sante"
+          if [ "$api_ok" -ne 1 ]; then
+            echo "::error::L'API n'est pas en ligne (stockage, ZKP ou quorum) après 180 s."
+            exit 1
+          fi
+
+          for chemin in /popup/ /popup/circuit/distance.wasm /demo/; do
+            if ! https -o /dev/null "https://localhost$chemin"; then
+              echo "::error::https://localhost$chemin inaccessible via NGINX."
+              exit 1
+            fi
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
+          if [ "$code" != "308" ]; then
+            echo "::error::HTTP n'est pas redirigé vers HTTPS (code $code)."
+            exit 1
+          fi
+          echo "NGINX : API, pop-up, démo partenaire et redirection HTTPS conformes."
+
+          # Cluster PostgreSQL : un leader et deux réplicas
+          roles=$(docker compose exec -T pg-1 patronictl -c /tmp/patroni.yml list -f json \
+            | python3 -c "import json,sys; print(' '.join(sorted(m['Role'] for m in json.load(sys.stdin))))")
+          echo "Rôles Patroni : $roles"
+          if [ "$roles" != "Leader Replica Replica" ]; then
+            echo "::error::Cluster Patroni incomplet (attendu : 1 leader et 2 réplicas)."
+            exit 1
+          fi
+
+          attendus=$(echo "$services" | wc -l)
+          actifs=$(docker compose ps --status running --services | sort -u | wc -l)
+          if [ "$actifs" -ne "$attendus" ]; then
+            echo "::error::Conteneurs actifs : $actifs/$attendus."
+            docker compose ps
+            exit 1
+          fi
+          echo "Les $attendus services tournent."
+
+      - uses: actions/setup-python@v5
+        if: needs.circuits.result == 'success' && needs.detect.outputs.api == 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@v4
+        if: needs.circuits.result == 'success' && needs.detect.outputs.api == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: circuits/package-lock.json
+
+      - name: Authentification de bout en bout (preuve Groth16 réelle, consensus réel)
+        if: needs.circuits.result == 'success' && needs.detect.outputs.api == 'true'
+        run: |
+          (cd circuits && npm ci)
+          python scripts/e2e_authentication.py \
+            --api https://localhost/api \
+            --cafile certs/nginx/fullchain.pem \
+            --wasm circuits/build/distance_js/distance.wasm \
+            --zkey circuits/build/distance.zkey
+
+      # La collecte réelle de l'agent natif : passerelle (127.0.0.1:18111) pour les
+      # services internes, ports 80/443 de NGINX et docker-proxy (127.0.0.1:2375).
+      - name: Supervision — passerelle de collecte et proxy Docker
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml             up -d --build docker-proxy monitoring-readonly-proxy
+          for tentative in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:18111/collecte/api && break
+            sleep 2
+          done
+          export FACEIN_NGINX_CA="$PWD/certs/nginx/fullchain.pem"
+          export FACEIN_DOCKER_PROJECT="$(docker compose config --format json | jq -r .name)"
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          attendus = {
+              "api": {"instances_up": 2}, "nodes": {"grpc_serving": 3},
+              "patroni": {"leaders": 1}, "etcd": {"quorum": 1},
+              "haproxy": {"instances_up": 2}, "nginx": {"https_up": 1, "status_up": 1},
+              "docker": {"up": 1},
+          }
+          erreurs = []
+          for composant, valeurs in attendus.items():
+              sortie = subprocess.run([sys.executable, "monitoring/zabbix/facein_check.py", composant],
+                                      capture_output=True, text=True, check=False).stdout
+              doc = json.loads(sortie)
+              print(composant, {c: doc.get(c) for c in ("collecte_ok", *valeurs, "error")})
+              if doc.get("collecte_ok", 1) != 1:
+                  erreurs.append(f"{composant} : collecte en échec")
+              erreurs += [f"{composant} : {c}={doc.get(c)} (attendu {v})"
+                          for c, v in valeurs.items() if doc.get(c) != v]
+          if erreurs:
+              print("::error::" + " ; ".join(erreurs))
+              sys.exit(1)
+          print("Collecte de supervision conforme.")
+          EOF
+          # Aucun port interne (base, API, nœuds, Patroni, etcd, HAProxy) joignable depuis l'hôte
+          for port in 5000 5001 7000 8000 8008 8404 2379 50051 9101 18000 18404 15051 19101; do
+            if timeout 2 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null; then
+              echo "::error::Port $port joignable depuis l'hôte"; exit 1
+            fi
+          done
+
+      - name: Journaux des conteneurs
+        if: failure()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml ps
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml logs --no-color --tail=200
+
+      - name: Arrêter et nettoyer
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml down -v --remove-orphans
+
+  # ===========================================================================
+  # Base de données
+  # ===========================================================================
+  bd-schema:
+    name: BD — schéma SQL et migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PGPASSWORD: facein_test_password
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: facein_schema
+          POSTGRES_USER: facein_test
+          POSTGRES_PASSWORD: facein_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Client PostgreSQL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Aucune instruction destructive dans le schéma
+        if: hashFiles('database/01_schema.sql') != ''
+        run: |
+          if grep -inE '^\s*(DROP|TRUNCATE|DELETE\s+FROM)\b' database/01_schema.sql; then
+            echo "::error file=database/01_schema.sql::Instruction destructive dans le schéma d'initialisation."
+            exit 1
+          fi
+          echo "Aucune instruction destructive."
+
+      - name: Application puis réapplication (idempotence)
+        if: hashFiles('database/01_schema.sql') != ''
+        run: |
+          for passage in 1 2; do
+            echo "== Passage $passage"
+            psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_schema -f database/01_schema.sql
+          done
+
+      - name: Tables et migrations attendues
+        if: hashFiles('database/01_schema.sql') != ''
+        run: |
+          requete() { psql -h 127.0.0.1 -U facein_test -d facein_schema -tAc "$1"; }
+          erreurs=0
+          for table in utilisateurs engagements_cryptographiques nonces schema_migrations; do
+            if [ "$(requete "SELECT to_regclass('public.$table') IS NOT NULL")" != "t" ]; then
+              echo "::error::Table manquante : $table"; erreurs=1
+            fi
+          done
+          if [ "$(requete "SELECT count(*) FROM pg_indexes WHERE tablename='utilisateurs' AND indexdef ILIKE '%UNIQUE%(nom)%'")" = "0" ]; then
+            echo "::error::Contrainte d'unicité absente sur utilisateurs.nom"; erreurs=1
+          fi
+          echo "Migrations appliquées :"
+          requete "SELECT version || ' — ' || coalesce(description, '') FROM schema_migrations ORDER BY version"
+          declarees=$(grep -oE "VALUES \('[0-9]{3}_[a-z0-9_]+'" database/01_schema.sql | wc -l)
+          appliquees=$(requete "SELECT count(*) FROM schema_migrations")
+          if [ "$declarees" != "$appliquees" ]; then
+            echo "::error::Migrations déclarées ($declarees) ≠ appliquées ($appliquees)"; erreurs=1
+          fi
+          exit $erreurs
+
+  # ---------------------------------------------------------------------------
+  bd-store:
+    name: BD — store PostgreSQL réel
+    needs: detect
+    if: needs.detect.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PGPASSWORD: facein_test_password
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: facein_test
+          POSTGRES_USER: facein_test
+          POSTGRES_PASSWORD: facein_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r api/requirements.txt pytest
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Initialiser le schéma de test
+        run: psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U facein_test -d facein_test -f database/01_schema.sql
+
+      - name: Tests du store PostgreSQL
+        env:
+          STORE_BACKEND: postgres
+          TEST_POSTGRES_URL: postgresql://facein_test:facein_test_password@127.0.0.1:5432/facein_test
+        run: python -m pytest api/tests/test_store_postgres.py api/tests/test_merkle.py api/tests/test_historique_engagements.py -v
+
+  # ---------------------------------------------------------------------------
+  bd-persistance:
+    name: BD — persistance après redémarrage du conteneur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PGPASSWORD: facein_test_password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Démarrer PostgreSQL avec un volume
+        run: |
+          docker volume create facein_ci_pgdata
+          docker run -d --name facein-ci-db \
+            -e POSTGRES_DB=facein -e POSTGRES_USER=facein_test -e POSTGRES_PASSWORD="$PGPASSWORD" \
+            -v facein_ci_pgdata:/var/lib/postgresql/data \
+            -v "$PWD/database:/docker-entrypoint-initdb.d:ro" \
+            "$POSTGRES_IMAGE"
+
+      - name: Attendre l'initialisation et écrire des données
+        run: |
+          attendre() {
+            for tentative in $(seq 1 30); do
+              if docker exec facein-ci-db pg_isready -U facein_test -d facein > /dev/null 2>&1 \
+                && docker exec facein-ci-db psql -U facein_test -d facein -tAc "SELECT 1" > /dev/null 2>&1; then
+                return 0
+              fi
+              sleep 2
+            done
+            docker logs facein-ci-db
+            return 1
+          }
+          attendre
+          # Le schéma d'initialisation doit avoir été exécuté par l'entrypoint
+          docker exec facein-ci-db psql -v ON_ERROR_STOP=1 -U facein_test -d facein -c \
+            "INSERT INTO utilisateurs (nom) VALUES ('persistance_ci');"
+
+      - name: Redémarrer le conteneur et relire les données
+        run: |
+          docker restart facein-ci-db
+          for tentative in $(seq 1 30); do
+            if docker exec facein-ci-db psql -U facein_test -d facein -tAc "SELECT 1" > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          resultat=$(docker exec facein-ci-db psql -U facein_test -d facein -tAc \
+            "SELECT count(*) FROM utilisateurs WHERE nom = 'persistance_ci'")
+          echo "Lignes retrouvées après redémarrage : $resultat"
+          [ "$resultat" = "1" ]
+
+      - name: Nettoyer
+        if: always()
+        run: |
+          docker rm -f facein-ci-db || true
+          docker volume rm facein_ci_pgdata || true
+
+  # ===========================================================================
+  # Pop-up client_api et site partenaire de démonstration
+  # ===========================================================================
+  front-syntaxe-js:
+    name: Pop-up — syntaxe JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: node --check
+        run: |
+          fichiers=$(git ls-files 'client_api/js/*.js' 'partner-demo/js/*.js')
+          if [ -z "$fichiers" ]; then echo "Aucun module JavaScript."; exit 0; fi
+          for fichier in $fichiers; do
+            echo "-> $fichier"
+            node --check "$fichier"
+          done
+
+  # ---------------------------------------------------------------------------
+  # Site vitrine React (frontend/) : un package-lock.json désynchronisé fait
+  # échouer « npm ci » ; le build exécute aussi la vérification TypeScript.
+  front-react:
+    name: Site vitrine — npm ci et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation reproductible (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Vérification TypeScript et build Vite
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  front-references:
+    name: Pop-up — références des pages et de la configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Vérifier les fichiers référencés
+        run: |
+          pages=$(git ls-files 'client_api/*.html' 'partner-demo/*.html')
+          if [ -z "$pages" ]; then echo "Aucune page HTML."; exit 0; fi
+          python - $pages <<'EOF'
+          import os, re, sys
+          from html.parser import HTMLParser
+
+          class Refs(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refs, self.externes = [], []
+
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  for cle in ("src", "href"):
+                      v = a.get(cle)
+                      if not v or v.startswith(("#", "mailto:", "data:")):
+                          continue
+                      if v.startswith(("http://", "https://", "//")):
+                          charge = tag == "script" or (tag == "link" and "stylesheet" in (a.get("rel") or ""))
+                          if charge and "integrity" not in a:
+                              self.externes.append(v)
+                          continue
+                      self.refs.append(v.split("?")[0].split("#")[0])
+
+          erreurs = 0
+          for page in sys.argv[1:]:
+              base = os.path.dirname(page)
+              p = Refs()
+              p.feed(open(page, encoding="utf-8").read())
+              for ref in p.refs:
+                  if not os.path.exists(os.path.normpath(os.path.join(base, ref))):
+                      print(f"::error file={page}::Référence introuvable : {ref}")
+                      erreurs += 1
+              for ext in p.externes:
+                  print(f"::warning file={page}::Ressource externe sans contrôle d'intégrité (SRI) : {ext}")
+              print(f"{page} : {len(p.refs)} référence(s) locale(s) vérifiée(s)")
+
+          config = "client_api/js/config.js"
+          if os.path.exists(config):
+              for chemin in re.findall(r'"(\./[^"]+)"', open(config, encoding="utf-8").read()):
+                  if not os.path.exists(os.path.normpath(os.path.join("client_api", chemin))):
+                      print(f"::error file={config}::Chemin configuré introuvable : {chemin}")
+                      erreurs += 1
+              print(f"{config} : chemins vérifiés")
+          sys.exit(1 if erreurs else 0)
+          EOF
+
+  # ---------------------------------------------------------------------------
+  front-serveur:
+    name: Pop-up — pages servies en HTTP
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Même serveur que le service « client_api » de docker-compose.yml :
+      # serve.py ajoute Cache-Control: no-cache, sans quoi Safari peut exécuter
+      # une ancienne copie des scripts après une mise à jour.
+      - name: Démarrer les serveurs statiques
+        run: |
+          if [ -d client_api ]; then (cd client_api && python serve.py 3000 > /tmp/client_api.log 2>&1 &); fi
+          if [ -d partner-demo ]; then (cd partner-demo && python -m http.server 3001 > /tmp/partner.log 2>&1 &); fi
+          sleep 2
+
+      - name: Vérifier les ressources servies
+        run: |
+          verifier() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$1")
+            echo "$code $1"
+            [ "$code" = "200" ]
+          }
+          if [ -d client_api ]; then
+            verifier http://localhost:3000/
+            # Sans cet en-tête, Safari peut garder un ancien client en cache.
+            curl -sI http://localhost:3000/index.html | tr -d '\r' \
+              | grep -qi '^cache-control: no-cache' \
+              || { echo "Cache-Control: no-cache absent"; exit 1; }
+            for fichier in $(git ls-files 'client_api/js/*.js' 'client_api/css/*.css' 'client_api/circuit/*' 'client_api/models/*'); do
+              verifier "http://localhost:3000/${fichier#client_api/}"
+            done
+          fi
+          if [ -d partner-demo ]; then
+            verifier http://localhost:3001/
+            for fichier in $(git ls-files 'partner-demo/js/*.js' 'partner-demo/*.css'); do
+              verifier "http://localhost:3001/${fichier#partner-demo/}"
+            done
+          fi
+
+  # ===========================================================================
+  # Réseau
+  # ===========================================================================
+  reseau-config:
+    name: Réseau — configuration partagée et protocoles
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r nodes/node/requirements.txt
+
+      - name: Compiler les .proto
+        run: |
+          python -m grpc_tools.protoc -I nodes/shared/proto \
+            --python_out=nodes/node --grpc_python_out=nodes/node nodes/shared/proto/*.proto
+
+      # Charge noeuds.yaml avec la même fonction que les nœuds, pour chaque
+      # identité déclarée dans docker-compose.yml.
+      - name: Charger la configuration de chaque nœud
+        working-directory: nodes/node
+        env:
+          CONFIG_PATH: ${{ github.workspace }}/nodes/shared/config/noeuds.yaml
+        run: |
+          for definition in "node-a 50051 node-b:50052,node-c:50053" \
+                            "node-b 50052 node-a:50051,node-c:50053" \
+                            "node-c 50053 node-a:50051,node-b:50052"; do
+            set -- $definition
+            NODE_ID=$1 NODE_PORT=$2 PEERS=$3 python - <<'EOF'
+          from config import charger_configuration
+          c = charger_configuration()
+          print(f"{c['node_id']} : {len(c['peers'])} pair(s), seuil de majorité {c['seuil_majorite']}")
+          assert c["seuil_majorite"] == (len(c["peers"]) + 1) // 2 + 1, "seuil de majorité inattendu"
+          EOF
+          done
+
+  # ---------------------------------------------------------------------------
+  reseau-tests-noeuds:
+    name: Réseau — tests des nœuds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r nodes/node/requirements-dev.txt pytest-cov
+
+      - name: Générer le code protobuf
+        run: |
+          python -m grpc_tools.protoc -I nodes/shared/proto \
+            --python_out=nodes/node --grpc_python_out=nodes/node nodes/shared/proto/*.proto
+
+      - name: Lancer les tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/nodes/node
+          MOCK_ZKP_VERIFICATION: "false"
+        run: |
+          mkdir -p reports
+          python -m pytest nodes/node/tests -v \
+            --junitxml=reports/junit-noeuds.xml \
+            --cov=nodes/node --cov-report=term-missing
+
+      - name: Conserver les rapports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-tests-noeuds
+          path: reports/
+
+  # ---------------------------------------------------------------------------
+  reseau-certificats:
+    name: Réseau — certificats mTLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Générer les certificats de test
+        run: bash scripts/generate-test-certs.sh
+
+      - name: Vérifier SAN, usages et chaîne de confiance
+        run: |
+          for service in node-a node-b node-c api-gateway; do
+            certificat="certs/${service}.crt"
+            openssl verify -CAfile certs/ca.crt -purpose sslserver -verify_hostname "$service" "$certificat"
+            openssl verify -CAfile certs/ca.crt -purpose sslclient "$certificat"
+            openssl x509 -in "$certificat" -noout -ext subjectAltName | grep -q "DNS:${service}"
+          done
+          echo "Certificats de test conformes."
+
+      # La CA du dépôt est une CA de TEST (clé privée partagée) : on signale
+      # seulement son expiration proche, elle ne doit jamais servir en production.
+      - name: Expiration de la CA du dépôt
+        if: hashFiles('nodes/infra/tls/ca.crt') != ''
+        run: |
+          openssl x509 -in nodes/infra/tls/ca.crt -noout -subject -enddate
+          if ! openssl x509 -in nodes/infra/tls/ca.crt -noout -checkend $((30*24*3600)); then
+            echo "::warning file=nodes/infra/tls/ca.crt::La CA de test expire dans moins de 30 jours (ou a expiré)."
+          fi
+
+  # ---------------------------------------------------------------------------
+  reseau-docker:
+    name: Réseau — trois nœuds réels en mTLS
+    needs: [reseau-config, reseau-certificats]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # docker compose interpole tout le fichier, y compris les secrets de la base
+    # et de l'API, même pour ne démarrer que les nœuds.
+    env:
+      POSTGRES_PASSWORD: ci-reseau-postgres
+      REPLICATION_PASSWORD: ci-reseau-replication
+      APP_DB_PASSWORD: ci-reseau-app
+      FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Générer les certificats de test
+        run: |
+          bash scripts/generate-test-certs.sh
+          echo "TLS_CA_CERT_HOST_PATH=./certs/ca.crt" >> "$GITHUB_ENV"
+
+      - name: Construire et démarrer les trois nœuds
+        run: docker compose up -d --build node-a node-b node-c
+
+      - name: Health checks gRPC (mTLS)
+        run: |
+          for tentative in $(seq 1 30); do
+            sains=0
+            for noeud in node-a node-b node-c; do
+              etat=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$noeud")
+              [ "$etat" = "healthy" ] && sains=$((sains + 1))
+            done
+            echo "Nœuds sains : $sains/3"
+            [ "$sains" -eq 3 ] && exit 0
+            sleep 5
+          done
+          echo "::error::Les trois nœuds ne sont pas sains après 150 s."
+          exit 1
+
+      - name: Heartbeats entre pairs
+        run: |
+          for tentative in $(seq 1 12); do
+            if [ "$(docker compose logs node-a | grep -c -- '-> online')" -ge 2 ]; then
+              echo "node-a voit ses deux pairs en ligne."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::node-a ne voit pas ses deux pairs en ligne."
+          exit 1
+
+      - name: Panne d'un nœud détectée par les pairs
+        run: |
+          docker compose stop node-c
+          for tentative in $(seq 1 12); do
+            if docker compose logs node-a | grep -qE 'node-c:50053 : online -> (suspect|offline)'; then
+              echo "Panne de node-c détectée par node-a."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::La panne de node-c n'a pas été détectée par node-a."
+          exit 1
+
+      - name: Journaux des nœuds
+        if: failure()
+        run: docker compose logs --no-color --tail=200 node-a node-b node-c
+
+      - name: Arrêter et nettoyer
+        if: always()
+        run: docker compose down -v --remove-orphans

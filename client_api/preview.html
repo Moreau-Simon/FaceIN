@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Aperçu des huit états des champs et boutons du composant d’authentification FaceIN.">
+    <meta name="robots" content="noindex">
+    <title>FaceIN : aperçu des états</title>
+    <script>document.documentElement.classList.add('js');</script>
+    <link rel="stylesheet" href="css/style.css?v=20261203-12">
+    <style>
+        body { align-items: start; padding: var(--space-lg) var(--space-md); }
+        .preview { width: min(100%, 960px); margin-inline: auto; display: grid; gap: var(--space-lg); }
+        .preview h1 { font-size: 24px; margin: 0; color: var(--color-ink); }
+        .preview p { margin: 0; color: var(--color-muted); }
+        .preview-card { background: var(--color-paper); border: 1px solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-md); box-shadow: var(--shadow-card); }
+        .preview-card h2 { margin: 0 0 var(--space-sm); font-size: 16px; color: var(--color-ink); }
+        .state-grid { display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+        .state { display: grid; gap: var(--space-xs); align-content: start; }
+        .state .btn-primary, .state .btn-secondary, .state .btn-danger { width: 100%; }
+    </style>
+</head>
+<body>
+<main class="preview">
+    <header>
+        <h1>Aperçu des états FaceIN</h1>
+        <p>Composant auth card : états des champs et boutons, forcés avec des classes d’aide.</p>
+    </header>
+
+    <section class="preview-card" aria-labelledby="inputs-title">
+        <h2 id="inputs-title">Champ de saisie</h2>
+        <div class="state-grid">
+            <div class="field state"><label for="preview-default">Repos</label><input id="preview-default" type="text" value="alice_92" autocomplete="off"></div>
+            <div class="field state"><label for="preview-hover">Survol</label><input id="preview-hover" class="is-hover" type="text" value="alice_92" autocomplete="off"></div>
+            <div class="field state"><label for="preview-focus">Focus visible</label><input id="preview-focus" class="is-focus" type="text" value="alice_92" autocomplete="off"></div>
+            <div class="field state"><label for="preview-active">Appuyé</label><input id="preview-active" class="is-active" type="text" value="alice_92" autocomplete="off"></div>
+            <div class="field state"><label for="preview-disabled">Désactivé</label><input id="preview-disabled" class="is-disabled" type="text" value="alice_92" disabled autocomplete="off"></div>
+            <div class="field state"><label for="preview-loading">Chargement</label><input id="preview-loading" class="is-loading" type="text" value="alice_92" aria-busy="true" autocomplete="off"></div>
+            <div class="field state"><label for="preview-error">Erreur</label><input id="preview-error" class="is-error" type="text" value="alice" aria-invalid="true"><small class="is-error">Cet identifiant est trop court.</small></div>
+            <div class="field state"><label for="preview-success">Succès</label><input id="preview-success" class="is-success" type="text" value="alice_92"><small class="is-success">Identifiant disponible.</small></div>
+        </div>
+    </section>
+
+    <section class="preview-card" aria-labelledby="primary-title">
+        <h2 id="primary-title">Bouton principal</h2>
+        <div class="state-grid">
+            <div class="state"><button class="btn-primary" type="button">Repos</button></div>
+            <div class="state"><button class="btn-primary is-hover" type="button">Survol</button></div>
+            <div class="state"><button class="btn-primary is-focus" type="button">Focus visible</button></div>
+            <div class="state"><button class="btn-primary is-active" type="button">Appuyé</button></div>
+            <div class="state"><button class="btn-primary is-disabled" type="button" disabled>Désactivé</button></div>
+            <div class="state"><button class="btn-primary is-loading loading" type="button" aria-busy="true">Chargement</button></div>
+            <div class="state"><button class="btn-primary is-error" type="button">Erreur</button></div>
+            <div class="state"><button class="btn-primary is-success" type="button">Succès</button></div>
+        </div>
+    </section>
+
+    <section class="preview-card" aria-labelledby="secondary-title">
+        <h2 id="secondary-title">Bouton secondaire</h2>
+        <div class="state-grid">
+            <div class="state"><button class="btn-secondary" type="button">Repos</button></div>
+            <div class="state"><button class="btn-secondary is-hover" type="button">Survol</button></div>
+            <div class="state"><button class="btn-secondary is-focus" type="button">Focus visible</button></div>
+            <div class="state"><button class="btn-secondary is-active" type="button">Appuyé</button></div>
+            <div class="state"><button class="btn-secondary is-disabled" type="button" disabled>Désactivé</button></div>
+            <div class="state"><button class="btn-secondary is-loading loading" type="button" aria-busy="true">Chargement</button></div>
+            <div class="state"><button class="btn-secondary is-error" type="button">Erreur</button></div>
+            <div class="state"><button class="btn-secondary is-success" type="button">Succès</button></div>
+        </div>
+    </section>
+
+    <section class="preview-card" aria-labelledby="danger-title">
+        <h2 id="danger-title">Bouton danger</h2>
+        <div class="state-grid">
+            <div class="state"><button class="btn-danger" type="button">Repos</button></div>
+            <div class="state"><button class="btn-danger is-hover" type="button">Survol</button></div>
+            <div class="state"><button class="btn-danger is-focus" type="button">Focus visible</button></div>
+            <div class="state"><button class="btn-danger is-active" type="button">Appuyé</button></div>
+            <div class="state"><button class="btn-danger is-disabled" type="button" disabled>Désactivé</button></div>
+            <div class="state"><button class="btn-danger is-loading loading" type="button" aria-busy="true">Chargement</button></div>
+            <div class="state"><button class="btn-danger is-error" type="button">Erreur</button></div>
+            <div class="state"><button class="btn-danger is-success" type="button">Succès</button></div>
+        </div>
+    </section>
+</main>
+</body>
+</html>

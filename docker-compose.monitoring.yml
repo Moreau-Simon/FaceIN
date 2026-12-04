@@ -1,0 +1,66 @@
+# Surcharge de supervision FaceIN.
+# Le serveur Zabbix et l'agent natif existants ne sont pas déployés par ce
+# fichier. Deux proxies sont les SEULS points d'accès de supervision, publiés
+# sur 127.0.0.1 de VM1 :
+# - docker-proxy (2375) : API Docker en lecture seule, seul détenteur du socket ;
+# - monitoring-readonly-proxy (18111) : passerelle de collecte. Elle exécute
+#   facein_check.py à l'intérieur des réseaux Docker (API, nœuds, Patroni,
+#   PostgreSQL, etcd, HAProxy) et relaie le stub_status de NGINX. Aucun port
+#   applicatif, de base de données ou d'administration n'est publié sur l'hôte.
+
+x-pg-supervision: &pg-supervision
+  environment:
+    MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
+
+services:
+  pg-1: *pg-supervision
+  pg-2: *pg-supervision
+  pg-3: *pg-supervision
+
+  docker-proxy:
+    build:
+      context: ./monitoring/zabbix/docker-proxy
+    container_name: facein-docker-proxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FACEIN_DOCKER_PROXY_PORT:-2375}:2375"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - reseau-supervision
+    security_opt:
+      - no-new-privileges:true
+
+  monitoring-readonly-proxy:
+    build:
+      context: ./monitoring/zabbix
+      dockerfile: readonly-proxy/Dockerfile
+    container_name: facein-monitoring-readonly-proxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18111:8000"
+    environment:
+      # Rôle zabbix_monitor (pg_monitor, lecture seule). Vide : pas de collecte SQL.
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
+      FACEIN_PG_DB: ${POSTGRES_DB:-facein}
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Un réseau par groupe de services lus ; la passerelle ne relie pas ces
+    # réseaux entre eux (pas de routage entre conteneurs).
+    networks:
+      - reseau-supervision
+      - reseau-api        # api, api-2 (/api/health), haproxy-api (stats 8404)
+      - reseau-noeuds     # node-a/b/c (TCP gRPC, /status sur 9101)
+      - reseau-patroni    # pg-1/2/3 (API Patroni 8008), etcd-1/2/3 (2379)
+      - reseau-base-client  # haproxy (SQL 5000, stats 7000)
+      - reseau-entree     # nginx (stub_status sur 8080)
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Non interne : Docker ne publie les ports d'un conteneur que s'il est relié
+  # à au moins un réseau non interne. Seuls les deux proxies y sont reliés, et
+  # leurs ports ne sont publiés que sur 127.0.0.1.
+  reseau-supervision:
+    driver: bridge

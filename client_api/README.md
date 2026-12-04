@@ -1,0 +1,380 @@
+# FaceIN — Pop-up d'inscription et de connexion (`client_api/`)
+
+Ce module est la **fenêtre FaceIN** qu'ouvre un site partenaire ayant intégré l'API FaceIN, lorsqu'un
+utilisateur veut s'inscrire ou se connecter sur ce site. Elle réalise la capture biométrique, la preuve
+ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site partenaire.
+
+> Le site web de présentation de FaceIN (React) est dans `frontend/` ; `partner-demo/` est un exemple de
+> site partenaire.
+
+### Intégration avec l'API et les sites partenaires
+- La pop-up est servie par NGINX sur `/popup/` et provisoirement à la racine.
+  Elle utilise la même origine HTTPS que l'API ; configurez cette origine dans
+  `WEBAUTHN_ORIGINS`. `CORS_ALLOWED_ORIGINS` n'est nécessaire que si l'API est
+  appelée depuis une autre origine.
+- L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
+- Le site partenaire ouvre la pop-up avec son identifiant : `?service=<identifiant>`
+  (ex. `https://localhost/popup/?service=novapay-demo&mode=login`). La pop-up lit son nom et ses
+  origines autorisées via `GET /api/partenaires/<identifiant>` ; un site non déclaré est refusé.
+- Le nonce, les défis de vie, le challenge de passkey et le jeton sont alors **liés à ce site** :
+  le jeton (audience = identifiant du site) n'est valable que pour lui.
+- Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
+  (`window.opener.postMessage`), **uniquement** vers les origines déclarées par ce site ; aucune
+  autre origine ne le reçoit.
+- Le message envoyé est `{ type: "FACEIN_AUTH_SUCCESS", token, user_id, service }`.
+- Le site vérifie ensuite le jeton depuis son serveur : `POST /api/jetons/verifier` avec
+  `{"token": "...", "service": "<identifiant>"}` renvoie `{"valide", "user_id", "email", "expire_le"}`.
+  Le format `POST /api/verify-token` (`{token, service_id}` → `{valid, user_id, email, ...}`)
+  reste accepté ; le SDK `facein_verify.py` à la racine du dépôt l'utilise.
+- Les sites partenaires sont déclarés dans la table `partenaires` (`database/01_schema.sql`),
+  gérée par l'API admin (`GET`/`POST /api/admin/partners` avec `{ identifiant, nom, origines,
+  actif }`, `DELETE /api/admin/partners/<identifiant>`). Le site de démonstration
+  `novapay-demo` (`partner-demo/`) y est inséré par défaut.
+- Sans `?service=`, la pop-up connecte à l'espace FaceIN : c'est seulement là que sont proposés
+  l'ajout d'une passkey et la suppression du compte.
+
+L'application s'exécute **intégralement dans le navigateur** en utilisant :
+- **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D du circuit ZKP.
+- **MediaPipe Face Landmarker** : 468 points 3D + blendshapes + matrice de pose, utilisés
+  uniquement pour le test de vie (aucune image n'est transmise).
+- **snarkjs & circomlibjs** : Calcul de l'engagement Poseidon et génération de preuve Zero-Knowledge Proof (Groth16).
+- **IndexedDB (`FaceInDB`)** : Stockage local du vecteur de référence sur l'appareil de l'utilisateur.
+
+> 🔒 **Garantie de confidentialité :** Aucune image ni vecteur biométrique brut ne transite sur le réseau. À l'inscription, l'identifiant public, l'adresse e-mail et l'engagement cryptographique sont envoyés à l'API ; l'e-mail et l'identifiant sont enregistrés en base. L'engagement est propagé aux nœuds. Lors de la connexion, l'API reçoit la preuve ZKP et le rapport de test de vie, jamais le visage ni son vecteur.
+
+## Ce que l’API gère actuellement
+
+L’API FastAPI est une passerelle vers le stockage PostgreSQL et les nœuds gRPC ;
+elle ne reçoit ni l’image du visage ni le vecteur 128D.
+
+- `POST /api/register` reçoit l’identifiant public, l’adresse e-mail et l’engagement Poseidon.
+  L’identifiant et l’e-mail sont enregistrés dans `utilisateurs`, l’engagement est enregistré
+  puis propagé aux nœuds. Un identifiant ou un e-mail déjà utilisé est refusé ;
+  l’enregistrement peut toutefois répondre avec succès même si la propagation gRPC échoue.
+- `GET /api/nonce/{user_id}` demande un nonce à usage unique au réseau gRPC et renvoie
+  les défis de vie signés pour cette session ainsi que les paramètres WebAuthn.
+- `POST /api/authenticate` vérifie le rapport de défis, les signaux publics et la preuve
+  ZKP, puis exige un quorum gRPC (2 nœuds sur 3) avant d’émettre un JWT. Une passkey
+  devient obligatoire pour les comptes qui en ont enregistré une.
+- `POST /api/webauthn/register/options` et `/api/webauthn/register/verify` créent et
+  vérifient une passkey, avec un JWT FaceIN requis.
+- `DELETE /api/compte` exige le JWT, révoque l’engagement sur le réseau puis supprime
+  les données serveur.
+- `GET /api/health` rapporte l’état du stockage, du vérificateur ZKP et du quorum.
+
+Le backend ne gère actuellement **ni mot de passe ni récupération de compte par e-mail**.
+L’e-mail est stocké comme donnée de compte, mais la connexion utilise encore l’association
+locale entre l’e-mail, l’identifiant public et le vecteur dans IndexedDB ; elle ne fonctionne
+donc que sur l’appareil/navigateur où le compte a été créé. Le rapport de liveness est produit par le client :
+l’API contrôle son association à la session et sa plausibilité, mais ne peut pas prouver
+que la personne a réellement exécuté les gestes devant une caméra. Le stockage serveur est
+configurable en mémoire (volatile) ou PostgreSQL ; Docker Compose active PostgreSQL.
+
+Pour une base existante créée avant l’ajout de l’e-mail, appliquez une fois la migration :
+`docker compose exec -T db psql -U facein_user -d facein < database/02_email_account.sql`
+(adaptez l’utilisateur et la base si vos variables Docker Compose diffèrent).
+
+---
+
+## 📁 Architecture des fichiers
+
+```text
+client_api/
+├── index.html              # Page principale (onglets Inscription & Connexion, scanner, statut et journal)
+├── preview.html            # Aperçu des huit états des champs et boutons (noindex, développement)
+├── css/
+│   └── style.css           # Design system FaceIN : carte claire, scanner annulaire, mode compact
+├── js/
+│   ├── config.js           # Constantes globales (URL API, seuil ZKP, MediaPipe, chemins)
+│   ├── storage.js          # Gestionnaire IndexedDB (sauvegarde locale du descripteur Float64Array)
+│   ├── face-capture.js     # Flux webcam et modèles face-api.js (descripteur 128D)
+│   ├── zkp-engine.js       # Arbre Poseidon (circomlibjs) et générateur de preuve Groth16 (snarkjs)
+│   ├── face-mesh.js        # Chargeur MediaPipe Face Landmarker (468 points 3D, blendshapes, pose)
+│   ├── anti-spoof.js       # Analyse passive : texture/moiré, profondeur 3D, micro-mouvement
+│   ├── liveness.js         # Défis actifs : clignement, rotations, sourire, tête haut/bas
+│   ├── face-glyph.js       # Visage animé et consigne visuelle du défi en cours
+│   ├── face-overlay.js     # Maillage facial superposé à l’aperçu caméra
+│   ├── passkey.js          # Passkeys WebAuthn
+│   └── facein-core.js      # Orchestrateur liant l'UI, l'IA, la crypto et les appels API Gateway
+├── models/                 # Modèles face-api.js et face_landmarker.task (MediaPipe)
+├── circuit/                # Fichiers compilés du circuit Circom (distance.wasm, distance.zkey)
+├── serve.py                # Serveur local avec en-têtes de cache adaptés au développement
+├── tests/                  # Tests automatisés des défis de vie côté client
+└── README.md               # Ce guide d'installation et d'exécution
+```
+
+---
+
+## 🚀 Guide d'installation et démarrage
+
+### 1. Télécharger les modèles face-api.js
+
+L'application nécessite les modèles pré-entraînés pour la détection SSD MobileNet V1, les 68 points de repère faciaux, et l'extraction de descripteur de visage.
+
+Placez-vous dans le dossier `client_api/models/` et téléchargez les 7 fichiers requis depuis le dépôt officiel :
+
+```bash
+cd client_api/models
+
+# Base URL des poids officiels
+BASE_URL="https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights"
+
+# 1. ssdMobilenetv1
+curl -O "$BASE_URL/ssd_mobilenetv1_model-weights_manifest.json"
+curl -O "$BASE_URL/ssd_mobilenetv1_model-shard1"
+
+# 2. faceLandmark68Net
+curl -O "$BASE_URL/face_landmark_68_model-weights_manifest.json"
+curl -O "$BASE_URL/face_landmark_68_model-shard1"
+
+# 3. faceRecognitionNet
+curl -O "$BASE_URL/face_recognition_model-weights_manifest.json"
+curl -O "$BASE_URL/face_recognition_model-shard1"
+curl -O "$BASE_URL/face_recognition_model-shard2"
+
+cd ../..
+```
+
+---
+
+### 1 bis. Télécharger le modèle MediaPipe du test de vie
+
+Le test de vie utilise le modèle officiel `face_landmarker` (float16, environ 3,6 Mo),
+servi **localement** par `client_api`. Aucune image n'est envoyée au CDN : seul le
+runtime WASM/JS de MediaPipe est chargé depuis jsDelivr (comme face-api.js et snarkjs).
+
+```bash
+curl -L -o client_api/models/face_landmarker.task \
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+```
+
+Vérifiez le chemin dans [js/config.js](js/config.js) : `FACE_MESH_MODEL` vaut
+`./models/face_landmarker.task`. Le runtime est épinglé à la version `0.10.21`
+(`FACE_MESH_VERSION`, `FACE_MESH_CDN`, `FACE_MESH_WASM`).
+
+---
+
+### 2. Copier les fichiers du circuit ZKP
+
+Après compilation du circuit Circom (Phase 2), copiez les artéfacts vers `client_api/circuit/` :
+
+```bash
+mkdir -p client_api/circuit
+cp circuits/build/distance_js/distance.wasm client_api/circuit/
+cp circuits/build/distance.zkey client_api/circuit/
+```
+
+Vérifiez que les chemins correspondent à ceux définis dans [js/config.js](js/config.js) :
+- `WASM_PATH`: `./circuit/distance.wasm`
+- `ZKEY_PATH`: `./circuit/distance.zkey`
+
+---
+
+### 3. Démarrer un serveur HTTP statique
+
+Pour des raisons de sécurité du navigateur (`getUserMedia`, WebAssembly et requêtes CORS vers l'API), la page doit impérativement être servie via HTTP/HTTPS (l'ouverture directe en `file://` bloque la caméra et les Web Workers).
+
+Vous pouvez utiliser n'importe quel serveur statique :
+
+#### Avec Python 3 (recommandé) :
+```bash
+cd client_api
+python3 serve.py 3000
+```
+
+`serve.py` ajoute `Cache-Control: no-cache, must-revalidate`. C'est important avec
+Safari : `python -m http.server` n'envoie aucun en-tête de cache et le navigateur
+peut continuer à exécuter une ancienne version de `face-capture.js` après une mise
+à jour — l'ancien message d'erreur caméra réapparaît alors, sans bouton de relance.
+
+Si vous utilisez Docker Compose, le service `client_api` lance déjà `serve.py`.
+Après une modification de `docker-compose.yml`, recréez le conteneur :
+
+```bash
+docker compose up -d --force-recreate client_api
+```
+
+Lorsque vous modifiez un script de `js/`, changez aussi le suffixe `?v=` des
+balises `<script>` dans `index.html` (et de `css/style.css`) : c'est la ceinture
+et les bretelles pour les navigateurs qui auraient déjà mis l'ancienne page en
+cache. Le journal technique affiche la version (`CONFIG.BUILD`) au démarrage,
+ce qui permet de vérifier que le bon client est exécuté. Après le premier
+chargement de cette version, un rechargement forcé peut rester nécessaire une
+fois (`Cmd+Maj+R` sur Safari) si l'ancienne page était encore en mémoire.
+
+Le client vérifie aussi au démarrage que `liveness.js`, `face-mesh.js`,
+`anti-spoof.js`, `face-glyph.js` et `face-capture.js` exposent bien l'API
+attendue. Si Safari a mélangé deux versions, il recharge une fois avec une URL
+neuve ; si le cache persiste, le statut affiche une consigne explicite au lieu
+d'un `TypeError` opaque.
+
+#### Avec Node.js (npx serve) :
+```bash
+npx serve client_api -p 3000
+```
+
+---
+
+### 4. Ouvrir dans le navigateur
+
+1. Démarrez NGINX avec les certificats décrits dans [nginx/README.md](../nginx/README.md), puis ouvrez
+   `https://localhost/popup/` (ou `https://localhost/` provisoirement).
+2. Saisissez les informations requises et acceptez l’analyse avant le démarrage de la caméra.
+   L’animation du visage indique que le scanner attend le clic sur **Créer un compte** ou
+   **Se connecter**.
+3. Au clic sur **Créer un compte**, FaceIN lance la demande caméra immédiatement, avant les
+   vérifications locales asynchrones, afin que le navigateur puisse afficher son invite.
+   Autorisez l'accès à la webcam lorsqu'il vous le demande. En cas de refus,
+   le bouton **Réessayer la caméra** relance la demande sans recharger la page ; un message
+   court indique quoi corriger dans le navigateur.
+4. Vérifiez dans le **Journal d'activité** au bas de la page que la caméra et les bibliothèques sont correctement initialisées.
+
+Pour une intégration partenaire, utilisez la fenêtre FaceIN ouverte par `window.open` : la
+permission caméra est demandée pour l'origine FaceIN, pas pour celle du partenaire. Cette
+origine doit être en HTTPS (ou `localhost` en développement). Si vous intégrez plutôt FaceIN
+dans une `iframe`, le site partenaire doit aussi déléguer la caméra avec `allow="camera"` et
+ne pas la bloquer dans son en-tête `Permissions-Policy`. Si aucune invite ne s'affiche après
+un refus précédent, autorisez la caméra dans les réglages du navigateur pour l'origine FaceIN,
+puis cliquez sur **Réessayer la caméra**.
+
+---
+
+## 🔄 Flux opérationnels
+
+### Inscription (Tab "Inscription")
+1. Saisissez votre identifiant / pseudo (ex : `alice_92`). Les règles sont annoncées
+   immédiatement sous le champ : 3 à 64 caractères, lettres, chiffres, tirets et
+   underscores uniquement. Le champ passe en rouge dès qu'une règle n'est pas respectée.
+   Une **Adresse e-mail** valide est obligatoire. Elle est envoyée à l'API avec
+   l'identifiant public et l'engagement, puis enregistrée côté serveur et dans l'`IndexedDB`
+   locale pour retrouver le vecteur sur cet appareil.
+2. Cochez la case de **consentement** à l'analyse du visage (aucune capture sans elle).
+3. Cliquez sur **Créer un compte** ; la caméra ne démarre qu’après validation des deux
+   champs et du consentement. Positionnez ensuite votre visage dans le cercle.
+4. La vérification démarre :
+   - **Trois défis anti-photo locaux** sont tirés au sort parmi les six gestes
+     `blink`, `turn_left`, `turn_right`, `smile`, `look_up` et `look_down` ; chaque
+     tirage comprend au moins un mouvement de tête. Pour gauche/droite, il faut
+     tourner de façon stable puis revenir de face. Le scanner
+     affiche « Défi 1 sur 3 », puis le glyphe montre la consigne et sa flèche en grand au
+     centre avant de rejoindre sa pastille. Chaque geste dispose de 12 secondes.
+     Les défis gauche/droite exigent aussi un seuil de relief estimé plus élevé.
+     Ce contrôle vise les photos et écrans statiques, pas l'identité : un rejeu vidéo
+     sophistiqué peut encore le contourner. Il n'est pas transmis comme preuve serveur ;
+     les défis de connexion sont vérifiés séparément via `/api/authenticate`.
+     Il peut être désactivé avec `LIVENESS_ON_REGISTER: false` dans `js/config.js`
+     (tests sans webcam uniquement).
+   - Le modèle face-api extrait ensuite le vecteur descripteur à 128 dimensions.
+   - Le vecteur est sauvegardé localement dans `IndexedDB` sous la base `FaceInDB` (clé `alice_92`).
+   - Le descripteur est mis à l'échelle ($\times 10\,000$) et condensé via un arbre Poseidon (8×Poseidon(16) → 2×Poseidon(4) → 1×Poseidon(2)).
+   - L'identifiant, l'e-mail et l'engagement Poseidon sont transmis à l'API Gateway via
+     `POST /api/register` avec `{ user_id, email, commitment }`.
+
+### Connexion (Tab "Connexion")
+1. Saisissez l'adresse e-mail utilisée à l'inscription sur ce même appareil.
+2. Cliquez sur **Se connecter** :
+   - L'adresse e-mail permet de retrouver localement l'identifiant public et le vecteur
+     de référence dans IndexedDB. L'e-mail a déjà été envoyé et enregistré côté serveur
+     lors de l'inscription ; il n'est pas renvoyé pendant la connexion.
+   - Le client réclame un nonce anti-rejeu frais via `GET /api/nonce/{userId}`.
+     La réponse contient aussi les **défis de vie** (dérivés du nonce par le serveur), leur
+     jeton `defis_jeton` et les paramètres `webauthn` de la session.
+   - **Trois défis distincts** sont tirés au sort parmi `blink`, `turn_left`, `turn_right`,
+     `smile`, `look_up` et `look_down`. Le tirage sans remise garantit au moins un
+     mouvement de tête. Chaque geste dispose de 12 secondes ; gauche/droite exige un
+     mouvement stable suivi d'un retour de face et un relief estimé renforcé.
+     Le navigateur mesure les gestes avec MediaPipe et produit le rapport ;
+     le serveur vérifie son lien au nonce, son ordre et sa chronologie, mais ne peut pas
+     prouver qu'un client modifié a réellement exécuté les gestes devant la caméra.
+     L'analyse passive estime aussi le relief à partir des landmarks : ce n'est pas une
+     mesure 3D matérielle. Un rejeu vidéo sophistiqué reste une limite.
+   - Si une passkey est associée au compte, l'appareil signe le challenge de session après
+     vérification de l'utilisateur (Windows Hello, Face ID…) (`js/passkey.js`).
+   - Le moteur ZKP génère une preuve Groth16 prouvant que :
+     1. La distance euclidienne au carré entre les deux vecteurs est $\le$ `seuilMax` (`16000000`, imposé par le serveur).
+     2. Le haché Poseidon du vecteur de référence correspond exactement à l'engagement public.
+     3. La preuve est liée au nonce de session (`nonceHi`, `nonceLo`).
+   - La preuve, les signaux publics, le rapport de défis (avec `anti_spoof`) et l'éventuelle
+     assertion passkey sont envoyés via `POST /api/authenticate`.
+   - Le réseau valide la preuve sans jamais avoir eu accès au visage ni aux vecteurs.
+3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une passkey
+   au compte (le JWT de la session est exigé par l'API). Elle devient ensuite obligatoire à
+   chaque connexion de ce compte.
+4. Le bouton **Supprimer mon compte et mes données** exerce le droit à l'effacement :
+   `DELETE /api/compte` révoque l'engagement sur les nœuds et supprime les données serveur, puis le
+   vecteur facial est effacé de l'IndexedDB.
+
+### Test anti-photo et passkeys : garanties et limites
+| Contrôle | Garantie côté serveur | Limite |
+|---|---|---|
+| Défis de vie (`liveness.js`, `face-mesh.js`) | Les défis sont imposés par le serveur, liés à l'utilisateur, au service et au nonce (HMAC) ; un rapport ne peut être ni rejoué, ni transposé à une autre session ; ordre, liste exacte et chronologie contrôlés ; un client sans module de liveness est refusé | Le rapport est produit par le navigateur : un client modifié peut le forger. Ce n'est **pas** une preuve d'exécution réelle devant la caméra |
+| Défis anti-photo d'inscription (locaux) | Réduisent le risque d'une photo ou d'un écran statique dans l'interface | Non transmis ni vérifié par le serveur ; un appel direct à `/api/register` les contourne. Ils ne vérifient pas l'identité et ne garantissent pas le rejet d'un rejeu vidéo |
+| Analyse passive (`anti-spoof.js`) | Le serveur exige un rapport `anti_spoof` et rejette certains scores incompatibles (frames insuffisantes, texture absente, écran probable, relief estimé faible) | Estimations monoculaires et scores fournis par le navigateur : ce n'est pas une preuve ni une vraie mesure 3D ; un client modifié peut les forger |
+| Passkey WebAuthn (`passkey.js`) | Signature d'un authentificateur enregistré, après vérification locale de l'utilisateur, sur un challenge dérivé du nonce (usage unique) ; origine et compteur vérifiés | Prouve la présence de l'utilisateur sur l'appareil enregistré, pas que le visage capturé par FaceIN est le sien |
+
+**Ce que l'analyse passive mesure localement :**
+- **Texture / écran** : netteté, contraste, saturation, périodicité (moiré/grille) sur un
+  canvas hors écran. Une photo imprimée ou un écran recapturé produisent souvent une
+  grille périodique et des hautes lumières écrêtées.
+- **Relief estimé** : résidu d'un ajustement affine des landmarks entre la pose neutre
+  et les poses tournées ou inclinées. Ce signal monoculaire n'est pas une mesure 3D matérielle ; une surface
+  plane suit presque parfaitement l'ajustement.
+- **Mouvement vivant** : amplitude de pose par rapport au visage de face.
+- **Continuité temporelle** : un visage réel ne se « téléporte » pas entre deux frames,
+  ce qui complique l'échange de plusieurs photos pendant un défi.
+
+Ces contrôles sont une **défense en profondeur** : ils rendent l'attaque par photo ou
+rejeu simple nettement plus difficile, mais ne remplacent pas une attestation matérielle.
+La garantie serveur forte reste la passkey WebAuthn. Aucune image ni aucun vecteur facial
+n'est envoyé au serveur pour ces contrôles : seuls des scores agrégés et des alertes le sont.
+
+---
+
+## 🎨 Interface et accessibilité
+
+La pop-up reprend le design system de `frontend/` (encre `#0a2540`, violet `#533afd`,
+carte blanche, scanner annulaire cyan) pour rester cohérente avec le site FaceIN :
+- carte compacte : deux colonnes dès **600 px** de large (scanner à gauche, formulaire à
+  droite) ; en dessous, le scanner passe en ligne, puis s'empile sous **480 px** pour
+  préserver la largeur des consignes dans une pop-up étroite ;
+- aperçu caméra agrandi (jusqu'à 300 px sur grand écran, 148–196 px sous 480 px),
+  avec un maillage 3D léger (`js/face-overlay.js`) : points et contours du visage dessinés
+  sur un canvas aligné sur la vidéo, sans jamais lire ni transmettre l'image ;
+- validation immédiate des champs : identifiant public (3 à 64 caractères, `[A-Za-z0-9_-]`)
+  et adresse e-mail obligatoire (`nom@domaine.fr`) à l'inscription et à la connexion,
+  avec `aria-invalid`, message d'erreur texte et
+  focus automatique sur le premier champ invalide à la soumission ;
+- onglets Inscription / Connexion avec navigation clavier (flèches gauche/droite),
+  `aria-selected`, `tabIndex` et panneaux `role="tabpanel"` ;
+- messages de statut en `role="status"` et `role="alert"` en cas d'échec ;
+- refus caméra récupérable : un bouton **Réessayer la caméra** apparaît dans le scanner
+  et relance `getUserMedia` ; les messages d'erreur sont courts et en français, le détail
+  technique restant dans la console ;
+- pendant un défi, le compteur affiche **Défi n sur 3** et un glyphe « Face ID »
+  (`js/face-glyph.js`) montre le geste attendu : d'abord en grand au centre de la
+  caméra (démonstration), puis dans une pastille sur le bord de l'anneau pour laisser
+  voir les yeux et la bouche pendant l'exécution. La démonstration est rejouée à
+  chaque défi ; la consigne textuelle reste toujours visible ;
+- la version du client (`CONFIG.BUILD`) est écrite dans le journal technique au
+  démarrage : elle permet de vérifier qu'un navigateur n'exécute pas une ancienne
+  copie mise en cache ;
+- boutons de 46 px de haut, focus visible, contrastes WCAG AA (audit Lighthouse : 100) ;
+- conformité Hallmark : le CSS ouvre sur le stamp (`component`, `genre`, `theme`,
+  critique pré-émission) ; `sloplint --scope component --render` ne relève aucun FAIL.
+  Deux dérogations Reflex sont documentées dans le stamp : rythme optique 24b et
+  absence de poster vidéo 28b. `preview.html` montre les huit états des champs et
+  boutons (survol, focus, actif, désactivé, chargement, erreur, succès) ;
+- `prefers-reduced-motion` : animations neutralisées, scanner statique mais lisible ;
+- journal technique repliable, sans données biométriques.
+
+## 🧪 Tests
+
+Les tests serveur du test de vie ne nécessitent pas de caméra :
+
+```bash
+cd api
+python -m pytest tests/test_liveness.py tests/test_gateway.py tests/test_webauthn.py -q
+```
+
+Ils couvrent la dérivation déterministe des défis, le rejeu, l'ordre, l'expiration,
+l'obligation du rapport `anti_spoof`, les seuils de falsification et les défis verticaux.

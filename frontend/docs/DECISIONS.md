@@ -2,6 +2,12 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-01] Restauration des modules FaceIN du parcours cloud
+
+- **Contexte** : les imports `src/lib/facein/` ne pouvaient pas être récupérés depuis le worktree ni l’historique Git ; la pop-up `client_api/js/` et les schémas de l’API fournissaient les contrats.
+- **Décision** : reconstruire les neuf modules TypeScript en gardant la route publique de démonstration inerte. Utiliser `/api` par défaut (reverse proxy HTTPS), les quatre signaux publics du circuit actuel, le rapport de vie lié au nonce et l’assertion WebAuthn lorsqu’une passkey est connue sur l’appareil. Synchroniser ensemble le WASM et la zkey avec `client_api/circuit/`.
+- **Limites** : `service_cible` et `/api/jetons/verifier` ne sont pas disponibles et restent hors périmètre. La configuration partenaire est limitée aux origines explicitement autorisées. Le rapport anti-falsification calculé côté navigateur reste un signal de défense en profondeur, pas une preuve d’exécution.
+
 ## Format
 `## [AAAA-MM-JJ] Titre` - Contexte - Options considérées - Décision - Raisons - Conséquences.
 
@@ -168,7 +174,7 @@
 ## [2026-11-25] Fusion du frontend local et cloud
 
 - **Décision** : conserver l’architecture et les pages locales, ajouter les parcours, assets, entrée HTML et route de l’espace client cloud, et garder les textes prudents sur l’état du prototype.
-- **État** : les imports `src/lib/facein/` utilisés par le code cloud sont ignorés par Git et absents de l’espace de travail. Le typecheck échoue donc sur ces modules ; aucun push ni suppression de branche ne doit être effectué avant leur récupération et une validation réussie.
+- **État au moment de la fusion** : les imports `src/lib/facein/` utilisés par le code cloud étaient absents du workspace ; le parcours est depuis reconstruit et reste à valider bout en bout.
 
 ## [2026-11-17] Remplacement complet du modèle 3D du hero
 

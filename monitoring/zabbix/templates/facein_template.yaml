@@ -1,0 +1,4357 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 68880f9970fe42849a41acaeb6dadf60
+    name: Templates/Applications
+  templates:
+  - uuid: 576120b150c84e439782d45fa4e5a7da
+    template: Template FaceIN Advanced Monitoring
+    name: Template FaceIN Advanced Monitoring
+    description: 'Supervision avancée de FaceIN : API, nœuds gRPC et consensus, PostgreSQL/Patroni, etcd, HAProxy, NGINX, Docker, certificats TLS/mTLS et hôte. Collecte : Zabbix Agent 2 + facein_check.py
+      (monitoring/zabbix). Généré par generate_template.py.'
+    vendor:
+      name: FaceIN
+      version: 7.0-1
+    groups:
+    - name: Templates/Applications
+    items:
+    - uuid: 04ea4e70c75a47e6834295f62b0f49dd
+      name: 'FaceIN : collecte api'
+      type: ZABBIX_AGENT
+      key: facein.check[api]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py api (item maître).
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 6729aef18aa64263b3d0dffa331fc5a1
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[api],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « api » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 196d282f8262486786e722e499c3cac8
+      name: 'FaceIN : durée de collecte api'
+      type: DEPENDENT
+      key: facein.api.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 0cc14c597ff045d589a002ca0d37a122
+      name: 'FaceIN : collecte api réussie'
+      type: DEPENDENT
+      key: facein.api.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 1f8f536238e24cd0903517bd5a6e1829
+        expression: last(/Template FaceIN Advanced Monitoring/facein.api.collecte_ok)=0
+        name: 'FaceIN : collecte « api » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> api. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 3a2b026279174414bbdbb0a05f07e037
+      name: 'FaceIN : collecte nodes'
+      type: ZABBIX_AGENT
+      key: facein.check[nodes]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py nodes (item maître).
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: b50fd61aa17544fa8c996338474113c2
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[nodes],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « nodes » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 0f3a0cbc60304b50a084aea1945bec1e
+      name: 'FaceIN : durée de collecte nodes'
+      type: DEPENDENT
+      key: facein.nodes.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 232583c82e85462dbc5d2f10f58459c7
+      name: 'FaceIN : collecte nodes réussie'
+      type: DEPENDENT
+      key: facein.nodes.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f4d10e0faa3d4d40bc797392aeec9dd6
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.collecte_ok)=0
+        name: 'FaceIN : collecte « nodes » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> nodes. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: bcf174c222cc4c8cbae1460f76b1c942
+      name: 'FaceIN : collecte patroni'
+      type: ZABBIX_AGENT
+      key: facein.check[patroni]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py patroni (item maître).
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f8645c1a245e45ca83fade1a578999f5
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[patroni],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « patroni » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: ce2b516f4128473db69e552de44e570b
+      name: 'FaceIN : durée de collecte patroni'
+      type: DEPENDENT
+      key: facein.patroni.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 6bd9c3595cfc4f97a95edc56fe2c8538
+      name: 'FaceIN : collecte patroni réussie'
+      type: DEPENDENT
+      key: facein.patroni.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 0a714da18bef4256b021f3e621285063
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.collecte_ok)=0
+        name: 'FaceIN : collecte « patroni » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> patroni. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 13a92e08241548c1ae69a5c0816b94d8
+      name: 'FaceIN : collecte postgres'
+      type: ZABBIX_AGENT
+      key: facein.check[postgres]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py postgres (item maître).
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 1025a1549b8847c6929192cd9aa93bab
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[postgres],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « postgres » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 07565cf3ffba4c1fba3961fa0cd7c69f
+      name: 'FaceIN : durée de collecte postgres'
+      type: DEPENDENT
+      key: facein.postgres.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: a0a1be7844b04632b812bbea032130c1
+      name: 'FaceIN : collecte postgres réussie'
+      type: DEPENDENT
+      key: facein.postgres.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: e3ef52ec2cd145e68cbe084fcbb21a1e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.postgres.collecte_ok)=0
+        name: 'FaceIN : collecte « postgres » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> postgres. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 0b3a4f5fd8ac4f6a914ea2e8209478d7
+      name: 'FaceIN : collecte etcd'
+      type: ZABBIX_AGENT
+      key: facein.check[etcd]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py etcd (item maître).
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 07cc22f2e06440ef8f9dd6f083655e33
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[etcd],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « etcd » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: b9942693d1604c269d2ad2cc60abe1cc
+      name: 'FaceIN : durée de collecte etcd'
+      type: DEPENDENT
+      key: facein.etcd.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 68719d93989b4b9da6fc3c3f4841e08f
+      name: 'FaceIN : collecte etcd réussie'
+      type: DEPENDENT
+      key: facein.etcd.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8562bee8b3074e1b9a1c45d2062ec586
+        expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.collecte_ok)=0
+        name: 'FaceIN : collecte « etcd » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> etcd. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 03e1875769924e80b230e18e363a81e8
+      name: 'FaceIN : collecte haproxy'
+      type: ZABBIX_AGENT
+      key: facein.check[haproxy]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py haproxy (item maître).
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8d7dd18aace24b34a313f6dc9bdaddab
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[haproxy],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « haproxy » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 5f974abd8f364a4ebc1bc5957b35a3e0
+      name: 'FaceIN : durée de collecte haproxy'
+      type: DEPENDENT
+      key: facein.haproxy.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[haproxy]
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: fee46d47f9014bcabfa590248c84d8b6
+      name: 'FaceIN : collecte haproxy réussie'
+      type: DEPENDENT
+      key: facein.haproxy.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[haproxy]
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f2012d759f4b4890be42ffa30bdaf1a2
+        expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.collecte_ok)=0
+        name: 'FaceIN : collecte « haproxy » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> haproxy. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: a092ff0e3eca4f5681d943a8cd33e2c8
+      name: 'FaceIN : collecte nginx'
+      type: ZABBIX_AGENT
+      key: facein.check[nginx]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py nginx (item maître).
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: b61a42f75d614f65a5b81650b9f76140
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[nginx],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « nginx » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 6bed598dc9e846c1938f7887b3b75ead
+      name: 'FaceIN : durée de collecte nginx'
+      type: DEPENDENT
+      key: facein.nginx.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: a856dcc6d61b440ea3be7019862df0eb
+      name: 'FaceIN : collecte nginx réussie'
+      type: DEPENDENT
+      key: facein.nginx.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f57647e473bb4be68bea62896758f83e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.collecte_ok)=0
+        name: 'FaceIN : collecte « nginx » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> nginx. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 19934886d07c4e93bd5d1f41cdf3b65e
+      name: 'FaceIN : collecte docker'
+      type: ZABBIX_AGENT
+      key: facein.check[docker]
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py docker (item maître).
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 320613d022064a8e87f98226dbdcc88d
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[docker],{$FACEIN.NODATA})=1
+        name: 'FaceIN : aucune donnée de collecte « docker » depuis {$FACEIN.NODATA}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: 80742c8a9fee4767bda3ef097dd03476
+      name: 'FaceIN : durée de collecte docker'
+      type: DEPENDENT
+      key: facein.docker.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 85690526ae444c1d8c24d4339261b4ce
+      name: 'FaceIN : collecte docker réussie'
+      type: DEPENDENT
+      key: facein.docker.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 5c0955c8052a4b0d83bc6e132e3c212c
+        expression: last(/Template FaceIN Advanced Monitoring/facein.docker.collecte_ok)=0
+        name: 'FaceIN : collecte « docker » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> docker. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 88c2498a45da4f8b9d887b4c8b437058
+      name: 'FaceIN : collecte tls'
+      type: ZABBIX_AGENT
+      key: facein.check[tls]
+      delay: 1h
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      timeout: 25s
+      description: Document JSON produit par facein_check.py tls (item maître).
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: a3753f9ffb2f485a94c114f466af8d96
+        expression: nodata(/Template FaceIN Advanced Monitoring/facein.check[tls],{$FACEIN.NODATA.TLS})=1
+        name: 'FaceIN : aucune donnée de collecte « tls » depuis {$FACEIN.NODATA.TLS}'
+        priority: WARNING
+        description: 'L''agent n''a pas renvoyé de document : agent, script ou réseau de supervision en défaut.'
+    - uuid: daed480d0c124c52b0792343fe35e561
+      name: 'FaceIN : durée de collecte tls'
+      type: DEPENDENT
+      key: facein.tls.collecte_ms
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 02c6d3e48f4d453f8d524fd059ac817a
+      name: 'FaceIN : collecte tls réussie'
+      type: DEPENDENT
+      key: facein.tls.collecte_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.collecte_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 6aeb71072b0a4e479e0e32f018240287
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.collecte_ok)=0
+        name: 'FaceIN : collecte « tls » en échec (supervision aveugle)'
+        priority: HIGH
+        description: 'Lire l''erreur : python3 <FACEIN_CHECK_ABSOLUTE_PATH> tls. Pour api, nodes, patroni, postgres, etcd et haproxy, vérifier la passerelle monitoring-readonly-proxy (127.0.0.1:18111).'
+    - uuid: 29360bb00ed347a99762f74c3c5ec2cf
+      name: 'API : instances configurées'
+      type: DEPENDENT
+      key: facein.api.instances_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.instances_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+    - uuid: 933430868ec24acfb293e104b9b19c36
+      name: 'API : instances qui répondent'
+      type: DEPENDENT
+      key: facein.api.instances_up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.instances_up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 1b0b9261f97942a1b64587d2c23318f8
+        expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)=0
+        name: API FaceIN complètement indisponible
+        priority: DISASTER
+        description: Aucune instance de l'API (/api/health) ne répond.
+    - uuid: c84b3972e192425f8a551ecbc6cc299b
+      name: 'API : instances en ligne (statut en_ligne)'
+      type: DEPENDENT
+      key: facein.api.instances_en_ligne
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.instances_en_ligne
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+    - uuid: 6012bcd42b0747ee9a65b08d830fd3a7
+      name: 'API : instances sans stockage'
+      type: DEPENDENT
+      key: facein.api.stockage_ko
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.stockage_ko
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+    - uuid: d38d972ea9da45b4a2413f05cd242d66
+      name: 'API : instances sans vérificateur ZKP'
+      type: DEPENDENT
+      key: facein.api.zkp_ko
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.zkp_ko
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: d3a62f6c20ff447f90188987870dad6e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.api.zkp_ko)>0
+        name: 'API : vérificateur ZKP indisponible'
+        priority: HIGH
+        description: Clé de vérification ou moteur snarkjs absent sur au moins une instance.
+    - uuid: 216b8e9eca0a482eb0e364b40c3717b6
+      name: 'API : vérification ZKP simulée'
+      type: DEPENDENT
+      key: facein.api.zkp_simulation
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.zkp_simulation
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[api]
+      tags:
+      - tag: component
+        value: api
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 392af3becba54d60b19215fe9724bd27
+        expression: last(/Template FaceIN Advanced Monitoring/facein.api.zkp_simulation)=1
+        name: 'API : vérification ZKP SIMULÉE (MOCK_ZKP_VERIFICATION)'
+        priority: WARNING
+        description: 'Les preuves ne sont pas vérifiées cryptographiquement : configuration de test, interdite en production.'
+    - uuid: 14ce8228336d4234838e16fd43a22dc1
+      name: 'Nœuds : configurés'
+      type: DEPENDENT
+      key: facein.nodes.total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.nodes_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: ae70b85ffd6f4e96b0702f05dbc68e02
+      name: 'Nœuds : majorité requise'
+      type: DEPENDENT
+      key: facein.nodes.majorite
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.majorite
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: e2f77b7c5d6e445aa6b30a005b90b56d
+      name: 'Nœuds : transport TCP joignable'
+      type: DEPENDENT
+      key: facein.nodes.transport_up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.transport_up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: 206d5fe0282245e2bfdf6117dd0f44a3
+      name: 'Nœuds : service gRPC SERVING'
+      type: DEPENDENT
+      key: facein.nodes.grpc_serving
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.grpc_serving
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: 45ec5dd1807c4089974211b245aa5f17
+      name: 'Nœuds : quorum gRPC atteint'
+      type: DEPENDENT
+      key: facein.nodes.quorum_grpc
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.quorum_grpc
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 83c5766804a943ddaee56bbf9fd59a81
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.quorum_grpc)=0
+        name: 'Perte du quorum gRPC : moins de la majorité des nœuds sert grpc.health.v1'
+        priority: HIGH
+        dependencies:
+        - name: 'Consensus impossible : aucun nœud ne peut réunir le seuil de votes'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.consensus_possible)=0
+    - uuid: 3e6abd1ea4834102a243a53940c151c9
+      name: 'Consensus : seuil atteignable'
+      type: DEPENDENT
+      key: facein.nodes.consensus_possible
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.consensus_possible
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: fe5eb64e017c4fc58da8d76d95f6fddb
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.consensus_possible)=0
+        name: 'Consensus impossible : aucun nœud ne peut réunir le seuil de votes'
+        priority: DISASTER
+        description: Plus aucune authentification ne peut être acceptée.
+    - uuid: 5a024fe8842f474788be5a0653b3dd7c
+      name: 'Consensus : décisions (cumul)'
+      type: DEPENDENT
+      key: facein.nodes.decisions_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.decisions_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: 25ace4b2177648c1ae6c56e5016757bf
+      name: 'Consensus : décisions par minute'
+      type: DEPENDENT
+      key: facein.nodes.decisions_rate
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.decisions_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      - type: MULTIPLIER
+        parameters:
+        - '60'
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: /min
+    - uuid: 1c453bbdb40140a1981d926f567de90c
+      name: 'Consensus : refus (cumul)'
+      type: DEPENDENT
+      key: facein.nodes.refusees_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.refusees_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+    - uuid: 8b370bc2bbda43d0a5941526280c8f57
+      name: 'Consensus : erreurs (cumul)'
+      type: DEPENDENT
+      key: facein.nodes.erreurs_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.erreurs_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 21c5005f28b043f0b07761823f4cad1a
+        expression: change(/Template FaceIN Advanced Monitoring/facein.nodes.erreurs_total)>0
+        name: 'Consensus : erreurs pendant une décision'
+        priority: WARNING
+        manual_close: 'YES'
+    - uuid: 3700500f721b4e679dadc2ab8e8b9f06
+      name: 'Nœuds : changements d''état des pairs (cumul)'
+      type: DEPENDENT
+      key: facein.nodes.transitions_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.transitions_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 6e61d9ba1cf842458790dad7dd0c989b
+        expression: change(/Template FaceIN Advanced Monitoring/facein.nodes.transitions_total)>0
+        name: 'Nœuds : un pair a changé d''état (reconnexion ou perte)'
+        priority: INFO
+        manual_close: 'YES'
+    - uuid: d00b5fec64164758802e43697e8e2ddc
+      name: 'Nœuds : plus vieux heartbeat reçu'
+      type: DEPENDENT
+      key: facein.nodes.max_heartbeat_age
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.max_heartbeat_age_s
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nodes]
+      tags:
+      - tag: component
+        value: nodes
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: s
+    - uuid: f2c643853c414ccaa52a3a93717a623b
+      name: 'Patroni : API REST joignables'
+      type: DEPENDENT
+      key: facein.patroni.api_joignables
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.api_joignables
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8a0243744ea04065b027174a8052e177
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.api_joignables)=0
+        name: 'Patroni : perte de communication avec l''API REST de tous les membres'
+        priority: HIGH
+    - uuid: bf441a08c41d4c5ab0864eed19059056
+      name: 'Patroni : leaders'
+      type: DEPENDENT
+      key: facein.patroni.leaders
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.leaders
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 86098eb3c14f483f966ca60ca6327428
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.leaders)=0
+        name: PostgreSQL sans leader (aucun primaire Patroni)
+        priority: DISASTER
+        dependencies:
+        - name: 'Patroni : perte de communication avec l''API REST de tous les membres'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.api_joignables)=0
+      - uuid: d705b72f4f084a118777d5853f4c0734
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.leaders)>1
+        name: 'PostgreSQL : plusieurs leaders Patroni (split-brain)'
+        priority: DISASTER
+    - uuid: 7738affce28d49ed9df09754e6e5aa9a
+      name: 'Patroni : réplicas en streaming'
+      type: DEPENDENT
+      key: facein.patroni.replicas
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.replicas_streaming
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 6ff9e53a876645bcb03f364ae4ee8519
+        expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.replicas)<{$FACEIN.PG.REPLICAS.MIN}
+        name: 'PostgreSQL : réplica indisponible (< {$FACEIN.PG.REPLICAS.MIN} en streaming)'
+        priority: HIGH
+        dependencies:
+        - name: PostgreSQL sans leader (aucun primaire Patroni)
+          expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.leaders)=0
+    - uuid: 98da0d49f19f4f43853d481073fae33d
+      name: 'Patroni : membres en fonctionnement'
+      type: DEPENDENT
+      key: facein.patroni.members_running
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.members_running
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+    - uuid: 5b2cb91e354444c0826975ad59b1a1f4
+      name: 'Patroni : retard de réplication maximal'
+      type: DEPENDENT
+      key: facein.patroni.max_lag
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.max_lag_bytes
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      units: B
+      triggers:
+      - uuid: 8cd44b8fc3cb470d987fb0d0390b80fd
+        expression: min(/Template FaceIN Advanced Monitoring/facein.patroni.max_lag,5m)>{$FACEIN.PG.LAG.WARN}
+        name: 'PostgreSQL : retard de réplication élevé (> {$FACEIN.PG.LAG.WARN} octets)'
+        priority: WARNING
+    - uuid: 87fae397d8e04722b5fcd0b7f0fc245f
+      name: 'Patroni : timeline'
+      type: DEPENDENT
+      key: facein.patroni.timeline
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.timeline
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 73eae7fe5f8b4328ab40d2ad8858595f
+        expression: change(/Template FaceIN Advanced Monitoring/facein.patroni.timeline)>0
+        name: 'PostgreSQL : bascule Patroni (changement de timeline / de leader)'
+        priority: INFO
+        manual_close: 'YES'
+    - uuid: 062326282e2a459494b47849a486ed37
+      name: 'Patroni : bascules depuis la création'
+      type: DEPENDENT
+      key: facein.patroni.failovers
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.failovers_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[patroni]
+      tags:
+      - tag: component
+        value: patroni
+      - tag: service
+        value: facein
+    - uuid: 3b3d2e0cd1fc4073b84cdc17bba3762f
+      name: 'PostgreSQL (primaire via HAProxy) : répond'
+      type: DEPENDENT
+      key: facein.pg.up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+    - uuid: 65fe2192e5f6470a814a6d92f19c0b4a
+      name: 'PostgreSQL : collecte SQL configurée'
+      type: DEPENDENT
+      key: facein.pg.configure
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.configure
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+    - uuid: bfdc7ce2fa164020bf3b03907f9e6793
+      name: 'PostgreSQL : temps de connexion + SELECT 1'
+      type: DEPENDENT
+      key: facein.pg.latency
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.latency_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 780c0d234d924fafac2be75323e99c13
+      name: 'PostgreSQL : connexions clientes'
+      type: DEPENDENT
+      key: facein.pg.connexions
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+    - uuid: 1ac48f7876254669b53e1d202a2be462
+      name: 'PostgreSQL : connexions actives'
+      type: DEPENDENT
+      key: facein.pg.connexions_actives
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_actives
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+    - uuid: cee134bb09b44353b5c966e8469cc7b4
+      name: 'PostgreSQL : connexions en attente de verrou'
+      type: DEPENDENT
+      key: facein.pg.connexions_attente
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_attente_verrou
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 01936b6ba233428e94b3a506d899340e
+        expression: min(/Template FaceIN Advanced Monitoring/facein.pg.connexions_attente,5m)>{$FACEIN.PG.LOCKWAIT.WARN}
+        name: 'PostgreSQL : connexions bloquées sur des verrous'
+        priority: WARNING
+    - uuid: 6e029193051d4fce99dfffe808d56a2c
+      name: 'PostgreSQL : utilisation de max_connections'
+      type: DEPENDENT
+      key: facein.pg.connexions_pct
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_pct
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: '%'
+      triggers:
+      - uuid: 6889241a40324329befa0e5d016972fc
+        expression: min(/Template FaceIN Advanced Monitoring/facein.pg.connexions_pct,5m)>{$FACEIN.PG.CONN.PCT.WARN}
+        name: 'PostgreSQL : connexions proches de max_connections'
+        priority: WARNING
+    - uuid: 6f1f4a82651646b08508dd4379ec96bb
+      name: 'PostgreSQL : réplicas connectées au primaire'
+      type: DEPENDENT
+      key: facein.pg.replicas
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.replicas_connectees
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+    - uuid: 2141658a0b794f7c8dfb096a95337e25
+      name: 'PostgreSQL : retard de rejeu maximal'
+      type: DEPENDENT
+      key: facein.pg.replay_lag
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.max_replay_lag_bytes
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      units: B
+    - uuid: 626686c62a024343bb4725ebaf640e96
+      name: 'PostgreSQL : interblocages (cumul)'
+      type: DEPENDENT
+      key: facein.pg.deadlocks
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.deadlocks_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 64a87495b4b7473c961fe8dfef2a41f2
+        expression: change(/Template FaceIN Advanced Monitoring/facein.pg.deadlocks)>0
+        name: 'PostgreSQL : interblocage détecté'
+        priority: WARNING
+        manual_close: 'YES'
+    - uuid: f7b139106fe54230821276725ce86eda
+      name: 'PostgreSQL : annulations de transactions par minute'
+      type: DEPENDENT
+      key: facein.pg.rollbacks_rate
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.rollbacks_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      - type: MULTIPLIER
+        parameters:
+        - '60'
+      master_item:
+        key: facein.check[postgres]
+      tags:
+      - tag: component
+        value: postgres
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: /min
+    - uuid: e64b9d4935044a659d788f448f4a2c0b
+      name: 'etcd : membres sains'
+      type: DEPENDENT
+      key: facein.etcd.members_healthy
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.members_healthy
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+    - uuid: caed8faab11a4d6e8e86d5c15146f582
+      name: 'etcd : membres configurés'
+      type: DEPENDENT
+      key: facein.etcd.members_total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.members_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+    - uuid: 6318f399395e4011b8c6f8f8fd90d89c
+      name: 'etcd : quorum'
+      type: DEPENDENT
+      key: facein.etcd.quorum
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.quorum
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 08f07a227fd14dc09f5ffb6d162b20fe
+        expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.quorum)=0
+        name: 'etcd : perte du quorum (moins de 2 membres sains sur 3)'
+        priority: DISASTER
+        description: Patroni ne peut plus élire ni maintenir de leader PostgreSQL.
+    - uuid: 765eacddfffa406dadcd4432da70eb7b
+      name: 'etcd : leaders'
+      type: DEPENDENT
+      key: facein.etcd.leaders
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.leaders
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 2f8821e75af24036864f1ed55ccbec44
+        expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.leaders)<>1
+        name: 'etcd : aucun leader ou plusieurs leaders'
+        priority: HIGH
+        dependencies:
+        - name: 'etcd : perte du quorum (moins de 2 membres sains sur 3)'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.quorum)=0
+    - uuid: 78a6d4ef14e8425594346b1b1f720a25
+      name: 'etcd : changements de leader (cumul)'
+      type: DEPENDENT
+      key: facein.etcd.leader_changes
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.leader_changes_max
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[etcd]
+      tags:
+      - tag: component
+        value: etcd
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 72b7209ad989478ea15933fac33039a9
+        expression: change(/Template FaceIN Advanced Monitoring/facein.etcd.leader_changes)>0
+        name: 'etcd : changement de leader'
+        priority: INFO
+        manual_close: 'YES'
+    - uuid: e1b1e99eb0844b02b86335a5f143ff34
+      name: 'HAProxy : pages de statistiques joignables'
+      type: DEPENDENT
+      key: facein.haproxy.instances_up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.instances_up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[haproxy]
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 90a6706f6d2c461694bc58f5e12fedb8
+        expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.instances_up)<2
+        name: 'HAProxy : statistiques indisponibles (instance arrêtée ?)'
+        priority: HIGH
+    - uuid: 065c11ee8a684b7dbe2e2fb4f8a44aff
+      name: 'HAProxy : serveurs indisponibles'
+      type: DEPENDENT
+      key: facein.haproxy.servers_down
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.servers_down
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[haproxy]
+      tags:
+      - tag: component
+        value: haproxy
+      - tag: service
+        value: facein
+    - uuid: 6fdef08c758f4c0096c490db2447c3af
+      name: 'NGINX : HTTPS répond (/healthz)'
+      type: DEPENDENT
+      key: facein.nginx.https_up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.https_up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 992184acf9a04fe39046e182929dcb12
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.https_up)=0
+        name: 'NGINX : HTTPS indisponible'
+        priority: HIGH
+    - uuid: faa914bccf864f799a25c7e9f04a0916
+      name: 'NGINX : latence HTTPS'
+      type: DEPENDENT
+      key: facein.nginx.https_latency
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.https_latency_ms
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: ms
+    - uuid: 754e397538e746d39c5c57a37032679c
+      name: 'NGINX : certificat vérifié (chaîne + nom)'
+      type: DEPENDENT
+      key: facein.nginx.tls_verifie
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.tls_verifie
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+    - uuid: 182d829d48134f499de30244ec6f93cc
+      name: 'NGINX : HTTP redirigé vers HTTPS'
+      type: DEPENDENT
+      key: facein.nginx.http_redirect
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http_redirect
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 46a5fcde6f384fc8b754a194e5c2865b
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.http_redirect)=0
+        name: 'NGINX : HTTP n''est plus redirigé vers HTTPS'
+        priority: WARNING
+        dependencies:
+        - name: 'NGINX : HTTPS indisponible'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.https_up)=0
+    - uuid: 6b4a2a205a784614a1e7dbff39a96918
+      name: 'NGINX : API joignable via /api/'
+      type: DEPENDENT
+      key: facein.nginx.api_via_nginx
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.api_via_nginx
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 535ecd9ef2334d8f8c04dd335691b2ed
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.api_via_nginx)=0
+        name: 'NGINX : l''API n''est pas joignable via /api/'
+        priority: HIGH
+        dependencies:
+        - name: 'NGINX : HTTPS indisponible'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.https_up)=0
+        - name: API FaceIN complètement indisponible
+          expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)=0
+    - uuid: bd824eb498a748479fc360c75410eba9
+      name: 'NGINX : code HTTP de /api/health'
+      type: DEPENDENT
+      key: facein.nginx.api_code
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.api_code
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+    - uuid: 3f13a49a7220484e8b214234a9509f62
+      name: 'NGINX : code HTTP de /popup/'
+      type: DEPENDENT
+      key: facein.nginx.popup_code
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.popup_code
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: dae87c16a45743c3bf548521b5301d9e
+        expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.popup_code)<>200
+        name: 'NGINX : pop-up FaceIN (/popup/) indisponible'
+        priority: HIGH
+        dependencies:
+        - name: 'NGINX : HTTPS indisponible'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.https_up)=0
+    - uuid: 27a17ca7774c4c8ba6b44718168abf6c
+      name: 'NGINX : jours avant expiration du certificat servi'
+      type: DEPENDENT
+      key: facein.nginx.cert_jours
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.cert_jours_restants
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: d
+    - uuid: 15a752e157fb4cac924c8fb084f1c47b
+      name: 'NGINX : stub_status joignable'
+      type: DEPENDENT
+      key: facein.nginx.status_up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.status_up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+    - uuid: 5ceb5e30eff34a6bb29165886aa5f284
+      name: 'NGINX : connexions actives'
+      type: DEPENDENT
+      key: facein.nginx.connexions
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_actives
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+    - uuid: 1e3d9d9728e447268bbe5eb41024de9b
+      name: 'NGINX : requêtes par seconde'
+      type: DEPENDENT
+      key: facein.nginx.requetes_rate
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.requetes_total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: /s
+    - uuid: 85890e22035e4c3ab13cd723cd1d26f1
+      name: 'NGINX : connexions en attente (keep-alive)'
+      type: DEPENDENT
+      key: facein.nginx.attente
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.connexions_attente
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[nginx]
+      tags:
+      - tag: component
+        value: nginx
+      - tag: service
+        value: facein
+    - uuid: 05485f9f7b8f4b5c89e6604ba7e89420
+      name: 'Docker : proxy de supervision joignable'
+      type: DEPENDENT
+      key: facein.docker.up
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.up
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: e1b82f05f3dd44d9b6ac28116acd06cc
+        expression: last(/Template FaceIN Advanced Monitoring/facein.docker.up)=0
+        name: 'Docker : proxy de supervision injoignable (états des conteneurs inconnus)'
+        priority: WARNING
+    - uuid: eaaab7316ee6442c8ba67e805e63e213
+      name: 'Docker : conteneurs du projet'
+      type: DEPENDENT
+      key: facein.docker.total
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.total
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+    - uuid: c57517ad502e43cdb0715dcf82f465f6
+      name: 'Docker : conteneurs en cours d''exécution'
+      type: DEPENDENT
+      key: facein.docker.running
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.running
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+    - uuid: 8f1dc5f0d9924a89a5c53fceec40b0d7
+      name: 'Docker : conteneurs « unhealthy »'
+      type: DEPENDENT
+      key: facein.docker.unhealthy
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.unhealthy
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[docker]
+      tags:
+      - tag: component
+        value: docker
+      - tag: service
+        value: facein
+    - uuid: c0800702b8ca44b3bde489f14442a004
+      name: 'TLS : jours avant la prochaine expiration'
+      type: DEPENDENT
+      key: facein.tls.min_jours
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.min_jours_restants
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      value_type: FLOAT
+      units: d
+    - uuid: ded3a50c68da411e93c06016362f426e
+      name: 'TLS : certificats expirés'
+      type: DEPENDENT
+      key: facein.tls.expires
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.expires
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+    - uuid: f95a91e4505b495ea428172f0e4efea5
+      name: 'TLS : certificats non signés par la CA'
+      type: DEPENDENT
+      key: facein.tls.chaine_ko
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.chaine_ko
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+    - uuid: 685908c691d74a0ca2b27d1dee43249e
+      name: 'TLS : CA de confiance configurées et lisibles'
+      type: DEPENDENT
+      key: facein.tls.ca_config_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.ca_config_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 8ce9aafdac5d462581552c75584b7bec
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.ca_config_ok)=0
+        name: 'TLS : CA de confiance absente ou invalide'
+        priority: HIGH
+    - uuid: 52dde0ca6ef84109a81efd4606d8db15
+      name: 'TLS : erreurs de configuration des CA'
+      type: DEPENDENT
+      key: facein.tls.ca_errors
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.ca_errors
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      value_type: TEXT
+      trends: '0'
+    - uuid: 2308d2779f784cc4b787ee2599813776
+      name: 'TLS : certificats à surveiller trouvés'
+      type: DEPENDENT
+      key: facein.tls.fichiers_ok
+      delay: '0'
+      history: 30d
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.fichiers_ok
+        error_handler: DISCARD_VALUE
+      - type: NOT_MATCHES_REGEX
+        parameters:
+        - ^(null)?$
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: facein.check[tls]
+      tags:
+      - tag: component
+        value: tls
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: f2a2584e2cc3416c80ffd4c4a8a75570
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.fichiers_ok)=0
+        name: 'TLS : aucun certificat surveillé (FACEIN_CERT_GLOB)'
+        priority: HIGH
+    - uuid: b4c8d82b301d4d3293cd7f016089dcd4
+      name: 'Agent Zabbix : disponible'
+      key: agent.ping
+      history: 7d
+      tags:
+      - tag: component
+        value: infrastructure
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: fcf62cb3bd064cd98124e24e8f0d41c2
+        expression: nodata(/Template FaceIN Advanced Monitoring/agent.ping,{$FACEIN.NODATA})=1
+        name: Agent Zabbix FaceIN injoignable
+        priority: HIGH
+    - uuid: ec5cfaa3331a4062991e72408971dc8d
+      name: 'Hôte : utilisation CPU'
+      key: system.cpu.util
+      value_type: FLOAT
+      units: '%'
+      history: 30d
+      tags:
+      - tag: component
+        value: infrastructure
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 26ce3b119839458697ed5a282876955c
+        expression: min(/Template FaceIN Advanced Monitoring/system.cpu.util,5m)>{$FACEIN.CPU.WARN}
+        name: 'Hôte : CPU élevé (> {$FACEIN.CPU.WARN} % sur 5 min)'
+        priority: WARNING
+    - uuid: f7c6415cb9e4479d950b845fd9980bcf
+      name: 'Hôte : charge moyenne (5 min) par cœur'
+      key: system.cpu.load[percpu,avg5]
+      value_type: FLOAT
+      history: 30d
+      tags:
+      - tag: component
+        value: infrastructure
+      - tag: service
+        value: facein
+    - uuid: fa27d1891bfc47e3a649097e597b372c
+      name: 'Hôte : mémoire disponible'
+      key: vm.memory.size[pavailable]
+      value_type: FLOAT
+      units: '%'
+      history: 30d
+      tags:
+      - tag: component
+        value: infrastructure
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: ae589a357aba44dfb3c2466351c68e2a
+        expression: max(/Template FaceIN Advanced Monitoring/vm.memory.size[pavailable],5m)<{$FACEIN.MEM.AVAILABLE.MIN}
+        name: 'Hôte : mémoire faible (< {$FACEIN.MEM.AVAILABLE.MIN} % disponible)'
+        priority: WARNING
+    - uuid: 62e3a89ebefd469191cb6d4d0084f3e2
+      name: 'Hôte : espace disque utilisé (/)'
+      key: vfs.fs.size[/,pused]
+      value_type: FLOAT
+      units: '%'
+      history: 30d
+      tags:
+      - tag: component
+        value: infrastructure
+      - tag: service
+        value: facein
+      triggers:
+      - uuid: 87ce1b36a477411baf53dba92fc39235
+        expression: last(/Template FaceIN Advanced Monitoring/vfs.fs.size[/,pused])>{$FACEIN.DISK.CRIT}
+        name: 'Hôte : disque saturé (> {$FACEIN.DISK.CRIT} %)'
+        priority: HIGH
+      - uuid: 034c190ea4124db5bb93d1722927975e
+        expression: last(/Template FaceIN Advanced Monitoring/vfs.fs.size[/,pused])>{$FACEIN.DISK.WARN}
+        name: 'Hôte : disque presque plein (> {$FACEIN.DISK.WARN} %)'
+        priority: WARNING
+        dependencies:
+        - name: 'Hôte : disque saturé (> {$FACEIN.DISK.CRIT} %)'
+          expression: last(/Template FaceIN Advanced Monitoring/vfs.fs.size[/,pused])>{$FACEIN.DISK.CRIT}
+    discovery_rules:
+    - uuid: 08fcf4f8c0fc4c38af04135e54d5a3b2
+      name: Découverte des instances de l'API
+      type: DEPENDENT
+      key: facein.api.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[api]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.instances
+      lld_macro_paths:
+      - lld_macro: '{#API}'
+        path: $.name
+      item_prototypes:
+      - uuid: f29a367e273e4a3389209fa20afb582b
+        name: 'API {#API} : répond'
+        type: DEPENDENT
+        key: facein.api.up[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].up.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 4ca5b07e556f4cc99af91c6a23c2dbe8
+          expression: last(/Template FaceIN Advanced Monitoring/facein.api.up[{#API}])=0
+          name: 'API {#API} : instance injoignable'
+          priority: HIGH
+          dependencies:
+          - name: API FaceIN complètement indisponible
+            expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)=0
+      - uuid: 203e704b9fcc4e2e8229a117dacaf3fb
+        name: 'API {#API} : état (0 en ligne, 1 dégradé, 2 critique, 3 injoignable)'
+        type: DEPENDENT
+        key: facein.api.etat[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].etat.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 430ffe9ba0b7476f9883f9d53709f2dd
+          expression: last(/Template FaceIN Advanced Monitoring/facein.api.etat[{#API}])=1 or last(/Template FaceIN Advanced Monitoring/facein.api.etat[{#API}])=2
+          name: 'API {#API} : instance dégradée'
+          priority: HIGH
+      - uuid: 50869bc350fa4067929b4287211747f5
+        name: 'API {#API} : latence /api/health'
+        type: DEPENDENT
+        key: facein.api.latency[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].latency_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: ms
+        trigger_prototypes:
+        - uuid: b9c568f2bb2c4f9ea9e2431003660098
+          expression: avg(/Template FaceIN Advanced Monitoring/facein.api.latency[{#API}],5m)>{$FACEIN.API.LATENCY.WARN}
+          name: 'API {#API} : latence élevée (> {$FACEIN.API.LATENCY.WARN} ms sur 5 min)'
+          priority: WARNING
+      - uuid: 6346300f5f8a4516b314e1a94b39905f
+        name: 'API {#API} : code HTTP'
+        type: DEPENDENT
+        key: facein.api.http_code[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].http_code.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+      - uuid: 1a884372ed6e42d7985d279cf1b7f870
+        name: 'API {#API} : stockage disponible'
+        type: DEPENDENT
+        key: facein.api.stockage_ok[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].stockage_ok.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+      - uuid: 6aa03b44120e4f1bbae8311fa4506ada
+        name: 'API {#API} : quorum des nœuds vu par l''API'
+        type: DEPENDENT
+        key: facein.api.quorum[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].quorum_atteint.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+      - uuid: 93ccbc6ad59a417997132a4fdf057605
+        name: 'API {#API} : nœuds disponibles'
+        type: DEPENDENT
+        key: facein.api.noeuds_disponibles[{#API}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.instances[?(@.name=='{#API}')].noeuds_disponibles.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[api]
+        tags:
+        - tag: component
+          value: api
+        - tag: service
+          value: facein
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 7a2aa68bd783417f9bb46a075e40d013
+      name: Découverte des nœuds gRPC
+      type: DEPENDENT
+      key: facein.nodes.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[nodes]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.nodes
+      lld_macro_paths:
+      - lld_macro: '{#NODE}'
+        path: $.name
+      item_prototypes:
+      - uuid: 28a3ed7a727b4b9481067fea79de3ad0
+        name: 'Nœud {#NODE} : transport TCP'
+        type: DEPENDENT
+        key: facein.node.transport[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].transport_up.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: d83637a172654d32a6eb8a7a83fef53e
+          expression: last(/Template FaceIN Advanced Monitoring/facein.node.transport[{#NODE}])=0
+          name: 'Nœud {#NODE} : injoignable (transport TCP)'
+          priority: HIGH
+          dependencies:
+          - name: 'Perte du quorum gRPC : moins de la majorité des nœuds sert grpc.health.v1'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.nodes.quorum_grpc)=0
+      - uuid: 2157008b4a8d4800b164939d645d34cd
+        name: 'Nœud {#NODE} : temps de connexion TCP'
+        type: DEPENDENT
+        key: facein.node.connect_ms[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].connect_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: ms
+      - uuid: db0f00b8cf1e4b21b57e10ed3099548d
+        name: 'Nœud {#NODE} : service gRPC (grpc.health.v1)'
+        type: DEPENDENT
+        key: facein.node.grpc[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].grpc_serving.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: bd0fad3fd14e4a329f8b42e1bcf3cd16
+        name: 'Nœud {#NODE} : latence grpc.health.v1'
+        type: DEPENDENT
+        key: facein.node.grpc_latency[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].grpc_latency_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: ms
+      - uuid: 9a91b108e6ff4e7b82982c89deef759d
+        name: 'Nœud {#NODE} : état de supervision publié'
+        type: DEPENDENT
+        key: facein.node.status[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].status_up.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: f8e03bf0563a435c9350ae445462692a
+          expression: last(/Template FaceIN Advanced Monitoring/facein.node.status[{#NODE}])=0
+          name: 'Nœud {#NODE} : état de supervision (/status) indisponible'
+          priority: WARNING
+          dependencies:
+          - name: 'Nœud {#NODE} : injoignable (transport TCP)'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.node.transport[{#NODE}])=0
+      - uuid: cecd1773a01943509b961b3b526b4932
+        name: 'Nœud {#NODE} : pairs en ligne'
+        type: DEPENDENT
+        key: facein.node.peers_online[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].peers_online.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: 90bdbfdc1a5f4cfd9db76e3c5abd7c90
+        name: 'Nœud {#NODE} : vu en ligne par N pairs'
+        type: DEPENDENT
+        key: facein.node.vu_en_ligne[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].vu_en_ligne_par.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: 21ec535c34964fc1adaa4ad01c605caa
+        name: 'Nœud {#NODE} : âge du plus vieux heartbeat reçu'
+        type: DEPENDENT
+        key: facein.node.heartbeat_age[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].max_heartbeat_age_s.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: s
+        trigger_prototypes:
+        - uuid: d42996b3290c4663a1da2e6c17c08566
+          expression: min(/Template FaceIN Advanced Monitoring/facein.node.heartbeat_age[{#NODE}],3m)>{$FACEIN.HEARTBEAT.AGE.MAX}
+          name: 'Nœud {#NODE} : heartbeats en retard (> {$FACEIN.HEARTBEAT.AGE.MAX} s)'
+          priority: WARNING
+          dependencies:
+          - name: 'Nœud {#NODE} : injoignable (transport TCP)'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.node.transport[{#NODE}])=0
+      - uuid: 040e090b47da4b95945166b6357cd339
+        name: 'Nœud {#NODE} : dernière participation à un vote (âge)'
+        type: DEPENDENT
+        key: facein.node.participation_age[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].derniere_participation_age_s.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: s
+      - uuid: 8ab94ad955b74903bc101a1df1d232a7
+        name: 'Nœud {#NODE} : seuil de votes atteignable'
+        type: DEPENDENT
+        key: facein.node.quorum_possible[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].quorum_possible.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: 4ec4558c929b4d9f87d60f9a54e1a69f
+        name: 'Nœud {#NODE} : décisions coordonnées (cumul)'
+        type: DEPENDENT
+        key: facein.node.decisions[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].decisions_total.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: 2c1f7eefb6634c0d81ec2afe8dd34f9b
+        name: 'Nœud {#NODE} : latence de la dernière décision'
+        type: DEPENDENT
+        key: facein.node.consensus_latency[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].derniere_latence_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: ms
+        trigger_prototypes:
+        - uuid: 3da1d30cc30646f9beb29ff79c5eaf37
+          expression: last(/Template FaceIN Advanced Monitoring/facein.node.consensus_latency[{#NODE}])>{$FACEIN.CONSENSUS.LATENCY.WARN}
+          name: 'Nœud {#NODE} : consensus lent (> {$FACEIN.CONSENSUS.LATENCY.WARN} ms)'
+          priority: WARNING
+      - uuid: 94f5575469ef409bb1d4c7fa95c874eb
+        name: 'Nœud {#NODE} : engagements actifs'
+        type: DEPENDENT
+        key: facein.node.engagements[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].engagements_actifs.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+      - uuid: 5f1296ab468f4f7a98dc78ef1cc8190d
+        name: 'Nœud {#NODE} : durée de fonctionnement'
+        type: DEPENDENT
+        key: facein.node.uptime[{#NODE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.nodes[?(@.name=='{#NODE}')].uptime_s.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[nodes]
+        tags:
+        - tag: component
+          value: nodes
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: s
+      trigger_prototypes:
+      - uuid: 7bb0c64e11484a708c964d8c82b6d1ed
+        expression: last(/Template FaceIN Advanced Monitoring/facein.node.grpc[{#NODE}])=0 and last(/Template FaceIN Advanced Monitoring/facein.node.transport[{#NODE}])=1
+        name: 'Nœud {#NODE} : port ouvert mais service gRPC non SERVING'
+        priority: HIGH
+        dependencies:
+        - name: 'Nœud {#NODE} : injoignable (transport TCP)'
+          expression: last(/Template FaceIN Advanced Monitoring/facein.node.transport[{#NODE}])=0
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 8ffc2da6178041529cad39870638d3cd
+      name: Découverte des membres Patroni
+      type: DEPENDENT
+      key: facein.patroni.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[patroni]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.members
+      lld_macro_paths:
+      - lld_macro: '{#MEMBER}'
+        path: $.name
+      item_prototypes:
+      - uuid: 969d29d1732b43ec819cb4f238830cd8
+        name: 'PostgreSQL {#MEMBER} : rôle'
+        type: DEPENDENT
+        key: facein.patroni.role[{#MEMBER}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#MEMBER}')].role.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[patroni]
+        tags:
+        - tag: component
+          value: patroni
+        - tag: service
+          value: facein
+        value_type: CHAR
+        trends: '0'
+        trigger_prototypes:
+        - uuid: 91c956f0e97f41809bcd4102411e1ab3
+          expression: change(/Template FaceIN Advanced Monitoring/facein.patroni.role[{#MEMBER}])=1
+          name: 'PostgreSQL {#MEMBER} : changement de rôle'
+          priority: INFO
+          manual_close: 'YES'
+      - uuid: e7a827289e7f4729bcb8efac1580d0ab
+        name: 'PostgreSQL {#MEMBER} : en fonctionnement'
+        type: DEPENDENT
+        key: facein.patroni.running[{#MEMBER}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#MEMBER}')].running.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[patroni]
+        tags:
+        - tag: component
+          value: patroni
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 8ce2c415a2f04db0b85dfa27f361b258
+          expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.running[{#MEMBER}])=0
+          name: 'PostgreSQL {#MEMBER} : instance arrêtée ou injoignable'
+          priority: HIGH
+          dependencies:
+          - name: PostgreSQL sans leader (aucun primaire Patroni)
+            expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.leaders)=0
+      - uuid: 200179442cfd4875bf593101cc978283
+        name: 'PostgreSQL {#MEMBER} : retard de réplication'
+        type: DEPENDENT
+        key: facein.patroni.lag[{#MEMBER}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#MEMBER}')].lag_bytes.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[patroni]
+        tags:
+        - tag: component
+          value: patroni
+        - tag: service
+          value: facein
+        units: B
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 41a8c8f1b60c47bda8e4a57d5ee5dcb4
+      name: Découverte des membres etcd
+      type: DEPENDENT
+      key: facein.etcd.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[etcd]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.members
+      lld_macro_paths:
+      - lld_macro: '{#ETCD}'
+        path: $.name
+      item_prototypes:
+      - uuid: 6147db78d8454105a9e30fc20459d14c
+        name: 'etcd {#ETCD} : sain'
+        type: DEPENDENT
+        key: facein.etcd.healthy[{#ETCD}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#ETCD}')].healthy.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[etcd]
+        tags:
+        - tag: component
+          value: etcd
+        - tag: service
+          value: facein
+      - uuid: fc31db70f35945b3978c0de594ce5f8f
+        name: 'etcd {#ETCD} : latence /health'
+        type: DEPENDENT
+        key: facein.etcd.latency[{#ETCD}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#ETCD}')].latency_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[etcd]
+        tags:
+        - tag: component
+          value: etcd
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: ms
+      - uuid: 1297319f961b4f1a9c85f24df5dc71e9
+        name: 'etcd {#ETCD} : voit un leader'
+        type: DEPENDENT
+        key: facein.etcd.has_leader[{#ETCD}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#ETCD}')].has_leader.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[etcd]
+        tags:
+        - tag: component
+          value: etcd
+        - tag: service
+          value: facein
+      - uuid: b01d5251357746cb845883df54321cf7
+        name: 'etcd {#ETCD} : propositions échouées (cumul)'
+        type: DEPENDENT
+        key: facein.etcd.proposals_failed[{#ETCD}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#ETCD}')].proposals_failed_total.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[etcd]
+        tags:
+        - tag: component
+          value: etcd
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 83e2c021be664705a722337ff82c0196
+          expression: change(/Template FaceIN Advanced Monitoring/facein.etcd.proposals_failed[{#ETCD}])>0
+          name: 'etcd {#ETCD} : propositions Raft en échec'
+          priority: WARNING
+          manual_close: 'YES'
+      - uuid: 11f763def34b4fa6aa2bee80f0a2b098
+        name: 'etcd {#ETCD} : taille de la base'
+        type: DEPENDENT
+        key: facein.etcd.db_size[{#ETCD}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.members[?(@.name=='{#ETCD}')].db_size_bytes.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[etcd]
+        tags:
+        - tag: component
+          value: etcd
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: B
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: b84138dd2bc442dd8b463c0a15313692
+      name: Découverte des backends HAProxy
+      type: DEPENDENT
+      key: facein.haproxy.backends.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[haproxy]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backends
+      lld_macro_paths:
+      - lld_macro: '{#INSTANCE}'
+        path: $.instance
+      - lld_macro: '{#PROXY}'
+        path: $.proxy
+      item_prototypes:
+      - uuid: a516a7ecae414dd5be54e0882b9bb2d2
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : serveurs disponibles'
+        type: DEPENDENT
+        key: facein.haproxy.backend.up[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].servers_up.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 99cd01743dbb4518b71592f5f6ae8b01
+          expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.backend.up[{#INSTANCE},{#PROXY}])=0
+          name: 'HAProxy {#INSTANCE} : backend {#PROXY} sans aucun serveur'
+          priority: DISASTER
+      - uuid: fa244349975545108a785fd87e4bd750
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : serveurs indisponibles'
+        type: DEPENDENT
+        key: facein.haproxy.backend.down[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].servers_down.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 4dd5d344d21e4b0185140475266f716a
+          expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.backend.down[{#INSTANCE},{#PROXY}])>{$FACEIN.HAPROXY.DOWN.MAX:"{#PROXY}"}
+          name: 'HAProxy {#INSTANCE} : serveur indisponible dans {#PROXY}'
+          priority: HIGH
+          dependencies:
+          - name: 'HAProxy {#INSTANCE} : backend {#PROXY} sans aucun serveur'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.haproxy.backend.up[{#INSTANCE},{#PROXY}])=0
+      - uuid: 1f8ee01b4f0f4d0fb56dbb3a79a6972c
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : sessions actives'
+        type: DEPENDENT
+        key: facein.haproxy.backend.sessions[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].sessions.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+      - uuid: 0fc1592a041941688e513d9b2102ff84
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : réponses 5xx par minute'
+        type: DEPENDENT
+        key: facein.haproxy.backend.5xx_rate[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].hrsp_5xx.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '60'
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: /min
+        trigger_prototypes:
+        - uuid: c7db0041897143cc97db93e0b96fb98d
+          expression: min(/Template FaceIN Advanced Monitoring/facein.haproxy.backend.5xx_rate[{#INSTANCE},{#PROXY}],5m)>{$FACEIN.HTTP.5XX.WARN}
+          name: 'HAProxy {#INSTANCE}/{#PROXY} : erreurs HTTP 5xx répétées'
+          priority: WARNING
+      - uuid: ef00a5fa1a284119a59b58c02c2e8c00
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : temps de réponse moyen'
+        type: DEPENDENT
+        key: facein.haproxy.backend.rtime[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].rtime_ms.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+        units: ms
+      - uuid: 62b16aff76d544f1b08ab282ba7e4f79
+        name: 'HAProxy {#INSTANCE}/{#PROXY} : erreurs de connexion (cumul)'
+        type: DEPENDENT
+        key: facein.haproxy.backend.econ[{#INSTANCE},{#PROXY}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.backends[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}')].erreurs_connexion.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 1ac14c3df91b4b64ae17fa2a59208526
+      name: Découverte des serveurs HAProxy
+      type: DEPENDENT
+      key: facein.haproxy.servers.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[haproxy]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.servers
+      lld_macro_paths:
+      - lld_macro: '{#INSTANCE}'
+        path: $.instance
+      - lld_macro: '{#PROXY}'
+        path: $.proxy
+      - lld_macro: '{#SERVER}'
+        path: $.server
+      item_prototypes:
+      - uuid: 9794801bbb264bdcad174be73f93f952
+        name: 'HAProxy {#INSTANCE}/{#PROXY}/{#SERVER} : disponible'
+        type: DEPENDENT
+        key: facein.haproxy.server.up[{#INSTANCE},{#PROXY},{#SERVER}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.servers[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}' && @.server=='{#SERVER}')].up.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+      - uuid: 8eaec585df3d4ce9bc0d999b1bf40fa2
+        name: 'HAProxy {#INSTANCE}/{#PROXY}/{#SERVER} : résultat du contrôle'
+        type: DEPENDENT
+        key: facein.haproxy.server.check[{#INSTANCE},{#PROXY},{#SERVER}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.servers[?(@.instance=='{#INSTANCE}' && @.proxy=='{#PROXY}' && @.server=='{#SERVER}')].check_status.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[haproxy]
+        tags:
+        - tag: component
+          value: haproxy
+        - tag: service
+          value: facein
+        value_type: CHAR
+        trends: '0'
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 1a03e4b3b7824f9dbc5f59cbfa5b0457
+      name: Découverte des conteneurs FaceIN
+      type: DEPENDENT
+      key: facein.docker.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[docker]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.containers
+      lld_macro_paths:
+      - lld_macro: '{#SERVICE}'
+        path: $.service
+      - lld_macro: '{#CONTAINER}'
+        path: $.name
+      item_prototypes:
+      - uuid: 10a8c854e1c64f21a5ab978075ae6f44
+        name: 'Conteneur {#SERVICE} : en cours d''exécution'
+        type: DEPENDENT
+        key: facein.docker.running[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].running.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: a47d32056c5c4aa7808cbe54e20a8ab6
+          expression: last(/Template FaceIN Advanced Monitoring/facein.docker.running[{#SERVICE}])=0
+          name: 'Conteneur {#SERVICE} : arrêté'
+          priority: HIGH
+      - uuid: 3aaf20b0529e44928bfded3d3bc4f1ca
+        name: 'Conteneur {#SERVICE} : santé (healthcheck)'
+        type: DEPENDENT
+        key: facein.docker.health[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].health_ok.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 5ce034f2822145fbaa385a4130cc8b06
+          expression: last(/Template FaceIN Advanced Monitoring/facein.docker.health[{#SERVICE}])=0
+          name: 'Conteneur {#SERVICE} : unhealthy'
+          priority: HIGH
+          dependencies:
+          - name: 'Conteneur {#SERVICE} : arrêté'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.docker.running[{#SERVICE}])=0
+      - uuid: 81a69fcf8f8f4269a39262cc212fe181
+        name: 'Conteneur {#SERVICE} : redémarrages (cumul)'
+        type: DEPENDENT
+        key: facein.docker.restarts[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].restart_count.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+      - uuid: 78a7f8d96cbb49f399185d070f038d6c
+        name: 'Conteneur {#SERVICE} : durée de fonctionnement'
+        type: DEPENDENT
+        key: facein.docker.uptime[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].uptime_s.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        units: s
+        trigger_prototypes:
+        - uuid: 4e151bc03943440aa7be4525c842cf09
+          expression: change(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])<0
+          name: 'Conteneur {#SERVICE} : redémarré ou recréé'
+          priority: INFO
+          recovery_mode: RECOVERY_EXPRESSION
+          recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
+          dependencies:
+          - name: 'Conteneur {#SERVICE} : redémarré automatiquement (politique restart)'
+            expression: change(/Template FaceIN Advanced Monitoring/facein.docker.restarts[{#SERVICE}])>0
+            recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
+          manual_close: 'YES'
+      - uuid: 87736c20684f46df990d2623babe12e8
+        name: 'Conteneur {#SERVICE} : CPU (% d''un cœur)'
+        type: DEPENDENT
+        key: facein.docker.cpu[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].cpu_ns_total.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '0.0000001'
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: '%'
+      - uuid: 06c33f78b28348239811eecf930c84ba
+        name: 'Conteneur {#SERVICE} : mémoire utilisée'
+        type: DEPENDENT
+        key: facein.docker.mem[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].memoire_octets.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        units: B
+      - uuid: ad704587fa0d477182c47374a29abcf3
+        name: 'Conteneur {#SERVICE} : mémoire / limite'
+        type: DEPENDENT
+        key: facein.docker.mem_pct[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].memoire_pct.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: '%'
+        trigger_prototypes:
+        - uuid: aba5be2024704d35b6529fa22656dd65
+          expression: min(/Template FaceIN Advanced Monitoring/facein.docker.mem_pct[{#SERVICE}],5m)>{$FACEIN.CONTAINER.MEM.WARN}
+          name: 'Conteneur {#SERVICE} : mémoire élevée (> {$FACEIN.CONTAINER.MEM.WARN} % de la limite)'
+          priority: WARNING
+      - uuid: 9051462be6224cb9a86c5bec28b39ef2
+        name: 'Conteneur {#SERVICE} : tué par manque de mémoire'
+        type: DEPENDENT
+        key: facein.docker.oom[{#SERVICE}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.containers[?(@.service=='{#SERVICE}')].oom_killed.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[docker]
+        tags:
+        - tag: component
+          value: docker
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 2751e15ac23b47e6835d613aeb403839
+          expression: last(/Template FaceIN Advanced Monitoring/facein.docker.oom[{#SERVICE}])=1
+          name: 'Conteneur {#SERVICE} : arrêté par manque de mémoire (OOM)'
+          priority: HIGH
+      trigger_prototypes:
+      - uuid: a935295e2eac45418af9b20df226a124
+        expression: change(/Template FaceIN Advanced Monitoring/facein.docker.restarts[{#SERVICE}])>0
+        name: 'Conteneur {#SERVICE} : redémarré automatiquement (politique restart)'
+        priority: INFO
+        recovery_mode: RECOVERY_EXPRESSION
+        recovery_expression: last(/Template FaceIN Advanced Monitoring/facein.docker.uptime[{#SERVICE}])>{$FACEIN.CONTAINER.RECENT}
+        manual_close: 'YES'
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 17c0c79ab17a4daa99cb306866e16d2d
+      name: Découverte des certificats
+      type: DEPENDENT
+      key: facein.tls.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[tls]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.certificats
+      lld_macro_paths:
+      - lld_macro: '{#CERT}'
+        path: $.name
+      item_prototypes:
+      - uuid: 07d687a2325f4de5bffbe81376fd21f9
+        name: 'Certificat {#CERT} : jours avant expiration'
+        type: DEPENDENT
+        key: facein.tls.jours[{#CERT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.certificats[?(@.name=='{#CERT}')].jours_restants.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: d
+        trigger_prototypes:
+        - uuid: 45ea7637ec28488aa4d1893391a48953
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<=0
+          name: 'Certificat {#CERT} : EXPIRÉ'
+          priority: DISASTER
+        - uuid: 3edd1691ba304d7db05d1681f12c9218
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.CRIT}
+          name: 'Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.CRIT} jours'
+          priority: HIGH
+          dependencies:
+          - name: 'Certificat {#CERT} : EXPIRÉ'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<=0
+        - uuid: 07d6cd1c47da4ddb9f00b3e85c6ec04f
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.HIGH}
+          name: 'Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.HIGH} jours'
+          priority: AVERAGE
+          dependencies:
+          - name: 'Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.CRIT} jours'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.CRIT}
+        - uuid: 9b961d9f41dc4ba08f8fd159a9a6ed73
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.WARN}
+          name: 'Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.WARN} jours'
+          priority: WARNING
+          dependencies:
+          - name: 'Certificat {#CERT} : expire dans moins de {$FACEIN.CERT.HIGH} jours'
+            expression: last(/Template FaceIN Advanced Monitoring/facein.tls.jours[{#CERT}])<{$FACEIN.CERT.HIGH}
+      - uuid: 311c54737437489aaf38f5578597de82
+        name: 'Certificat {#CERT} : présent et lisible'
+        type: DEPENDENT
+        key: facein.tls.present[{#CERT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.certificats[?(@.name=='{#CERT}')].present.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: a56ffea36444420fa107ef9fa436c62c
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.present[{#CERT}])=0
+          name: 'Certificat {#CERT} : absent ou illisible'
+          priority: HIGH
+      - uuid: dba1ba286d304ed6a1a7c45361f559e1
+        name: 'Certificat {#CERT} : dans sa période de validité'
+        type: DEPENDENT
+        key: facein.tls.valide[{#CERT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.certificats[?(@.name=='{#CERT}')].valide_maintenant.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+      - uuid: 281c70b8463c4dab9bf4f3fc21465702
+        name: 'Certificat {#CERT} : signé par la CA'
+        type: DEPENDENT
+        key: facein.tls.chaine[{#CERT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.certificats[?(@.name=='{#CERT}')].chaine_ok.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: 31f60a4099614936a2d0d8d682139716
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.chaine[{#CERT}])=0
+          name: 'Certificat {#CERT} : non signé par la CA de FaceIN'
+          priority: HIGH
+      - uuid: 42da6f06a29849eeaa27af47c47d3ccf
+        name: 'Certificat {#CERT} : nom commun (CN)'
+        type: DEPENDENT
+        key: facein.tls.cn[{#CERT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.certificats[?(@.name=='{#CERT}')].cn.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        value_type: CHAR
+        trends: '0'
+      trigger_prototypes:
+      - uuid: a5a2457dd0ae41059eb56efedb9ab313
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.valide[{#CERT}])=0 and last(/Template FaceIN Advanced Monitoring/facein.tls.present[{#CERT}])=1
+        name: 'Certificat {#CERT} : hors de sa période de validité'
+        priority: DISASTER
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 17b96f977eb047229dbcb809b174b84d
+      name: Découverte des services TLS
+      type: DEPENDENT
+      key: facein.tls.endpoints.discovery
+      delay: '0'
+      master_item:
+        key: facein.check[tls]
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.endpoints
+      lld_macro_paths:
+      - lld_macro: '{#ENDPOINT}'
+        path: $.name
+      item_prototypes:
+      - uuid: a6fbae4977014f3e96129744661f10e1
+        name: 'TLS {#ENDPOINT} : poignée de main réussie'
+        type: DEPENDENT
+        key: facein.tls.handshake[{#ENDPOINT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.endpoints[?(@.name=='{#ENDPOINT}')].handshake.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        trigger_prototypes:
+        - uuid: aee9abe895854a41a1a5efb2ecfed408
+          expression: last(/Template FaceIN Advanced Monitoring/facein.tls.handshake[{#ENDPOINT}])=0
+          name: 'TLS {#ENDPOINT} : poignée de main TLS impossible'
+          priority: HIGH
+      - uuid: 64dded60b8a448a796653c68fcb7152c
+        name: 'TLS {#ENDPOINT} : jours avant expiration du certificat servi'
+        type: DEPENDENT
+        key: facein.tls.servi_jours[{#ENDPOINT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.endpoints[?(@.name=='{#ENDPOINT}')].jours_restants.first()
+          error_handler: DISCARD_VALUE
+        - type: NOT_MATCHES_REGEX
+          parameters:
+          - ^(null)?$
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        value_type: FLOAT
+        units: d
+      - uuid: 3b3dbbb38c5d4b77bf1f2e16d23e6d96
+        name: 'TLS {#ENDPOINT} : fichier du certificat servi'
+        type: DEPENDENT
+        key: facein.tls.fichier[{#ENDPOINT}]
+        delay: '0'
+        history: 30d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.endpoints[?(@.name=='{#ENDPOINT}')].fichier.first()
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - 'return value === ''null'' ? ''inconnu'' : value;'
+        master_item:
+          key: facein.check[tls]
+        tags:
+        - tag: component
+          value: tls
+        - tag: service
+          value: facein
+        value_type: CHAR
+        trends: '0'
+      trigger_prototypes:
+      - uuid: badd4b3354634539b5a4d1b2129afce4
+        expression: last(/Template FaceIN Advanced Monitoring/facein.tls.fichier[{#ENDPOINT}])="inconnu" and last(/Template FaceIN Advanced Monitoring/facein.tls.handshake[{#ENDPOINT}])=1
+        name: 'TLS {#ENDPOINT} : certificat servi différent des fichiers supervisés'
+        priority: WARNING
+      lifetime_type: DELETE_AFTER
+      lifetime: 7d
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+    - uuid: 79ef5b93213449a4908d8142c976127b
+      name: Découverte des interfaces réseau
+      key: net.if.discovery
+      delay: 1h
+      filter:
+        conditions:
+        - macro: '{#IFNAME}'
+          value: ^(lo|tunl.*|ip6tnl.*)$
+          operator: NOT_MATCHES_REGEX
+          formulaid: A
+      item_prototypes:
+      - uuid: 7429fbbc0cc64473a8325a5fdb576dde
+        name: 'Interface {#IFNAME} : trafic entrant'
+        key: net.if.in[{#IFNAME}]
+        units: bps
+        history: 7d
+        tags:
+        - tag: component
+          value: infrastructure
+        - tag: service
+          value: facein
+        preprocessing:
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '8'
+      - uuid: 2ba2b8318cba4cb5952639bfe7ad0ce9
+        name: 'Interface {#IFNAME} : trafic sortant'
+        key: net.if.out[{#IFNAME}]
+        units: bps
+        history: 7d
+        tags:
+        - tag: component
+          value: infrastructure
+        - tag: service
+          value: facein
+        preprocessing:
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '8'
+    tags:
+    - tag: service
+      value: facein
+    macros:
+    - macro: '{$FACEIN.NODATA}'
+      value: 5m
+      description: Délai sans donnée avant alerte de collecte
+    - macro: '{$FACEIN.NODATA.TLS}'
+      value: 3h
+      description: Délai sans donnée pour les certificats (collectés toutes les heures)
+    - macro: '{$FACEIN.API.LATENCY.WARN}'
+      value: '1000'
+      description: Latence /api/health (ms) déclenchant un avertissement
+    - macro: '{$FACEIN.HEARTBEAT.AGE.MAX}'
+      value: '30'
+      description: Âge maximal d'un heartbeat (s)
+    - macro: '{$FACEIN.CONSENSUS.LATENCY.WARN}'
+      value: '5000'
+      description: Latence d'une décision de consensus (ms)
+    - macro: '{$FACEIN.PG.REPLICAS.MIN}'
+      value: '2'
+      description: Réplicas PostgreSQL attendues en streaming
+    - macro: '{$FACEIN.PG.LAG.WARN}'
+      value: '16777216'
+      description: Retard de réplication (octets) déclenchant un avertissement
+    - macro: '{$FACEIN.PG.CONN.PCT.WARN}'
+      value: '80'
+      description: Utilisation de max_connections (%)
+    - macro: '{$FACEIN.PG.LOCKWAIT.WARN}'
+      value: '5'
+      description: Connexions en attente de verrou
+    - macro: '{$FACEIN.HTTP.5XX.WARN}'
+      value: '5'
+      description: Réponses 5xx par minute sur un backend HAProxy
+    - macro: '{$FACEIN.HAPROXY.DOWN.MAX}'
+      value: '0'
+      description: Serveurs DOWN tolérés dans un backend HAProxy
+    - macro: '{$FACEIN.HAPROXY.DOWN.MAX:"patroni_primary"}'
+      value: '2'
+      description: 'Devant Patroni, seul le leader est UP dans patroni_primary : 2 serveurs DOWN normaux'
+    - macro: '{$FACEIN.HAPROXY.DOWN.MAX:"patroni_replicas"}'
+      value: '1'
+      description: 'Le leader est DOWN dans patroni_replicas (il n''est pas réplica) : 1 serveur DOWN normal'
+    - macro: '{$FACEIN.CONTAINER.MEM.WARN}'
+      value: '90'
+      description: Mémoire d'un conteneur (% de sa limite)
+    - macro: '{$FACEIN.CONTAINER.RECENT}'
+      value: '600'
+      description: Durée (s) pendant laquelle un redémarrage reste signalé
+    - macro: '{$FACEIN.CPU.WARN}'
+      value: '85'
+      description: CPU de l'hôte (%)
+    - macro: '{$FACEIN.MEM.AVAILABLE.MIN}'
+      value: '10'
+      description: Mémoire disponible minimale de l'hôte (%)
+    - macro: '{$FACEIN.DISK.WARN}'
+      value: '85'
+      description: 'Disque utilisé : avertissement (%)'
+    - macro: '{$FACEIN.DISK.CRIT}'
+      value: '95'
+      description: 'Disque utilisé : saturation (%)'
+    - macro: '{$FACEIN.CERT.WARN}'
+      value: '30'
+      description: 'Expiration d''un certificat : avertissement (jours)'
+    - macro: '{$FACEIN.CERT.HIGH}'
+      value: '15'
+      description: 'Expiration d''un certificat : avertissement important (jours)'
+    - macro: '{$FACEIN.CERT.CRIT}'
+      value: '7'
+      description: 'Expiration d''un certificat : critique (jours)'
+    dashboards:
+    - uuid: 793bd640742342a3b067afd358d2958e
+      name: FaceIN — vue globale
+      pages:
+      - name: Synthèse
+        widgets:
+        - type: item
+          name: API en ligne
+          x: '0'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.api.instances_en_ligne
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Quorum gRPC
+          x: '12'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.nodes.quorum_grpc
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Consensus possible
+          x: '24'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.nodes.consensus_possible
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Nœuds SERVING
+          x: '36'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.nodes.grpc_serving
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Leaders PostgreSQL
+          x: '48'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.patroni.leaders
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Réplicas
+          x: '60'
+          y: '0'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.patroni.replicas
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Quorum etcd
+          x: '0'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.etcd.quorum
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Serveurs HAProxy KO
+          x: '12'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.haproxy.servers_down
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: NGINX HTTPS
+          x: '24'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.nginx.https_up
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Conteneurs actifs
+          x: '36'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.docker.running
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: Conteneurs unhealthy
+          x: '48'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.docker.unhealthy
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: item
+          name: 'Certificat : jours min.'
+          x: '60'
+          y: '3'
+          width: '12'
+          height: '3'
+          fields:
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: Template FaceIN Advanced Monitoring
+              key: facein.tls.min_jours
+          - type: INTEGER
+            name: show.0
+            value: '2'
+        - type: svggraph
+          name: Ressources de l'hôte (CPU %, mémoire disponible %)
+          x: '0'
+          y: '6'
+          width: '36'
+          height: '5'
+          fields:
+          - type: STRING
+            name: ds.0.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.0.items.0
+            value: system.cpu.util
+          - type: STRING
+            name: ds.1.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.1.items.0
+            value: vm.memory.size[pavailable]
+        - type: svggraph
+          name: Latence (HTTPS NGINX, PostgreSQL)
+          x: '36'
+          y: '6'
+          width: '36'
+          height: '5'
+          fields:
+          - type: STRING
+            name: ds.0.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.0.items.0
+            value: facein.nginx.https_latency
+          - type: STRING
+            name: ds.1.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.1.items.0
+            value: facein.pg.latency
+        - type: svggraph
+          name: 'Consensus : décisions par minute'
+          x: '0'
+          y: '11'
+          width: '36'
+          height: '5'
+          fields:
+          - type: STRING
+            name: ds.0.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.0.items.0
+            value: facein.nodes.decisions_rate
+        - type: svggraph
+          name: Retard de réplication PostgreSQL
+          x: '36'
+          y: '11'
+          width: '36'
+          height: '5'
+          fields:
+          - type: STRING
+            name: ds.0.hosts.0
+            value: Template FaceIN Advanced Monitoring
+          - type: STRING
+            name: ds.0.items.0
+            value: facein.patroni.max_lag
+  triggers:
+  - uuid: cbb6d83c005b4dfb87c72463d3e1db42
+    expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_en_ligne)<last(/Template FaceIN Advanced Monitoring/facein.api.instances_total)
+    name: API FaceIN dégradée (au moins une instance n'est pas en ligne)
+    priority: HIGH
+    description: 'Une instance répond « degrade » ou ne répond pas : stockage, ZKP ou quorum en défaut.'
+    dependencies:
+    - name: API FaceIN complètement indisponible
+      expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)=0
+  - uuid: 83959876b28747f4939a98c0b83ff13e
+    expression: last(/Template FaceIN Advanced Monitoring/facein.api.stockage_ko)>0 and last(/Template FaceIN Advanced Monitoring/facein.api.stockage_ko)=last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)
+    name: 'Panne globale du stockage : aucune instance de l''API n''accède à PostgreSQL'
+    priority: DISASTER
+    dependencies:
+    - name: API FaceIN complètement indisponible
+      expression: last(/Template FaceIN Advanced Monitoring/facein.api.instances_up)=0
+  - uuid: e68aa4e64c7d42c0909c7f1dc078e54b
+    expression: last(/Template FaceIN Advanced Monitoring/facein.pg.up)=0 and last(/Template FaceIN Advanced Monitoring/facein.pg.configure)=1
+    name: 'PostgreSQL : le primaire ne répond pas via HAProxy'
+    priority: HIGH
+    dependencies:
+    - name: PostgreSQL sans leader (aucun primaire Patroni)
+      expression: last(/Template FaceIN Advanced Monitoring/facein.patroni.leaders)=0
+  - uuid: b4864fb132b84d3390dd2ca2a88a2acd
+    expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.members_healthy)<last(/Template FaceIN Advanced Monitoring/facein.etcd.members_total)
+    name: 'etcd : un membre n''est pas sain'
+    priority: HIGH
+    dependencies:
+    - name: 'etcd : perte du quorum (moins de 2 membres sains sur 3)'
+      expression: last(/Template FaceIN Advanced Monitoring/facein.etcd.quorum)=0
+  - uuid: 666a1b06c0854f36878973ec001f9beb
+    expression: last(/Template FaceIN Advanced Monitoring/facein.nginx.tls_verifie)=0 and last(/Template FaceIN Advanced Monitoring/facein.nginx.status_up)=1
+    name: 'NGINX : échec de vérification TLS du certificat servi'
+    priority: HIGH

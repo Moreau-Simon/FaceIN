@@ -1,0 +1,8 @@
+# Dépendances de développement de la supervision (tests et génération du template).
+# L'agent n'en a pas besoin : son image installe python3, cryptography et
+# psycopg2 depuis les paquets Alpine.
+pytest==8.3.4
+cryptography==44.0.0
+psycopg2-binary==2.9.10
+PyYAML==6.0.2
+flake8==7.3.0

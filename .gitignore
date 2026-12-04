@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -152,6 +152,7 @@ activemq-data/
 # Environments
 .env
 .envrc
+*.psk
 .venv
 env/
 venv/
@@ -218,3 +219,54 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node.js / NPM
+# Les package-lock.json sont versionnés : « npm ci » (CI, Docker) les exige.
+node_modules/
+npm-debug.log*
+
+# Fichiers système et outils locaux
+.DS_Store
+.embold/
+
+# Binaires circom téléchargés pour un poste (installer circom 2.x localement)
+circuits/circom-*.tar.gz
+
+# ZKP / Circom gros fichiers & clés privées
+circuits/build/
+circuits/*.ptau
+# Powers of Tau partagé : requis par scripts/generate_test_zkp_artifacts.sh (CI)
+!circuits/pot15_final.ptau
+circuits/*.zkey
+circuits/test/witness.wtns
+circuits/test/proof.json
+circuits/test/public.json
+circuits/test/witness_imposteur.wtns
+circuits/test/input.json
+circuits/test/input_impostor.json
+circuits/test/vecteurs.json
+
+# Code Python généré depuis les fichiers .proto (scripts/run_backend_tests.py, CI, Docker)
+api/*_pb2.py
+api/*_pb2_grpc.py
+nodes/node/*_pb2.py
+nodes/node/*_pb2_grpc.py
+
+# Bases SQLite locales
+*.db
+*.db-journal
+api/facein.db
+
+
+
+#ajout supplementaire
+FaceIN.code-workspace
+.venv312
+
+
+# Clés et certificats privés de développement
+/ca.key
+/certs/
+*.key
+*.csr
+*.srl

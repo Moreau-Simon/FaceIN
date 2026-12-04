@@ -47,7 +47,7 @@
         <div class="header-status">
           <span id="api-status-pill" class="status-pill status-pill--warning">
             <i aria-hidden="true"></i>
-            <span id="api-status-text">Mode démo local</span>
+            <span id="api-status-text">Connexion administrateur requise</span>
           </span>
         </div>
       </div>
@@ -61,6 +61,18 @@
         </div>
 
         <div class="toolbar-controls">
+          <form id="admin-auth-form" class="admin-auth-form">
+            <label class="sr-only" for="admin-token">Jeton d’administration</label>
+            <input
+              type="password"
+              id="admin-token"
+              class="field-input"
+              autocomplete="off"
+              placeholder="Jeton administrateur"
+              required
+            />
+            <button type="submit" class="button button-primary button-small">Se connecter</button>
+          </form>
           <label class="sr-only" for="search-input">Rechercher un utilisateur ou un hash</label>
           <input
             type="search"
@@ -73,6 +85,7 @@
           </button>
         </div>
       </div>
+      <p id="admin-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
 
       <!-- ONGLET 1 : VUE D'ENSEMBLE & STATISTIQUES -->
       <section id="tab-overview" class="tab-panel is-active" aria-labelledby="page-title">
@@ -89,23 +102,23 @@
 
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Taux de succès ZKP</span>
-              <span class="mini-pill mini-pill--success">24h</span>
+              <span class="kpi-card__label">Taux de réussite d’authentification</span>
+              <span class="mini-pill mini-pill--success">7 jours</span>
             </div>
             <strong id="kpi-success-rate" class="kpi-card__value kpi-card__value--success">0 %</strong>
             <div class="meter-track" aria-hidden="true">
               <i id="kpi-success-bar" style="width: 0%"></i>
             </div>
-            <span id="kpi-auth-summary" class="kpi-card__hint">0 preuve vérifiée</span>
+            <span id="kpi-auth-summary" class="kpi-card__hint">0 tentative enregistrée</span>
           </article>
 
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Latence moyenne gRPC</span>
-              <span id="kpi-nodes-badge" class="mini-pill mini-pill--success">3 / 3 nœuds</span>
+              <span class="kpi-card__label">Latence moyenne de connexion gRPC</span>
+              <span id="kpi-nodes-badge" class="mini-pill mini-pill--warning">0 / 0 nœuds</span>
             </div>
             <strong id="kpi-avg-latency" class="kpi-card__value">0 ms</strong>
-            <span class="kpi-card__hint">Vérification Poseidon + consensus mTLS</span>
+            <span class="kpi-card__hint">Sonde de connexion mesurée à l’actualisation</span>
           </article>
 
           <article class="card kpi-card">
@@ -125,17 +138,17 @@
             <div class="card__header">
               <div>
                 <h2>Activité d’authentification (7 jours)</h2>
-                <p class="card__subtitle">Volume quotidien des preuves Zero-Knowledge traitées.</p>
+                <p class="card__subtitle">Tentatives d’authentification enregistrées par l’API.</p>
               </div>
               <div class="chart-summary">
                 <strong id="weekly-total">0</strong>
-                <span class="mini-pill mini-pill--success">+14 % vs S-1</span>
+                <span class="mini-pill mini-pill--success">Sur 7 jours</span>
               </div>
             </div>
 
             <div class="chart-legend">
-              <span><i class="dot dot--primary"></i> Preuves acceptées</span>
-              <span><i class="dot dot--danger"></i> Preuves refusées</span>
+              <span><i class="dot dot--primary"></i> Authentifications acceptées</span>
+              <span><i class="dot dot--danger"></i> Authentifications refusées</span>
             </div>
 
             <div id="weekly-bar-chart" class="weekly-chart" role="img" aria-label="Histogramme des authentifications sur 7 jours"></div>
@@ -147,7 +160,7 @@
               <div class="card__header">
                 <div>
                   <h2>Motifs de refus &amp; sécurité</h2>
-                  <p class="card__subtitle">Répartition des rejets ZKP et anti-rejeu.</p>
+                  <p class="card__subtitle">Motifs consignés pour les tentatives refusées.</p>
                 </div>
                 <span id="refusal-total-badge" class="count-pill">0 rejet</span>
               </div>
@@ -158,9 +171,9 @@
               <div class="card__header">
                 <div>
                   <h2>Répartition de charge gRPC</h2>
-                  <p class="card__subtitle">Preuves validées par nœud du cluster.</p>
+                  <p class="card__subtitle">Votes recueillis par nœud au fil des authentifications.</p>
                 </div>
-                <span class="mini-pill mini-pill--success">Quorum 100 %</span>
+                <span id="nodes-quorum-status" class="mini-pill mini-pill--warning">Quorum indisponible</span>
               </div>
               <div id="nodes-load-list" class="nodes-load-list"></div>
             </article>
@@ -171,8 +184,8 @@
         <article class="card">
           <div class="card__header">
             <div>
-              <h2>Dernières vérifications cryptographiques</h2>
-              <p class="card__subtitle">Flux récent des preuves Zero-Knowledge traitées par les nœuds.</p>
+              <h2>Dernières tentatives d’authentification</h2>
+              <p class="card__subtitle">Résultats enregistrés par l’API et votes des nœuds disponibles.</p>
             </div>
             <button type="button" class="text-link" data-tab-link="audit">
               Voir tout le journal &rarr;
@@ -268,11 +281,11 @@
           <div class="card__header">
             <div>
               <h2>Supervision des nœuds de vérification (gRPC)</h2>
-              <p class="card__subtitle">État de santé du réseau distribué et nettoyage des nonces expirés.</p>
+              <p class="card__subtitle">État mesuré du réseau et nettoyage des métadonnées de nonces expirées.</p>
             </div>
 
             <button type="button" id="purge-nonces-btn" class="button button-primary button-small">
-              Purger les nonces expirés
+              Nettoyer les métadonnées expirées
             </button>
           </div>
 
@@ -283,7 +296,7 @@
                   <th>Nœud</th>
                   <th>Endpoint gRPC</th>
                   <th>Latence</th>
-                  <th>Preuves traitées</th>
+                  <th>Votes recueillis</th>
                   <th>État</th>
                 </tr>
               </thead>
