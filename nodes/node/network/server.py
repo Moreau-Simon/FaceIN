@@ -94,6 +94,65 @@ def charger_credentials_serveur():
         require_client_auth=True,
     )
 
+
+# ---------------------------------------------------------------------------
+# Autorisation par identité du certificat client (mTLS)
+# ---------------------------------------------------------------------------
+# Le mTLS garantit seulement que le certificat est signé par la CA. Les méthodes
+# qui modifient le magasin d'engagements sont en plus réservées à certaines
+# identités (CN ou SAN DNS du certificat), configurables par variable
+# d'environnement (liste séparée par des virgules).
+CLIENTS_ENGAGEMENTS_DEFAUT = "api-gateway"
+CLIENTS_SYNCHRONISATION_DEFAUT = "api-gateway,node-a,node-b,node-c"
+
+
+def _identites_autorisees(variable: str, defaut: str) -> set[str]:
+    brut = os.getenv(variable, defaut)
+    return {valeur.strip() for valeur in brut.split(",") if valeur.strip()}
+
+
+def identites_client(context) -> set[str]:
+    """CN et SAN DNS du certificat présenté par le client (vide sans mTLS)."""
+    if context is None or not hasattr(context, "auth_context"):
+        return set()
+    try:
+        auth = context.auth_context() or {}
+    except Exception:
+        return set()
+    identites = set()
+    for cle in ("x509_common_name", "x509_subject_alternative_name"):
+        for valeur in auth.get(cle, []) or []:
+            if isinstance(valeur, bytes):
+                valeur = valeur.decode("utf-8", errors="replace")
+            identites.add(str(valeur))
+    return identites
+
+
+def client_autorise(context, variable: str, defaut: str) -> bool:
+    """
+    Vrai si le certificat client porte une identité autorisée.
+
+    Sans TLS (tests, développement explicite), aucune identité n'est vérifiable :
+    l'appel est accepté. La production impose TLS_ENABLED=true.
+    """
+    if not _tls_enabled():
+        return True
+    return bool(identites_client(context) & _identites_autorisees(variable, defaut))
+
+
+def _refuser_client(context, node_id: str, methode: str, fabrique_reponse):
+    """Refus PERMISSION_DENIED journalisé (réponse en échec hors contexte gRPC)."""
+    logger.warning(
+        "[%s] %s refusé : identité client non autorisée (%s).",
+        node_id,
+        methode,
+        ", ".join(sorted(identites_client(context))) or "aucune",
+    )
+    message = f"Identité client non autorisée pour {methode}"
+    if context is not None and hasattr(context, "abort"):
+        context.abort(grpc.StatusCode.PERMISSION_DENIED, message)
+    return fabrique_reponse(message)
+
 class SyncService(_SyncServicer):
     """Implémente le service de synchronisation exposé par le noeud."""
 
@@ -535,7 +594,19 @@ class VerificationService(_VerificationServicer):
         )
 
     def EnregistrerEngagement(self, request, context):
-        """Enregistre ou met à jour de façon idempotente l'engagement d'un utilisateur."""
+        """Enregistre ou met à jour de façon idempotente l'engagement d'un utilisateur.
+
+        Réservé à l'API (GRPC_CLIENTS_ENGAGEMENTS, défaut « api-gateway »).
+        """
+        if not client_autorise(context, "GRPC_CLIENTS_ENGAGEMENTS", CLIENTS_ENGAGEMENTS_DEFAUT):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "EnregistrerEngagement",
+                lambda message: verification_pb2.ReponseEnregistrementEngagement(
+                    succes=False, message=message
+                ),
+            )
         if not request.utilisateur_id or not request.commitment:
             if context:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id et commitment requis")
@@ -572,7 +643,20 @@ class VerificationService(_VerificationServicer):
         )
 
     def RevoquerEngagement(self, request, context):
-        """Révoque de façon idempotente l'engagement d'un utilisateur."""
+        """Révoque de façon idempotente l'engagement d'un utilisateur.
+
+        Réservé à l'API (GRPC_CLIENTS_ENGAGEMENTS, défaut « api-gateway »).
+        Entre nœuds, la révocation passe par RevocationService.PropagerRevocation.
+        """
+        if not client_autorise(context, "GRPC_CLIENTS_ENGAGEMENTS", CLIENTS_ENGAGEMENTS_DEFAUT):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "RevoquerEngagement",
+                lambda message: verification_pb2.ReponseRevocationEngagement(
+                    succes=False, message=message
+                ),
+            )
         if not request.utilisateur_id:
             if context:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id requis")
@@ -637,7 +721,21 @@ class VerificationService(_VerificationServicer):
         )
 
     def SynchroniserEngagements(self, request, context):
-        """Synchronise un lot d'engagements pour le rattrapage d'état (idempotent)."""
+        """Synchronise un lot d'engagements pour le rattrapage d'état (idempotent).
+
+        Réservé à l'API et aux nœuds (GRPC_CLIENTS_SYNCHRONISATION).
+        """
+        if not client_autorise(
+            context, "GRPC_CLIENTS_SYNCHRONISATION", CLIENTS_SYNCHRONISATION_DEFAUT
+        ):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "SynchroniserEngagements",
+                lambda message: verification_pb2.ReponseSyncEngagements(
+                    succes=False, nb_synchronises=0, message=message
+                ),
+            )
         if self._store is None:
             if context:
                 context.abort(grpc.StatusCode.UNAVAILABLE, "Magasin d'engagements non configuré")
