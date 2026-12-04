@@ -5,7 +5,8 @@ import { RevocationPropagation } from "../components/home/RevocationPropagation"
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { ContactForm } from "../components/ui/ContactForm";
 import { WidgetCard } from "../components/home/WidgetCard";
-import { DashboardVisual, IdentityVisual, NetworkVisual, PartnerLoginVisual, ProofVisual, SecurityVisual } from "../components/home/Widgets";
+import { LeakIntro } from "../components/home/LeakIntro";
+import { IdentityVisual, NetworkVisual, PartnerLoginVisual, ProofVisual, StorageVisual } from "../components/home/Widgets";
 import { Reveal } from "../components/ui/Reveal";
 import { BrandMark } from "../components/ui/BrandMark";
 import { DemoBanner } from "../features/home/components/DemoBanner";
@@ -71,12 +72,14 @@ export function HomePage() {
               <a className="button button-primary" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
               <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Voir l’architecture <span className="button-arrow" aria-hidden="true" /></a>
             </div>
-            <p className="hero-footnote"><span>Biométrie traitée localement (cible).</span><span>Preuve et réseau à construire.</span></p>
+            <p className="hero-footnote"><span>Biométrie traitée localement (cible).</span>{" "}<span>Preuve et réseau à construire.</span></p>
           </Reveal>
         </div>
       </section>
 
       <TrustTicker />
+
+      <LeakIntro />
 
       <section className="home-section grid-lines">
         <div className="container">
@@ -88,8 +91,8 @@ export function HomePage() {
             <WidgetCard className="widget--partner" story="partner" label="Parcours de connexion visé" title="Le parcours de démonstration prévu pour un service partenaire" description="Ce que vivrait une personne qui se connecte à un site partenaire avec FaceIN : le site demande une vérification, l’appareil s’en charge localement et seul un résultat revient au site.">
               {() => <PartnerLoginVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--security" story="security" label="Tableau de bord illustratif" title="Tableau de bord illustratif" description="Le tableau de bord qu’un service partenaire pourrait consulter : volume de connexions et niveau de vérification de son offre. Les chiffres sont des exemples.">
-              {() => <SecurityVisual />}
+            <WidgetCard className="widget--security" story="storage" label="Que garde le serveur ?" title="Que garde le serveur ?" description="Trois façons de se connecter, comparées : ce que le serveur conserve, ce qui part à chaque connexion et ce qu’une fuite exposerait. Les tailles sont des ordres de grandeur, sur une échelle logarithmique.">
+              {() => <StorageVisual />}
             </WidgetCard>
           </div>
           <div className="section-lead">
@@ -108,10 +111,6 @@ export function HomePage() {
               {() => <NetworkVisual />}
             </WidgetCard>
           </div>
-          <WidgetCard className="widget--dashboard" story="dashboard" label="Tableau de bord partenaire" title="Tableau de bord illustratif" description="Côté partenaire : déclarer son service, intégrer le bouton puis suivre les connexions. Aucun tableau de bord réel n’est connecté.">
-            {(expanded) => <DashboardVisual expanded={expanded} />}
-          </WidgetCard>
-          <p className="note">Données illustratives : aucun tableau de bord réel n’est connecté dans ce dépôt.</p>
         </div>
       </section>
 
@@ -130,7 +129,7 @@ export function HomePage() {
           </div>
           <div className="revocation-block">
             <div className="revocation-block__copy">
-              <p className="lead-label">Appareil perdu : que se passerait-il ?</p>
+              <p className="lead-label">Appareil perdu : que se passerait-il ?</p>
               <h3>La révocation devrait atteindre chaque nœud avant toute nouvelle connexion.</h3>
               <p>L’animation montre le principe visé. Le délai de propagation et le comportement si un nœud ne répond pas sont <b>encore à définir</b>.</p>
             </div>
@@ -201,7 +200,7 @@ export function HomePage() {
           </div>
           <ContactForm />
         </div>
-        <p className="note">Le formulaire de contact est une maquette et n’envoie pas encore de message.</p>
+        <p className="container note contact-note">Le formulaire de contact est une maquette et n’envoie pas encore de message.</p>
       </section>
 
       <section className="home-section home-section--tight grid-lines">

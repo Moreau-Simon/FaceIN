@@ -10,8 +10,8 @@ type WidgetCardProps = {
   className?: string;
   /** Texte court affiché dans le dialogue : ce que montre le widget et ce qui reste à construire. */
   description: string;
-  /** Animation pas à pas propre au widget, jouée uniquement dans le dialogue. */
-  story: StoryName;
+  /** Déroulé pas à pas de la vignette, joué dans le dialogue. Sans lui, le dialogue montre la vignette en grand. */
+  story?: StoryName;
   children: (expanded: boolean) => ReactNode;
 };
 
@@ -20,7 +20,7 @@ const INTERACTIVE = "button, a, input, label, [data-interactive]";
 /**
  * Carte de la page d'accueil : halo qui suit le pointeur, élévation au survol,
  * pression au clic, puis dialogue natif animé depuis la position de la carte.
- * Le dialogue n'agrandit pas la vignette : il explique le widget et joue un déroulé pas à pas.
+ * Le dialogue reprend la vignette en grand : il explique le widget et, s'il a un déroulé, la pilote étape par étape.
  */
 export function WidgetCard({ title, label, className = "", description, story, children }: WidgetCardProps) {
   const cardRef = useRef<HTMLElement>(null);
@@ -63,13 +63,14 @@ export function WidgetCard({ title, label, className = "", description, story, c
     dialog.showModal();
     closeRef.current?.focus();
     // Verrouille le défilement de la page et restaure la valeur précédente à la fermeture.
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    // Sur la racine : html a overflow-x: clip, donc overflow sur body ne bloquerait pas le défilement de la page.
+    const previousOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
     const from = flipFrom();
     if (from && !reduce) {
       animate(panel, { x: [from.x, 0], y: [from.y, 0], scaleX: [from.scaleX, 1], scaleY: [from.scaleY, 1], opacity: [0.4, 1] }, { type: "spring", stiffness: 260, damping: 30 });
     }
-    return () => { document.body.style.overflow = previousOverflow; };
+    return () => { document.documentElement.style.overflow = previousOverflow; };
   }, [open, reduce]);
 
   async function closeDialog() {
@@ -128,7 +129,9 @@ export function WidgetCard({ title, label, className = "", description, story, c
               <p id={descriptionId}>{description}</p>
               <span className="tag tag--warn">Illustration · aucune donnée réelle</span>
             </div>
-            {open && <WidgetStory name={story} />}
+            {open && (story
+              ? <WidgetStory name={story} stageClassName={className} />
+              : <div className={`widget-dialog__stage ${className}`}>{children(true)}</div>)}
           </div>
         </div>
       </dialog>

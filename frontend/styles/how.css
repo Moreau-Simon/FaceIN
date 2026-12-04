@@ -1,0 +1,135 @@
+/* Page Fonctionnement : sommaire collant, illustration du hero, récit au défilement. */
+/* Ordre des couches, répété ici : si cette feuille est injectée avant site.css, « pages » ne doit pas devenir la couche la plus faible. */
+@layer reset, base, layout, components, pages, responsive;
+@layer pages {
+  .page-how { --how-sticky: 112px; }
+  /* html a déjà scroll-padding-top: 88px (en-tête) : on ajoute seulement la hauteur du sommaire et un peu d'air. */
+  .page-how section[id] { scroll-margin-top: calc(var(--how-sticky) - 88px + 16px); }
+
+  /* ---------- Sommaire collant ---------- */
+  /* Même verre dépoli que l'en-tête : le texte qui passe dessous est flouté, pas lisible en transparence. */
+  .section-nav { position: sticky; z-index: 40; top: 68px; border-bottom: 1px solid var(--line); background: rgb(255 255 255 / 90%); backdrop-filter: saturate(180%) blur(16px); }
+  .section-nav__inner { position: relative; display: flex; gap: 4px; overflow-x: auto; padding-block: 6px; scrollbar-width: none; }
+  .section-nav__inner::-webkit-scrollbar { display: none; }
+  .section-nav a { position: relative; display: inline-flex; min-height: 32px; flex: none; align-items: center; padding: 4px 14px; border-radius: 999px; color: var(--slate); font-size: .88rem; font-weight: 500; transition: color .2s ease; }
+  .section-nav a:hover { color: var(--ink); }
+  .section-nav a[aria-current] { color: var(--violet); }
+  .section-nav a > span:last-child { position: relative; z-index: 1; }
+  .section-nav__pill { position: absolute; inset: 0; border-radius: inherit; background: var(--violet-soft); }
+
+  /* ---------- Illustration du hero ---------- */
+  .how-hero-art { width: 100%; max-width: 380px; justify-self: center; overflow: visible; }
+  .how-hero-art__link { fill: none; stroke: #c9c1ff; stroke-width: 1.5; stroke-dasharray: 5 6; }
+  .how-hero-art__device rect { fill: #fff; stroke: var(--ink); stroke-width: 2; }
+  .how-hero-art__device svg path { fill: none; stroke: var(--violet); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .how-hero-art__device text { fill: var(--muted); font-size: 11px; }
+  .how-hero-art__proof { transform: translate(182px, 130px); }
+  .how-hero-art__proof path { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 2; }
+  .how-hero-art__node-base { fill: #fff; stroke: var(--violet); stroke-width: 1.5; }
+  .how-hero-art__node-ok { fill: var(--green-soft); stroke: #34c27a; stroke-width: 1.5; }
+  .how-hero-art__node text { fill: var(--ink); font-size: 13px; font-weight: 600; }
+  .how-hero-art__spark { fill: var(--violet); opacity: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .how-hero-art__proof { animation: how-proof 5.2s var(--ease) infinite; }
+    .how-hero-art__spark { animation: how-spark 5.2s var(--ease) infinite; }
+    .how-hero-art__node-ok { animation: how-node-ok 5.2s ease infinite; }
+    .how-hero-art__node--2 .how-hero-art__node-ok { animation-delay: .08s; }
+    .how-hero-art__node--3 .how-hero-art__node-ok { animation-delay: .16s; }
+  }
+  @keyframes how-proof {
+    0% { opacity: 0; transform: translate(100px, 130px) scale(.8); }
+    10% { opacity: 1; }
+    38% { opacity: 1; transform: translate(182px, 130px) scale(1); }
+    46% { opacity: 1; transform: translate(182px, 130px) scale(1.15); }
+    56%, 100% { opacity: 0; transform: translate(182px, 130px) scale(.6); }
+  }
+  @keyframes how-spark {
+    0%, 50% { opacity: 0; transform: translate(0, 0); }
+    55% { opacity: 1; }
+    72% { opacity: 1; transform: translate(var(--tx), var(--ty)); }
+    78%, 100% { opacity: 0; transform: translate(var(--tx), var(--ty)); }
+  }
+  @keyframes how-node-ok {
+    0%, 70% { opacity: 0; }
+    76%, 94% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* ---------- Récit au défilement ---------- */
+  .how-story { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(32px, 5vw, 72px); }
+  .how-steps { position: relative; display: grid; padding-block: 6vh 18vh; }
+  .how-steps::before, .how-steps__rail { position: absolute; top: 6vh; bottom: 18vh; left: 21px; width: 2px; border-radius: 2px; content: ""; }
+  .how-steps::before { background: var(--line); }
+  .how-steps__rail { z-index: 1; display: block; background: var(--violet); transform-origin: top; }
+  .how-step { position: relative; z-index: 2; display: grid; min-height: 52vh; grid-template-columns: 44px minmax(0, 1fr); align-content: center; gap: 20px; opacity: .4; transition: opacity .4s ease; }
+  .how-step.is-active { opacity: 1; }
+  .how-step__number { display: grid; width: 44px; height: 44px; place-items: center; border: 2px solid var(--line); border-radius: 50%; color: var(--muted); background: #fff; font-weight: 600; transition: border-color .3s ease, color .3s ease, background .3s ease; }
+  .how-step.is-past .how-step__number { border-color: var(--violet); color: var(--violet); }
+  .how-step.is-active .how-step__number { border-color: var(--violet); color: #fff; background: var(--violet); }
+  .how-step h3 { margin: 8px 0 8px; font-size: 1.3rem; }
+  .how-step p { max-width: 46ch; margin-bottom: 12px; }
+
+  .how-stage { position: sticky; top: calc(var(--how-sticky) + 24px); display: grid; gap: 12px; padding: clamp(16px, 2.4vw, 28px); border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(180deg, #fbfaff, #fff 70%); box-shadow: var(--sh-md); }
+  .how-stage__caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--slate); font-size: .9rem; }
+  .how-stage__caption b { color: var(--violet); font-weight: 600; }
+  .how-scene { width: 100%; height: auto; overflow: visible; }
+
+  .how-edge { stroke: #d9d3fb; stroke-width: 1.5; stroke-dasharray: 4 6; transition: stroke .3s ease, opacity .3s ease; }
+  .how-edge.is-lit { stroke: var(--violet); stroke-dasharray: none; }
+  .how-edge.is-hidden, .how-actor.is-hidden { opacity: 0; }
+  .how-actor { transition: opacity .35s ease; }
+  .how-actor__shape { fill: #fff; stroke: #cfd7e3; stroke-width: 1.5; transition: fill .3s ease, stroke .3s ease; }
+  .how-actor__icon path { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease; }
+  .how-actor__label { fill: var(--muted); font-weight: 500; transition: fill .3s ease; }
+  .how-actor.is-active .how-actor__shape { fill: var(--violet); stroke: var(--violet); }
+  .how-actor.is-active .how-actor__icon path { stroke: #fff; }
+  .how-actor.is-active .how-actor__label { fill: var(--ink); }
+  .how-actor.is-done .how-actor__shape { fill: var(--green-soft); stroke: #8fe0ad; }
+  .how-actor.is-done .how-actor__icon path { stroke: var(--green-text); }
+  .how-actor__note rect { fill: #fff; stroke: #d8d2ff; }
+  .how-actor__note text { fill: var(--violet); font-weight: 500; }
+  .how-packet circle { fill: var(--violet); }
+  .how-packet.is-ok circle { fill: #15a04a; }
+  .how-packet__label rect { fill: var(--ink); }
+  .how-packet__label text { fill: #fff; font-weight: 500; }
+
+  /* ---------- Échanges : un point parcourt chaque liaison ---------- */
+  .page-how .journey-track > i { position: relative; overflow: hidden; background: #d9d3fb; }
+  .page-how .journey-track > i::after { position: absolute; top: -2px; left: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--violet); content: ""; opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .page-how .journey-track > i::after { animation: how-link 1.8s var(--ease) infinite; }
+    .page-how .journey-track > i:nth-of-type(2)::after { animation-delay: .9s; }
+  }
+  @keyframes how-link {
+    0% { opacity: 0; transform: translateX(-6px); }
+    20%, 80% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(24px); }
+  }
+
+  /* ---------- Architecture ---------- */
+  .page-how .actor-icon { display: grid; width: 40px; height: 40px; place-items: center; margin-bottom: 14px; border-radius: 12px; color: var(--violet); background: var(--violet-soft); }
+  .page-how .actor-card { transition: border-color .3s ease, box-shadow .3s ease; }
+  .page-how .actor-card:hover { border-color: #d8d2ff; box-shadow: var(--sh-sm); }
+
+  @media (max-width: 860px) {
+    .how-hero-art { display: none; }
+  }
+  @media (max-width: 900px) {
+    .how-story { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .how-stage { z-index: 5; top: var(--how-sticky); order: -1; gap: 4px; margin-inline: -8px; padding: 10px 12px; border-radius: 0 0 16px 16px; box-shadow: var(--sh-sm); }
+    .how-stage__caption { display: none; }
+    .how-scene { max-height: 40vh; }
+    .how-steps { padding-block: 4vh 30vh; }
+    .how-steps::before, .how-steps__rail { top: 4vh; bottom: 30vh; }
+    .how-step { min-height: 30vh; }
+  }
+  @media (max-width: 620px) {
+    .page-how .journey-track > i::after { top: 0; left: -2px; animation-name: how-link-down; }
+  }
+  @keyframes how-link-down {
+    0% { opacity: 0; transform: translateY(-6px); }
+    20%, 80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(16px); }
+  }
+}

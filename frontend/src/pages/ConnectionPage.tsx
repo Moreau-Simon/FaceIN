@@ -179,7 +179,7 @@ function LoginView() {
       <p className="auth-form__switch">
         Pas encore de compte ? <a className="text-link" href="#register">Créer un compte</a>
         <span aria-hidden="true"> · </span>
-        <button type="button" className="text-button" onClick={() => setSubmitted("revoke")}>Appareil perdu ?</button>
+        <button type="button" className="text-button" onClick={() => setSubmitted("revoke")}>Appareil perdu ?</button>
       </p>
     </form>
   );

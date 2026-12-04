@@ -1,5 +1,39 @@
 # Rapport qualité
 
+## Introduction « fuite de données / bouclier » de l’accueil (2026-12-04, version interactive)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | Réussi, 0 erreur |
+| `npm run build` | Réussi. `main-*.js` : 519,01 kB min / **163,83 kB gzip** (+13,4 kB / +4,7 kB gzip par rapport à la version sans introduction). CSS : 89,50 kB / 19,47 kB gzip. Toujours l’avertissement du seuil de 500 kB (non bloquant) |
+| Ordinateur (1440 × 900), parcours complet | Jaillissement à l’apparition, bulle d’exemple par défaut avec halo, survol à gauche, en haut et à droite (le trait pointé suit la souris, ses voisins se penchent). Bascule « Avec FaceIN » : bouclier, bulles « protégée », « sans danger », « rien à voler ». Retour « Sans FaceIN » : l’éventail ressort |
+| Clavier | La scène reçoit le focus (cadre violet visible), les flèches parcourent les exemples, le texte `aria-live` annonce l’exemple courant |
+| Mobile (390 × 844, tactile) | Scène au-dessus, interrupteur juste dessous, consigne « Touchez… ». Toucher un trait affiche sa bulle au-dessus de l’éventail. Défaut corrigé : la bulle couvrait l’éventail et l’étiquette de gravité débordait |
+| Mouvement réduit | Éventail complet d’emblée, bascule sans animation, pas d’inclinaison, halo fixe ; bulles et clavier fonctionnent |
+| Débordement horizontal | Aucun (1440 et 390 px) |
+| Console | Aucune erreur (captures headless et panneau d’aperçu), hormis le 404 de `/favicon.ico` |
+
+**Réserves**
+- Fluidité sur un téléphone d’entrée de gamme : non mesurée (captures headless seulement).
+- Lecture par NVDA / VoiceOver de la scène et de ses annonces : à valider sur appareil réel.
+
+## Corrections du 2026-12-04 (widgets d’accueil, fenêtres agrandies, page Fonctionnement, revue d’affichage)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | Réussi, 0 erreur |
+| `npm run build` | Réussi. `main-*.js` : 505,63 kB min / **159,09 kB gzip**. CSS : 85,07 kB / 18,54 kB gzip. Vite signale le seuil de 500 kB minifiés (avertissement, non bloquant) |
+| Ordre des couches CSS | Dev et production : `reset, base, layout, components, pages, responsive` (la couche `pages` passait auparavant en dernier sur toutes les pages, voir DECISIONS) |
+| Revue d’affichage | 11 pages à 1440 et 390 px (captures headless) : pas de débordement horizontal, pas de texte rogné, pas d’image de taille nulle. Défauts relevés corrigés et recapturés : menu mobile, connexion, tarifs, en-têtes, sommaire, récit, accueil, lien de confidentialité, encadrés de révocation et « ? » de la FAQ |
+| Ancres du sommaire (1440 px) | Les 6 liens amènent la section à 128 px du haut, titre entièrement visible. Le lien actif est correct, y compris en sautant de Questions à Étapes |
+| Menu mobile (390 px) | Ouvert après un défilement de 1 200 px : l’en-tête reste visible et la page ne défile plus derrière |
+| Fenêtres agrandies | Scène à gauche, explication à droite à partir de 1 000 px ; empilées en dessous. 5 fenêtres vérifiées à 1440 px ; parcours et « Que garde le serveur ? » à 390 px |
+| Console | Aucune erreur, hormis le 404 de `/favicon.ico` (aucune page ne déclare de favicon) |
+
+**Réserves**
+- Favicon absent sur toutes les pages : non traité.
+- Lecteurs d’écran (NVDA / VoiceOver) sur le lecteur d’étapes et le sommaire : à valider sur appareil réel.
+
 ## Corrections du 2026-11-29 (ruban, widgets, démo, révocation, offres, espace connexion)
 
 | Vérification | Résultat |

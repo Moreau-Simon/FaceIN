@@ -14,6 +14,8 @@
 /* Hallmark · reworded "Une console pour suivre vos connexions" to "Tableau de bord" · 54 named the eyebrow above it, the old head opens the paragraph */
 
 /* Page Démo de FaceIN : espace utilisateur et espace site partenaire. Couche « pages » déclarée dans site.css. */
+/* Ordre des couches, répété ici : si cette feuille est injectée avant site.css, « pages » ne doit pas devenir la couche la plus faible. */
+@layer reset, base, layout, components, pages, responsive;
 @layer pages {
   /* ---------- Jetons de la page Démo ---------- */
   :root {

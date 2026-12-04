@@ -1,8 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./app/App";
+// Styles globaux d'abord : site.css fixe l'ordre des couches avant que les feuilles des pages (importées par App) ne soient injectées.
 import "@fontsource-variable/inter";
 import "../styles/site.css";
+import { App } from "./app/App";
 
 const mountNode = document.getElementById("root");
 

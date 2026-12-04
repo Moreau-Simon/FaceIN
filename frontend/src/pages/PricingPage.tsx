@@ -58,9 +58,9 @@ const comparisons = [
 ];
 
 const questions = [
-  ["Puis-je changer d’offre ?", "Les modalités de changement d’offre restent à définir avec la mise en service des abonnements."],
-  ["Que change une offre renforcée ?", "Le niveau de vérification et les garanties associées restent à préciser. Aucun vecteur de 256 valeurs n’est implémenté à ce stade."],
-  ["Comment fonctionne l’offre Enterprise ?", "Enterprise est une piste d’abonnement par groupe, dont le tarif serait établi selon la taille de l’équipe."],
+  ["Puis-je changer d’offre ?", "Les modalités de changement d’offre restent à définir avec la mise en service des abonnements."],
+  ["Que change une offre renforcée ?", "Le niveau de vérification et les garanties associées restent à préciser. Aucun vecteur de 256 valeurs n’est implémenté à ce stade."],
+  ["Comment fonctionne l’offre Enterprise ?", "Enterprise est une piste d’abonnement par groupe, dont le tarif serait établi selon la taille de l’équipe."],
 ];
 
 type OfferName = (typeof offers)[number]["name"];
@@ -149,7 +149,7 @@ export function PricingPage() {
         <p className="note">Les tarifs sont indicatifs : aucun abonnement ni paiement n’est relié à un service de facturation. Cliquez sur le nom d’une offre pour la surligner.</p>
       </section>
       <section className="container section-padding">
-        <SectionHeading eyebrow="Questions sur les offres." title="Une question sur les formules ?" align="center" />
+        <SectionHeading eyebrow="Questions sur les offres." title="Une question sur les formules ?" align="center" />
         <div className="faq-list">
           {questions.map(([question, answer]) => <details key={question}><summary>{question}<span className="accordion-plus" aria-hidden="true" /></summary><p>{answer}</p></details>)}
         </div>
