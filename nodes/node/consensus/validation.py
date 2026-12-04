@@ -555,12 +555,15 @@ def decider(
     ``(node_id, vote)`` ou ``(node_id, vote, raison)`` renvoyé par le client gRPC.
     Les appels distants partagent ``vote_executor`` et sont bornés par
     ``timeout_s`` ainsi que par la capacité de ce pool.
+
+    ``seuil`` est la majorité calculée sur les nœuds CONFIGURÉS (voir
+    config.charger_configuration). Il n'est jamais abaissé au nombre de pairs
+    encore joignables : sinon un coordinateur dont les pairs sont marqués hors
+    ligne déciderait seul. Si trop peu de pairs répondent, la demande est refusée.
     """
     total_noeuds = len(pairs) + 1
     if seuil is None or seuil <= 0:
         seuil = (total_noeuds // 2) + 1
-    elif seuil > total_noeuds:
-        seuil = total_noeuds
 
     votes_recus: List[DetailVote] = []
     votes_map: Dict[str, bool] = {}

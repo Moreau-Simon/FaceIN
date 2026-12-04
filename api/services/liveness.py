@@ -91,10 +91,12 @@ def calculer_jeton(
     )
 
 
-def preparer_defis(user_id: str, nonce: str, expires_at: int) -> Tuple[List[str], str]:
+def preparer_defis(
+    user_id: str, nonce: str, expires_at: int, service: str = SERVICE_CIBLE
+) -> Tuple[List[str], str]:
     """Retourne (défis ordonnés, jeton) à transmettre au client avec le nonce."""
-    defis = deriver_defis(user_id, nonce)
-    return defis, calculer_jeton(user_id, nonce, expires_at, defis)
+    defis = deriver_defis(user_id, nonce, service)
+    return defis, calculer_jeton(user_id, nonce, expires_at, defis, service)
 
 
 def verifier_rapport(

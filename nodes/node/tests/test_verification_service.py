@@ -38,7 +38,7 @@ def test_verifier_preuve_refuse_un_nonce_invalide_sans_appeler_le_decideur():
 
 def test_verifier_preuve_refuse_si_le_consensus_n_est_pas_atteint():
     nonces = NonceStore()
-    nonce, _ = nonces.emettre("user-1")
+    nonce, _ = nonces.emettre("user-1", "service-1")
     appels_token = []
     service = VerificationService(
         "node-a",
@@ -61,7 +61,7 @@ def test_verifier_preuve_refuse_si_le_consensus_n_est_pas_atteint():
 
 def test_verifier_preuve_accepte_et_retourne_un_token():
     nonces = NonceStore()
-    nonce, _ = nonces.emettre("user-1")
+    nonce, _ = nonces.emettre("user-1", "service-1")
     demande_consensus = []
     service = VerificationService(
         "node-a",
@@ -88,7 +88,7 @@ def test_verifier_preuve_accepte_et_retourne_un_token():
 
 def test_nonce_est_consomme_meme_si_le_consensus_refuse():
     nonces = NonceStore()
-    nonce, _ = nonces.emettre("user-1")
+    nonce, _ = nonces.emettre("user-1", "service-1")
     service = VerificationService(
         "node-a",
         nonces,

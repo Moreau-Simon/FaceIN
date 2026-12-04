@@ -7,6 +7,43 @@ class FaceInCore {
     constructor() {
         this.currentTab = 'register'; // 'register' ou 'auth'
         this.isProcessing = false;
+        // Site partenaire qui a ouvert la pop-up (?service=<identifiant>), ou null
+        // pour une connexion à l'espace FaceIN. Renseigné par chargerPartenaire().
+        this.partenaire = null;
+        this.partenaireInvalide = false;
+    }
+
+    /**
+     * Lit ?service=<identifiant> et récupère auprès de l'API le nom et les
+     * origines autorisées du site partenaire. Un site inconnu bloque la connexion.
+     */
+    async chargerPartenaire() {
+        const identifiant = new URLSearchParams(window.location.search).get('service');
+        if (!identifiant) return;
+
+        try {
+            const reponse = await fetch(
+                `${window.CONFIG.API_BASE_URL}/partenaires/${encodeURIComponent(identifiant)}`,
+            );
+            if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+            this.partenaire = await reponse.json();
+            this.log(`[Partenaire] Connexion demandée par ${this.partenaire.nom}.`, 'success');
+            const bandeau = document.getElementById('partenaire-info');
+            if (bandeau) {
+                bandeau.textContent = `${this.partenaire.nom} vous demande de vous identifier avec FaceIN.`;
+                bandeau.hidden = false;
+            }
+        } catch (err) {
+            this.partenaireInvalide = true;
+            this.log(`[Partenaire] Site '${identifiant}' non reconnu : ${err.message}`, 'error');
+            // Affiché tout de suite, puis de nouveau par init() une fois la caméra prête
+            this.signalerPartenaireInvalide();
+        }
+    }
+
+    /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
+    signalerPartenaireInvalide() {
+        this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
     }
 
     /**
@@ -18,6 +55,7 @@ class FaceInCore {
         // 1. Liaison des écouteurs d'événements de l'interface
         this.setupTabs();
         this.setupButtons();
+        await this.chargerPartenaire();
 
         // 2. Initialisation de la base IndexedDB locale
         try {
@@ -56,6 +94,11 @@ class FaceInCore {
         } catch (err) {
             this.log(`Erreur d'initialisation caméra/IA: ${err.message}`, "error");
             this.updateStatus(`Erreur caméra/IA: ${err.message}`, true);
+        }
+
+        // Le message « caméra prête » ne doit pas masquer un site partenaire refusé
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
         }
     }
 
@@ -231,6 +274,11 @@ class FaceInCore {
     async authenticate(userId) {
         if (this.isProcessing) return;
 
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
+            return;
+        }
+
         if (!userId) {
             this.updateStatus("❌ Veuillez renseigner votre identifiant.", true, 'auth');
             return;
@@ -263,7 +311,11 @@ class FaceInCore {
           // (AVANT la capture : les défis doivent être imposés par le serveur,
           //  aléatoires et frais — le nonce vit 60 s, le test de vie ~18 s max)
           this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
-          const nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          if (this.partenaire) {
+            // Nonce, défis et passkey liés au site partenaire
+            nonceUrl += `?service=${encodeURIComponent(this.partenaire.identifiant)}`;
+          }
           this.log(`[Connexion] GET ${nonceUrl}`);
 
           const nonceResp = await fetch(nonceUrl);
@@ -336,7 +388,7 @@ class FaceInCore {
           }
           const floatDist = Math.sqrt(floatDistSq);
           this.log(
-            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : 0.6000)`,
+            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : ${(Math.sqrt(window.CONFIG.DISTANCE_THRESHOLD) / window.CONFIG.SCALE_FACTOR).toFixed(4)})`,
           );
           this.log(`[Connexion] Preuve générée avec succès.`);
 
@@ -373,6 +425,7 @@ class FaceInCore {
               nonce: nonce,
               liveness: rapportLiveness,
               webauthn: assertionWebauthn,
+              service_cible: this.partenaire ? this.partenaire.identifiant : null,
             }),
           });
 
@@ -393,8 +446,9 @@ class FaceInCore {
           }
 
           const authResult = await authResp.json();
+          // Le jeton n'est jamais journalisé : seul le résultat l'est.
           this.log(
-            `[Connexion] Réponse d'authentification: ${JSON.stringify(authResult)}`,
+            `[Connexion] Réponse d'authentification : authentifié=${authResult.authenticated === true}`,
           );
 
           if (
@@ -409,24 +463,29 @@ class FaceInCore {
               `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
             );
-            this.proposerPasskey(userId, authResult.token);
-            this.proposerSuppression(userId, authResult.token);
+            if (!this.partenaire) {
+              // Espace FaceIN : gestion du compte (passkey, suppression).
+              // Un jeton émis pour un site partenaire n'y donne pas accès.
+              this.proposerPasskey(userId, authResult.token);
+              this.proposerSuppression(userId, authResult.token);
+            }
 
-            // Transmission du jeton au site partenaire qui a ouvert la popup.
+            // Transmission du jeton au site partenaire qui a ouvert la pop-up.
             // targetOrigin explicite : le navigateur ne livre le message que si
-            // la fenêtre parente est réellement sur une origine autorisée
-            // (jamais "*", qui donnerait le jeton à n'importe quel site).
-            if (token && window.opener && !window.opener.closed) {
+            // la fenêtre parente est réellement sur une origine déclarée par ce
+            // site auprès de FaceIN (jamais "*").
+            if (token && this.partenaire && window.opener && !window.opener.closed) {
               try {
                 this.log(
-                  "[Connexion] Transmission du jeton à la fenêtre parente (origines autorisées)...",
+                  `[Connexion] Transmission du jeton à ${this.partenaire.nom} (origines déclarées)...`,
                 );
-                for (const origine of window.CONFIG.ORIGINES_PARTENAIRES || []) {
+                for (const origine of this.partenaire.origines) {
                   window.opener.postMessage(
                     {
                       type: "FACEIN_AUTH_SUCCESS",
                       token: token,
                       user_id: userId,
+                      service: this.partenaire.identifiant,
                     },
                     origine,
                   );

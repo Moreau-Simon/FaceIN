@@ -81,7 +81,7 @@ def test_demander_nonce_est_emis_par_le_nonce_store():
 def test_verifier_preuve_empaquette_les_signaux_publics_pour_le_consensus():
     demandes = []
     service, nonces = _service(decider_fn=lambda d: demandes.append(d) or True)
-    nonce, _ = nonces.emettre("user_123")
+    nonce, _ = nonces.emettre("user_123", "demo")
 
     reponse = service.VerifierPreuve(
         verification_pb2.DemandeVerification(

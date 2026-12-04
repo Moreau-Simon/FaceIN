@@ -185,6 +185,27 @@ CREATE INDEX IF NOT EXISTS idx_cles_webauthn_utilisateur
     ON cles_webauthn(utilisateur_id) WHERE statut = 'actif';
 
 -- ------------------------------------------------------------
+-- BLOC F : Sites partenaires (intégration de la pop-up FaceIN)
+-- Un site déclaré ici peut ouvrir la pop-up ; le jeton n'est transmis qu'à
+-- ses origines, il est émis pour lui seul (audience = identifiant) et il le
+-- vérifie par POST /api/jetons/verifier.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS partenaires (
+    identifiant   VARCHAR(63) PRIMARY KEY
+                  CHECK (identifiant ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+    nom           VARCHAR(100) NOT NULL,
+    origines      TEXT[] NOT NULL DEFAULT '{}',
+    actif         BOOLEAN NOT NULL DEFAULT true,
+    date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Site de démonstration (partner-demo/, servi par l'API). À retirer en production.
+INSERT INTO partenaires (identifiant, nom, origines)
+VALUES ('novapay-demo', 'NovaPay (démonstration)',
+        ARRAY['http://localhost:8000', 'http://127.0.0.1:8000'])
+ON CONFLICT (identifiant) DO NOTHING;
+
+-- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -199,4 +220,8 @@ ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
 VALUES ('002_cles_webauthn', 'Passkeys WebAuthn (attestation matérielle, chantier 11)')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('003_partenaires', 'Sites partenaires : origines autorisées et audience des jetons')
 ON CONFLICT (version) DO NOTHING;

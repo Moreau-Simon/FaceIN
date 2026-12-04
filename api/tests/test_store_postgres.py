@@ -372,6 +372,25 @@ class TestStorePostgresIntegration(unittest.TestCase):
             resultats = list(pool.map(utiliser, range(nb)))
         self.assertEqual(resultats.count(True), 1)
 
+    def test_postgres_registre_des_partenaires(self):
+        # Site de démonstration inséré par database/01_schema.sql
+        demo = self.pg.get_partenaire("novapay-demo")
+        self.assertIsNotNone(demo)
+        self.assertIn("http://localhost:8000", demo["origines"])
+
+        self.pg.save_partenaire("pg-site", "Site PG", ["https://pg.example"])
+        self.assertEqual(
+            self.pg.get_partenaire("pg-site"),
+            {"identifiant": "pg-site", "nom": "Site PG", "origines": ["https://pg.example"]},
+        )
+        self.pg.save_partenaire("pg-site", "Site PG", ["https://pg.example"], actif=False)
+        self.assertIsNone(self.pg.get_partenaire("pg-site"))
+        self.assertIsNone(self.pg.get_partenaire("inconnu"))
+
+        # L'identifiant est contraint par la base elle-même
+        with self.assertRaises(Exception):
+            self.pg.save_partenaire("Invalide Majuscules", "X", [])
+
     def test_postgres_suppression_utilisateur_droit_a_l_effacement(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_efface", "111"))
         self.assertTrue(self.pg.create_user_with_engagement("pg_garde", "222"))

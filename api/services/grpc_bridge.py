@@ -63,6 +63,18 @@ DEFAULT_NODES = [
 
 SEUIL_MAJORITE = 2  # Au moins 2 noeuds sur 3 doivent valider la preuve
 TIMEOUT_NOEUD_SECONDES = 3.0
+# VerifierPreuve enchaîne, côté nœud coordinateur, une vérification snarkjs locale
+# puis le vote des pairs (consensus.timeout_ms) : 3 s ne suffisent pas toujours.
+# Un dépassement est coûteux car le nonce est déjà consommé par le coordinateur.
+TIMEOUT_VERIFICATION_SECONDES = float(os.getenv("GRPC_VERIFY_TIMEOUT_SECONDS", "6"))
+
+# Service cible par défaut : connexion au site FaceIN lui-même
+SERVICE_CIBLE_DEFAUT = "FaceIn-Gateway"
+
+# Raison renvoyée par un nœud qui ne connaît pas le nonce (nodes/node/network/server.py).
+# Un nonce n'existe que sur le nœud qui l'a émis : ce refus n'est pas une décision
+# de consensus et autorise le basculement vers le nœud suivant.
+RAISON_NONCE_INVALIDE = "nonce invalide ou expiré"
 GRPC_CHANNEL_OPTIONS = (
     ("grpc.keepalive_time_ms", 300_000),
     ("grpc.keepalive_timeout_ms", 20_000),
@@ -157,6 +169,7 @@ def _verifier_noeud_unitaire(
     proof_json_str: str,
     nonce: str,
     public_signals: Optional[list[str]] = None,
+    service_cible: str = SERVICE_CIBLE_DEFAUT,
 ) -> Optional[dict[str, Any]]:
     """
     Appelle la méthode `VerifierPreuve` sur un noeud gRPC spécifique (noeud initiateur).
@@ -190,12 +203,12 @@ def _verifier_noeud_unitaire(
             preuve_zkp=preuve_bytes,
             nonce=nonce,
             timestamp=int(time.time()),
-            service_cible="FaceIn-Gateway",
+            service_cible=service_cible,
             appareil_signature="",
             public_signals=[str(s) for s in (public_signals or [])],
         )
 
-        reponse = stub.VerifierPreuve(demande, timeout=TIMEOUT_NOEUD_SECONDES)
+        reponse = stub.VerifierPreuve(demande, timeout=TIMEOUT_VERIFICATION_SECONDES)
 
         votes_map = {}
         votes_recus_list = []
@@ -270,6 +283,7 @@ def verify_on_nodes(
     nonce: str,
     nodes: Optional[list[dict[str, Any]]] = None,
     public_signals: Optional[list[str]] = None,
+    service_cible: str = SERVICE_CIBLE_DEFAUT,
 ) -> dict[str, Any]:
     """
     Délègue la vérification biométrique ZKP au réseau de pairs via un noeud initiateur.
@@ -280,13 +294,18 @@ def verify_on_nodes(
        en interrogeant ses pairs via le RPC interne `ConsensusService.DemanderVote`.
     3. Si le premier noeud est injoignable (panne, arrêt), le failover tente le noeud suivant.
     4. Si le coordinateur a répondu par un refus (consensus négatif), aucun failover n'est tenté.
-    5. Les votes et résultats retournés sont les informations authentiques du consensus.
+    5. Exception : un refus « nonce inconnu » (RAISON_NONCE_INVALIDE) précède tout consensus.
+       Le nonce n'existe que sur le nœud qui l'a émis, qui n'est pas forcément le premier
+       de la liste : le nœud suivant est alors essayé. Aucun rejeu n'est possible, car
+       chaque nœud retire le nonce dès sa présentation.
+    6. Les votes et résultats retournés sont les informations authentiques du consensus.
     """
     target_nodes = nodes or DEFAULT_NODES
     total_nodes = len(target_nodes)
     seuil_defaut = (total_nodes // 2) + 1
 
     noeuds_indisponibles_cumules: list[str] = []
+    noeuds_sans_nonce: list[str] = []
 
     # Tentative d'interrogation séquentielle avec failover sur panne réseau/timeout
     for node in target_nodes:
@@ -298,6 +317,7 @@ def verify_on_nodes(
             proof_json_str=proof_json_str,
             nonce=nonce,
             public_signals=public_signals,
+            service_cible=service_cible,
         )
 
         if resultat is None:
@@ -306,6 +326,14 @@ def verify_on_nodes(
                 node_id,
             )
             noeuds_indisponibles_cumules.append(node_id)
+            continue
+
+        if not resultat["accepte"] and resultat.get("raison_refus") == RAISON_NONCE_INVALIDE:
+            logger.info(
+                "[%s] Nonce inconnu de ce noeud, essai du noeud suivant...",
+                node_id,
+            )
+            noeuds_sans_nonce.append(node_id)
             continue
 
         # Le nœud coordinateur a répondu (communication réussie).
@@ -348,6 +376,22 @@ def verify_on_nodes(
             "seuil_requis": seuil,
         }
 
+    if noeuds_sans_nonce:
+        # Au moins un nœud a répondu, mais aucun ne détenait ce nonce valide.
+        logger.warning("Nonce refusé par tous les noeuds joignables (%s).", ", ".join(noeuds_sans_nonce))
+        return {
+            "consensus": False,
+            "votes": {},
+            "majority": f"0/{total_nodes}",
+            "initiator": None,
+            "token": None,
+            "reason": RAISON_NONCE_INVALIDE,
+            "nb_votes_pour": 0,
+            "nb_votes_contre": 0,
+            "noeuds_indisponibles": noeuds_indisponibles_cumules,
+            "seuil_requis": seuil_defaut,
+        }
+
     # Cas où tous les noeuds gRPC sont injoignables
     logger.warning("Tous les noeuds du réseau de consensus sont injoignables.")
 
@@ -368,6 +412,7 @@ def verify_on_nodes(
 def request_nonce_from_node(
     user_id: str,
     nodes: Optional[list[dict[str, Any]]] = None,
+    service_cible: str = SERVICE_CIBLE_DEFAUT,
 ) -> tuple[Optional[str], Optional[int]]:
     """
     Interroge le réseau de noeuds gRPC pour obtenir un nonce anti-rejeu éphémère.
@@ -397,7 +442,11 @@ def request_nonce_from_node(
             channel = _creer_canal(target)
             stub = verification_pb2_grpc.VerificationServiceStub(channel)
 
-            demande = verification_pb2.DemandeNonce(utilisateur_id=user_id)
+            # Le nonce est lié au service : le nœud refusera de le consommer pour un autre.
+            demande = verification_pb2.DemandeNonce(
+                utilisateur_id=user_id,
+                service_cible=service_cible,
+            )
             reponse = stub.DemanderNonce(demande, timeout=TIMEOUT_NOEUD_SECONDES)
 
             if reponse and reponse.nonce:

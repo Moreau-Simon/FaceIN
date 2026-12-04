@@ -21,9 +21,9 @@ const CONFIG = {
   // Chemin vers les modèles pré-entraînés face-api.js
   MODELS_PATH: "./models",
 
-  // Origines des sites partenaires autorisés à recevoir le jeton de session
-  // quand ils ouvrent FaceIN en popup. Aucune autre origine ne le reçoit.
-  ORIGINES_PARTENAIRES: ["http://localhost:8000", "http://127.0.0.1:8000"],
+  // Les origines autorisées à recevoir le jeton ne sont pas fixées ici : elles
+  // sont déclarées par chaque site partenaire auprès de l'API
+  // (GET /api/partenaires/{identifiant}, lu au chargement avec ?service=).
 };
 
 // Exposition sur l'objet global window pour les autres modules

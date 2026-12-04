@@ -50,10 +50,10 @@ const integrationSteps = [
     searchTerms: "Python jeton résultat serveur",
     content: (
       <>
-        <p>La vérification côté serveur reste à définir. Si un jeton est retenu, sa durée de vie, son destinataire et sa révocation devront être précisés.</p>
+        <p>Le jeton reçu de la pop-up se vérifie depuis votre serveur auprès de l’API FaceIN (<code>POST /api/jetons/verifier</code>). Il n’est valide que s’il est authentique, non expiré, non révoqué et émis pour votre site.</p>
         <CodeBlock
-          label="Python · exemple de la maquette"
-          code={'from facein_verify import verify_token\n\nuser = verify_token(token, service_id="VOTRE_ID")\nif user.valid:\n    open_session(user.id)'}
+          label="Python · côté serveur"
+          code={'import requests\n\nreponse = requests.post(\n    "https://API_FACEIN/api/jetons/verifier",\n    json={"token": token, "service": "VOTRE_ID"},\n    timeout=5,\n)\nresultat = reponse.json()\nif reponse.ok and resultat["valide"]:\n    open_session(resultat["user_id"])'}
         />
       </>
     ),

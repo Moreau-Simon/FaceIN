@@ -12,21 +12,32 @@ accompagné :
 - des paramètres d'assertion WebAuthn dont le challenge est dérivé du nonce
   (services/webauthn_service.py). Ils sont renvoyés pour tous les comptes afin de ne
   pas révéler si un compte possède une passkey.
+
+Paramètre ``service`` (optionnel) : identifiant du site partenaire qui a ouvert
+la pop-up.
+- absent → connexion à l'espace FaceIN (SERVICE_CIBLE) ;
+- présent → le site doit être déclaré et actif (sinon 404). Le nonce (côté nœud),
+  les défis de vie et le challenge WebAuthn sont liés à ce site : la preuve
+  produite ne peut pas ouvrir une session sur un autre site.
 """
 
 import logging
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
     from models import NonceResponse, validate_user_id_format
     from services.grpc_bridge import request_nonce_from_node
-    from services.liveness import SERVICE_CIBLE, preparer_defis
+    from services.liveness import preparer_defis
+    from services.partenaires import PartenaireInconnu, resoudre_service
     from services.rate_limiter import enforce_rate_limit
     from services.webauthn_service import challenge_authentification_b64, rp_id
 except ImportError:
     from api.models import NonceResponse, validate_user_id_format
     from api.services.grpc_bridge import request_nonce_from_node
-    from api.services.liveness import SERVICE_CIBLE, preparer_defis
+    from api.services.liveness import preparer_defis
+    from api.services.partenaires import PartenaireInconnu, resoudre_service
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.webauthn_service import challenge_authentification_b64, rp_id
 
@@ -48,13 +59,23 @@ WEBAUTHN_TIMEOUT_MS = 60_000
         "de vie que le client doit exécuter devant la caméra."
     ),
 )
-def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
+def get_nonce(
+    user_id: str,
+    request: Request = None,
+    service: Optional[str] = None,
+) -> NonceResponse:
     try:
         user_id_clean = validate_user_id_format(user_id)
+        service = resoudre_service(service)
     except ValueError as val_err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(val_err),
+        )
+    except PartenaireInconnu:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site partenaire inconnu ou désactivé.",
         )
 
     if request is not None:
@@ -67,7 +88,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
 
     # Obtention du nonce auprès du réseau de nœuds gRPC (source unique d'autorité).
     # Le nonce est stocké et géré UNIQUEMENT par le nœud : l'API ne stocke rien.
-    nonce, expires_at = request_nonce_from_node(user_id=user_id_clean)
+    nonce, expires_at = request_nonce_from_node(user_id=user_id_clean, service_cible=service)
 
     if not nonce or not expires_at:
         # Les nœuds gRPC sont indisponibles. On refuse explicitement :
@@ -92,7 +113,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
     )
 
     # --- Défis de vie dérivés du nonce (HMAC) et liés à la session ---
-    defis, defis_jeton = preparer_defis(user_id_clean, nonce, int(expires_at))
+    defis, defis_jeton = preparer_defis(user_id_clean, nonce, int(expires_at), service)
     logger.info("Défis de vie imposés à '%s' : %s", user_id_clean, ", ".join(defis))
 
     return NonceResponse(
@@ -102,7 +123,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
         defis=defis,
         defis_jeton=defis_jeton,
         webauthn={
-            "challenge": challenge_authentification_b64(user_id_clean, nonce, SERVICE_CIBLE),
+            "challenge": challenge_authentification_b64(user_id_clean, nonce, service),
             "rpId": rp_id(),
             "timeout": WEBAUTHN_TIMEOUT_MS,
             "userVerification": "required",
