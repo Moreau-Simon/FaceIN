@@ -22,7 +22,7 @@ from concurrent.futures import (
 )
 from dataclasses import dataclass, field
 from threading import BoundedSemaphore
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Tuple, Union
 
 try:
     import grpc

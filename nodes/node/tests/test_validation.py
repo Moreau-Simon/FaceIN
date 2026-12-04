@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 from consensus.validation import (
     BN254_PRIME,
     DEFAULT_SEUIL_MAX,
-    EXPECTED_PUBLIC_SIGNALS_COUNT,
     VerificateurZKP,
     empaqueter_preuve,
     valider_avec_mock,
