@@ -21,10 +21,16 @@ class FaceCapture {
    */
   messageErreurCamera(error) {
     switch (error?.name) {
+      case "InsecureContext":
+        return "La caméra exige une adresse HTTPS (ou http://localhost).";
+      case "NotSupportedError":
+        return "Ce navigateur ne permet pas l'accès à la caméra.";
+      case "PermissionsPolicyError":
+        return 'Le site partenaire bloque la caméra. Si FaceIN est intégré dans une iframe, ajoutez allow="camera".';
       case "NotAllowedError":
       case "PermissionDeniedError":
       case "SecurityError":
-        return "Accès refusé. Autorisez la caméra puis réessayez.";
+        return "Accès refusé ou bloqué. Autorisez la caméra pour FaceIN dans les réglages du navigateur, puis réessayez.";
       case "NotFoundError":
       case "DevicesNotFoundError":
         return "Aucune caméra détectée sur cet appareil.";
@@ -54,6 +60,30 @@ class FaceCapture {
 
     // 1. Accès à la webcam
     try {
+      if (window.isSecureContext === false) {
+        const error = new Error("Contexte non sécurisé.");
+        error.name = "InsecureContext";
+        throw error;
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        const error = new Error("API caméra indisponible.");
+        error.name = "NotSupportedError";
+        throw error;
+      }
+
+      const cameraPolicy =
+        document.permissionsPolicy || document.featurePolicy;
+      if (
+        window.top !== window.self &&
+        typeof cameraPolicy?.allowsFeature === "function" &&
+        !cameraPolicy.allowsFeature("camera")
+      ) {
+        const error = new Error("Caméra interdite par la politique du document.");
+        error.name = "PermissionsPolicyError";
+        throw error;
+      }
+
       if (!this.stream || !this.stream.active) {
         console.log("[FaceCapture] Demande d'accès au périphérique webcam...");
         this.stream = await navigator.mediaDevices.getUserMedia({

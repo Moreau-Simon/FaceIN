@@ -169,6 +169,7 @@ const integrationSteps = [
       <>
         <p>Depuis votre site, ouvrez la popup FaceIN en passant votre <code>service_id</code>. FaceIN effectue la capture, la preuve ZKP et le liveness ; votre site ne reçoit jamais la biométrie.</p>
         <CodeBlock label="HTML / JavaScript — frontend partenaire" code={popupHtml} />
+        <p className="callout callout--info"><strong>Permission caméra.</strong> Le navigateur la demande pour l’origine FaceIN dans la popup, pas pour l’origine du partenaire. Servez FaceIN en HTTPS (ou sur <code>localhost</code> en développement). Si vous intégrez FaceIN dans une <code>iframe</code> à la place, déléguez explicitement la caméra avec <code>allow="camera"</code> et autorisez son origine dans l’en-tête <code>Permissions-Policy</code>.</p>
         <p className="callout callout--info"><strong>Contrôles côté réception.</strong> Vérifiez toujours <code>event.origin === "http://localhost:3000"</code> et <code>event.source === popup</code> avant d’utiliser le message.</p>
       </>
     ),

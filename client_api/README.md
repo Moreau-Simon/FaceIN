@@ -215,10 +215,20 @@ npx serve client_api -p 3000
 2. Saisissez les informations requises et acceptez l’analyse avant le démarrage de la caméra.
    L’animation du visage indique que le scanner attend le clic sur **Créer un compte** ou
    **Se connecter**.
-3. Autorisez l'accès à la webcam lorsque le navigateur vous le demande. En cas de refus,
+3. Au clic sur **Créer un compte**, FaceIN lance la demande caméra immédiatement, avant les
+   vérifications locales asynchrones, afin que le navigateur puisse afficher son invite.
+   Autorisez l'accès à la webcam lorsqu'il vous le demande. En cas de refus,
    le bouton **Réessayer la caméra** relance la demande sans recharger la page ; un message
    court indique quoi corriger dans le navigateur.
 4. Vérifiez dans le **Journal d'activité** au bas de la page que la caméra et les bibliothèques sont correctement initialisées.
+
+Pour une intégration partenaire, utilisez la fenêtre FaceIN ouverte par `window.open` : la
+permission caméra est demandée pour l'origine FaceIN, pas pour celle du partenaire. Cette
+origine doit être en HTTPS (ou `localhost` en développement). Si vous intégrez plutôt FaceIN
+dans une `iframe`, le site partenaire doit aussi déléguer la caméra avec `allow="camera"` et
+ne pas la bloquer dans son en-tête `Permissions-Policy`. Si aucune invite ne s'affiche après
+un refus précédent, autorisez la caméra dans les réglages du navigateur pour l'origine FaceIN,
+puis cliquez sur **Réessayer la caméra**.
 
 ---
 

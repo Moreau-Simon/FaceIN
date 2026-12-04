@@ -623,9 +623,13 @@ class FaceInCore {
 
         this.setProcessing(true, 'register');
 
+        let cameraPromise;
         try {
+            // Lance getUserMedia depuis le clic utilisateur, avant les accès asynchrones.
+            cameraPromise = this.demarrerCamera();
             const compteExistant = await window.StorageManager.getUserIdByEmail(email);
             if (compteExistant) {
+                if (await cameraPromise) window.FaceCapture.stop();
                 this.updateStatus(
                     "Cette adresse est déjà liée à un compte sur cet appareil. Utilisez l’onglet Connexion.",
                     true,
@@ -633,7 +637,7 @@ class FaceInCore {
                 );
                 return;
             }
-            if (!(await this.demarrerCamera())) return;
+            if (!(await cameraPromise)) return;
 
             // Étape 1 : Test de vie local (mêmes défis que la connexion)
             if (
@@ -717,6 +721,9 @@ class FaceInCore {
             this.updateStatus("✅ Inscription réussie !", false, 'register');
 
         } catch (error) {
+            cameraPromise?.then((cameraReady) => {
+                if (cameraReady) window.FaceCapture.stop();
+            });
             console.error("[Inscription] Erreur:", error);
             this.log(`[Inscription] Erreur: ${error.message}`, "error");
             if (!this.gererErreurCamera(error)) {
