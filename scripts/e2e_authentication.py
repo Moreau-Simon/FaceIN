@@ -126,6 +126,11 @@ def rapport_defis(reponse_nonce: dict) -> dict:
             {"type": d, "debut_ms": debut + 2500 * i, "fin_ms": debut + 2500 * i + 1200}
             for i, d in enumerate(reponse_nonce["defis"])
         ],
+        # Mesures anti-falsification d'un visage réel, exigées par l'API
+        "anti_spoof": {
+            "score": 0.82, "texture": 0.74, "profondeur": 0.68, "mouvement": 0.85,
+            "ecran": 0.08, "frames": 48, "alertes": [],
+        },
     }
 
 
@@ -164,11 +169,14 @@ def main() -> int:
         code, rep = appel("GET", f"{api}/nonce/{utilisateur}")
         verifier(code == 200, "nonce de préparation", f"HTTP {code}")
         entrees = generer_entrees(s1, rep["nonce"])  # crée aussi vecteurs.json
-        code, rep = appel("POST", f"{api}/register",
-                          {"user_id": utilisateur, "commitment": entrees["engagementAttendu"]})
+        inscription = {
+            "user_id": utilisateur,
+            "email": f"{utilisateur}@example.com",
+            "commitment": entrees["engagementAttendu"],
+        }
+        code, rep = appel("POST", f"{api}/register", inscription)
         verifier(code == 200 and rep.get("success") is True, "inscription acceptée", f"HTTP {code} {rep}")
-        code, _ = appel("POST", f"{api}/register",
-                        {"user_id": utilisateur, "commitment": entrees["engagementAttendu"]})
+        code, _ = appel("POST", f"{api}/register", inscription)
         verifier(code == 409, "seconde inscription refusée (409)", f"HTTP {code}")
 
         print("3. Authentification réelle")
@@ -200,7 +208,9 @@ def main() -> int:
         code, rep = appel("POST", f"{api}/authenticate", {
             "user_id": utilisateur, "proof": preuve3, "public_signals": signaux3, "nonce": nonce3["nonce"],
         })
-        verifier(rep.get("authenticated") is False and "liveness" in str(rep.get("raison_refus", "")),
+        # Refus générique : l'API ne révèle pas quel contrôle de présence a échoué
+        verifier(rep.get("authenticated") is False
+                 and "présence" in str(rep.get("raison_refus", "")),
                  "authentification sans rapport de défis refusée", str(rep))
 
         print("5. Connexion pour un site partenaire")
