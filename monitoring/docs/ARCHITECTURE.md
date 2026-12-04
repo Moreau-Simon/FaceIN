@@ -7,7 +7,7 @@ Relevée dans `docker-compose.yml`, les configurations et le code — aucun nom 
 | Service Compose | Rôle | Port(s) internes | Réseaux | Santé existante |
 |---|---|---|---|---|
 | `nginx` | Point d'entrée HTTP(S) | 80, 443 (loopback en dev, toutes interfaces en prod) ; 8080 (stats, interne) | `reseau-entree`, `reseau-public` | `/healthz` sur 8080 |
-| `haproxy-api` | Répartition entre `api` et `api-2` | 8000 ; 8404 (stats, interne) | `reseau-entree`, `reseau-api` | `GET /api/health` |
+| `haproxy-api` | Répartition entre `api` et `api-2` | 8000 ; 8404 (stats, interne) | `reseau-entree`, `reseau-api` | `GET /api/health/live` |
 | `api`, `api-2` | API Gateway FastAPI | 8000 (interne) | `reseau-api`, `reseau-noeuds`, `reseau-base-client` | `GET /api/health` |
 | `node-a/b/c` | Nœuds de vérification gRPC (mTLS) | 50051, 50052, 50053 ; 9101 (`/status`) | `reseau-noeuds` | `grpc.health.v1` (`healthcheck.py`) |
 | `haproxy` | Entrée PostgreSQL (primaire 5000, réplicas 5001) | 5000, 5001 ; 7000 (stats) | `reseau-base-client`, `reseau-postgres` | page de statistiques |

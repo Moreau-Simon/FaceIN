@@ -66,6 +66,7 @@ class TestPartnerVerify(unittest.TestCase):
     # --- POST /api/verify-token ---
 
     def test_verify_token_valide(self):
+        store.register_new_commitment("alice", "commitment-test")
         token = jwt_manager.generate_token("alice", audience="novapay-demo")
         data = self._verifier(token)
         self.assertTrue(data.valid)
@@ -96,6 +97,7 @@ class TestPartnerVerify(unittest.TestCase):
         self.assertEqual(data.email, "alice@example.com")
 
     def test_verify_token_partenaire_ajoute_en_base(self):
+        store.register_new_commitment("alice", "commitment-test")
         store.save_partenaire("maison-macaron", "Maison Macaron", ["http://localhost:8888"])
         token = jwt_manager.generate_token("alice", audience="maison-macaron")
         data = self._verifier(token, service_id="maison-macaron")
@@ -117,6 +119,10 @@ class TestPartnerVerify(unittest.TestCase):
 
     def test_origine_normalisee(self):
         self.assertEqual(normaliser_origine("HTTPS://Example.com/"), "https://example.com")
+
+    def test_origine_ipv6_garde_ses_crochets(self):
+        self.assertEqual(normaliser_origine("http://[::1]:8080"), "http://[::1]:8080")
+        self.assertEqual(normaliser_origine("https://[2001:DB8::1]/"), "https://[2001:db8::1]")
 
     def test_origine_invalide_rejetee(self):
         for origine in ("javascript:alert(1)", "https://example.com/chemin", "ftp://example.com"):

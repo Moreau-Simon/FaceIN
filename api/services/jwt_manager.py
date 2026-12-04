@@ -122,7 +122,14 @@ def revoquer_token_jti(jti: str, exp: float) -> None:
 
 
 def est_jti_revoque(jti: str) -> bool:
-    """Vérifie si un JTI est dans la liste noire locale ou persistante."""
+    """
+    Vérifie si un JTI est dans la liste noire locale ou persistante.
+
+    Échec fermé : si le stockage persistant ne répond pas, le jeton est traité
+    comme révoqué. La liste noire locale n'existe que sur l'instance qui a
+    révoqué le jeton ; sans ce choix, l'autre instance de l'API (api-2)
+    accepterait un jeton révoqué pendant une panne de la base.
+    """
     if jti in _jti_blacklist:
         if _jti_blacklist[jti] < time.time():
             del _jti_blacklist[jti]
@@ -133,7 +140,12 @@ def est_jti_revoque(jti: str) -> bool:
             if _store.is_jti_revoked(jti):
                 return True
         except Exception as exc:
-            logger.warning("Erreur lors du contrôle de révocation persistant pour %s : %s", jti, exc)
+            logger.error(
+                "Contrôle de révocation impossible pour %s (%s) : jeton refusé par précaution.",
+                jti,
+                type(exc).__name__,
+            )
+            return True
     return False
 
 
@@ -309,6 +321,9 @@ def verify_service_access(token: str, required_service: str) -> Optional[Dict[st
     Contrôle :
     - Signature, expiration, émetteur et audience ``required_service``.
     - Non-révocation du ``jti``.
+    - Compte existant avec un engagement biométrique actif : un compte supprimé
+      ou révoqué n'ouvre plus de session chez un partenaire, même avec un jeton
+      émis avant la suppression et encore non expiré.
     - Autorisation active de l'utilisateur pour ce service dans le store.
     """
     payload = verify_token(token, audience=required_service, verify_revocation=True)
@@ -321,6 +336,13 @@ def verify_service_access(token: str, required_service: str) -> Optional[Dict[st
 
     if _store is not None:
         try:
+            if not _store.get_commitment(user_id):
+                logger.warning(
+                    "Jeton refusé pour '%s' sur '%s' : compte supprimé ou engagement révoqué.",
+                    user_id,
+                    required_service,
+                )
+                return None
             if not _store.is_service_authorized(user_id, required_service):
                 logger.warning(
                     "Accès refusé pour '%s' sur le service '%s' (autorisation révoquée ou absente).",

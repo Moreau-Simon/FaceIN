@@ -64,7 +64,12 @@ def normaliser_origine(origine: str) -> str:
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError("Une origine ne doit contenir ni chemin, ni query, ni fragment.")
     port = f":{parts.port}" if parts.port else ""
-    return f"{parts.scheme}://{parts.hostname.lower()}{port}"
+    hote = parts.hostname.lower()
+    if ":" in hote:
+        # Adresse IPv6 : urlsplit retire les crochets, obligatoires dans une
+        # origine (sinon « http://::1:8080 » ne correspond jamais au navigateur).
+        hote = f"[{hote}]"
+    return f"{parts.scheme}://{hote}{port}"
 
 
 def normaliser_origines(origines: List[str]) -> List[str]:

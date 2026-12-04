@@ -30,9 +30,7 @@ if NODES_DIR not in sys.path:
 from models import (  # noqa: E402
     BN254_FIELD_ORDER,
     AuthenticateRequest,
-    AuthenticateResponse,
     RegisterRequest,
-    RegisterResponse,
     validate_bn254_element,
     validate_user_id_format,
 )
@@ -590,6 +588,7 @@ class TestJwtManager(unittest.TestCase):
     def test_jwt_service_authorization(self):
         from services import jwt_manager
         with patch.dict(os.environ, {"JWT_SECRET_KEY": "test-secret-key-256-bits-minimum-ok"}):
+            store.register_new_commitment("alice", "commitment-alice")
             token = jwt_manager.generate_token("alice", audience="facein-partner")
             store.set_service_authorization("alice", "facein-partner", "actif")
             self.assertIsNotNone(jwt_manager.verify_service_access(token, "facein-partner"))
@@ -597,6 +596,16 @@ class TestJwtManager(unittest.TestCase):
             # Révocation de l'autorisation pour ce service
             store.set_service_authorization("alice", "facein-partner", "revoque")
             self.assertIsNone(jwt_manager.verify_service_access(token, "facein-partner"))
+
+    def test_revocation_en_echec_ferme_si_stockage_indisponible(self):
+        # La liste noire locale n'existe que sur l'instance qui a révoqué : si la
+        # base ne répond pas, l'autre instance doit refuser le jeton.
+        from services import jwt_manager
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": "test-secret-key-256-bits-minimum-ok"}):
+            token = jwt_manager.generate_token("alice")
+            self.assertIsNotNone(jwt_manager.verify_token(token))
+            with patch.object(store, "is_jti_revoked", side_effect=RuntimeError("base indisponible")):
+                self.assertIsNone(jwt_manager.verify_token(token))
 
 
 class TestAuthenticateLogic(unittest.TestCase):
@@ -1178,6 +1187,13 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
         self.assertIn("http://localhost:3000", options.get("allow_origins", []))
         self.assertIn("http://localhost:8000", options.get("allow_origins", []))
         self.assertTrue(options.get("allow_credentials"))
+
+    def test_liveness_probe_ne_depend_ni_des_noeuds_ni_du_stockage(self):
+        # HAProxy et Docker utilisent cette sonde : elle répond même si le
+        # quorum et la base sont indisponibles (instance dégradée mais joignable).
+        with patch("api.main.verifier_sante_noeuds", side_effect=AssertionError("non appelé")), \
+                patch("api.main.get_store", side_effect=AssertionError("non appelé")):
+            self.assertEqual(api_main.liveness_probe(), {"statut": "vivant"})
 
     def test_health_check_endpoint(self):
         # Appel direct de la fonction health_check avec quorum simulé (2/3)
