@@ -11,6 +11,152 @@
 ## Format
 `## [AAAA-MM-JJ] Titre` - Contexte - Options considérées - Décision - Raisons - Conséquences.
 
+## [2026-12-04] Introduction de l’accueil : « fuite de données », puis bouclier
+
+- **Contexte** : l’équipe veut une courte introduction après le hero, dans l’esprit de l’éventail radial de stripe.com.
+  - Premier temps : des vecteurs jaillissent, et le texte parle des fuites de données compromettantes.
+  - Second temps : FaceIN reprend le contrôle de ces vecteurs, et le texte explique que l’approche limite les fuites et les rend bien moins graves.
+  - Choix de l’équipe : placement après le hero (et le ruban), vecteurs qui rentrent dans un bouclier.
+- **Première version, remplacée le même jour** : déroulé au défilement (section collante de 250 vh, progression `useScroll`).
+  - Retour de l’équipe : devoir défiler pour « activer » l’animation n’est pas pratique, saccadé, et on ne comprend pas comment ça marche.
+  - Le mot « preuve » est trop technique pour un visiteur ; le texte doit rester le plus simple possible.
+  - L’équipe veut que les vecteurs suivent la souris et fassent apparaître des exemples de données qui peuvent fuir, avec une consigne claire.
+- **Options considérées** :
+  - reprendre le code ou l’image de Stripe (écarté : ce n’est pas notre création) ;
+  - une vidéo ou un GIF (écarté : lourd, non interactif, flou sur écran dense) ;
+  - du SVG avec 260 tracés animés (écarté : coûteux à chaque image) ;
+  - pour passer d’un temps à l’autre : boucle automatique, lecture unique puis « Rejouer », ou interrupteur (retenu par l’équipe) ;
+  - pour la souris : tout l’éventail qui tourne, des traits qui s’écartent, ou des traits qui se penchent vers le pointeur (retenu par l’équipe).
+- **Décision** : composant original `src/components/home/LeakIntro.tsx`, un canevas 2D aux couleurs de FaceIN.
+  - **Déroulé** :
+    - l’éventail jaillit tout seul la première fois que la scène devient visible (`IntersectionObserver`, 1,7 s) ;
+    - un interrupteur « Sans FaceIN / Avec FaceIN » (même style que celui de la page Connexion, boutons `aria-pressed`) fait rentrer les vecteurs dans le bouclier, puis ressortir ;
+    - la section a une hauteur normale : plus de section collante ni de lien avec le défilement.
+  - **Souris et doigt** :
+    - les traits proches du pointeur se penchent vers lui ; le trait pointé tourne vers le pointeur, s’allonge jusqu’à lui et s’allume ;
+    - une bulle affiche alors un exemple : nature de la donnée, valeur fictive, gravité (« exposée », « irréparable », « protégée », « sans danger »…) et une phrase simple ;
+    - sans FaceIN, l’éventail compte huit secteurs, un par donnée : adresse IP, date de naissance, e-mail, photo du visage, empreinte du visage, mot de passe, téléphone, historique de connexion ;
+    - avec FaceIN, le bouclier porte deux exemples (photo et empreinte du visage, « restent sur votre téléphone »), et trois traits en pointillés sortent encore : e-mail (« moins grave »), code de vérification (« sans danger »), mot de passe (« aucun », point vide). L’animation montre ainsi des fuites limitées et moins graves, pas une absence totale de fuite ;
+    - les valeurs sont fictives et prises dans des plages réservées : `exemple.fr`, adresse IP de documentation `203.0.113.x`, numéro en `06 39 98` réservé à la fiction ;
+    - une consigne sous la scène (« Passez la souris sur les traits pour voir ce qui fuit », « Touchez… » sur écran tactile) et un halo sur le premier exemple invitent à interagir. Le halo disparaît à la première interaction.
+  - **Vocabulaire** : plus de « preuve », « engagement » ni « gabarit ». Le texte parle de visage, de téléphone, de code et de mot de passe. Le second texte garde l’étiquette « objectif du projet ».
+  - **Rendu** :
+    - un seul dégradé radial (orange au centre, puis corail, violet, bleu) sert à tous les traits ;
+    - le tirage des vecteurs est déterministe (générateur à graine fixe) ;
+    - 260 vecteurs (140 sous 600 px), densité de pixels plafonnée à 2 ;
+    - une seule boucle `requestAnimationFrame`, qui s’arrête dès que tout est immobile ;
+    - les couleurs viennent des variables CSS `--leak-*` posées sur `.leak-intro`.
+  - **Accessibilité** :
+    - la scène est focalisable ; les flèches parcourent les exemples, et un texte masqué (`aria-live`) annonce l’exemple courant ;
+    - le texte inactif est masqué aux lecteurs d’écran (`aria-hidden` et `inert`) ;
+    - en mouvement réduit : pas de jaillissement, de bascule animée ni d’inclinaison, le halo est fixe ; la bulle reste disponible.
+  - **Mobile** : la scène passe au-dessus du texte, en format plus haut (1,2 : 1), pour laisser la place à la bulle au-dessus de l’éventail. L’interrupteur se place juste sous la scène. `touch-action: pan-y` laisse défiler la page verticalement.
+- **Conséquences** :
+  - `main-*.js` gagne environ 13 kB minifiés (4,7 kB gzip) par rapport à la version sans introduction ;
+  - toute nouvelle couleur de l’introduction passe par les variables `--leak-*` ;
+  - tout nouvel exemple doit rester fictif et compréhensible sans connaissance technique.
+
+## [2026-12-04] Ordre des couches CSS, rendu en dégradé du widget « Que garde le serveur ? », fenêtres centrées sur le texte
+
+- **Contexte** : retours de l’équipe après la passe précédente.
+  - Le nouveau widget avait perdu le rendu du petit widget d’origine (jauge et barres en dégradé).
+  - Dans les fenêtres agrandies, le schéma prenait toute la place et le texte passait au second plan.
+  - Des soucis d’affichage apparaissaient : double « + » dans la FAQ, texte lisible en transparence sous le sommaire collant.
+- **Cause racine d’une partie des soucis** :
+  - `src/main.tsx` importait `App` avant `site.css`, si bien que `styles/how.css` (importée par la page Fonctionnement, elle-même importée par `App`) était injectée en premier.
+  - Son bloc `@layer pages` déclarait alors la couche `pages` avant l’instruction d’ordre de `site.css`, et en faisait la couche la plus faible, sur toutes les pages.
+  - Résultat : les styles de page perdaient face aux composants et à la remise à zéro, par exemple des étiquettes `.tag--ok` grises et des boutons en 16 px.
+- **Décision** :
+  - **Cascade** :
+    - `site.css` est importée avant `App` ;
+    - `how.css` et `demo.css` répètent `@layer reset, base, layout, components, pages, responsive;` en tête. Une instruction identique est sans effet si l’ordre est déjà fixé, et protège contre un autre ordre d’injection.
+    - Le build de production a été vérifié : couches dans l’ordre attendu.
+  - **Widget « Que garde le serveur ? »** : on garde le contenu, on reprend le rendu d’origine.
+    - Une jauge en dégradé violet→rose, « Protection en cas de fuite », donne une appréciation qualitative écrite en clair : moyenne, faible, forte (visée).
+    - L’histogramme est plein, en dégradé violet.
+    - L’histogramme passe en échelle logarithmique, indiquée dans le libellé : 20 o, 1 ko et 50 ko restent tous lisibles.
+  - **Fenêtres agrandies** :
+    - Le lecteur d’étapes (`StepPlayer`) place, à partir de 1 000 px, la scène à gauche (3/5) et l’explication à droite (2/5) : « Étape n sur N », titre de l’étape en grand, texte en 1,04 rem, puis pastilles numérotées et commandes.
+    - Le titre des pastilles reste lisible par les lecteurs d’écran (`sr-only`), mais n’est plus affiché en double.
+    - Sous 1 000 px, tout s’empile, et le schéma du parcours est réduit sur mobile.
+    - Les textes d’étape sont un peu étoffés, sans changer le fond.
+    - Le widget « Que garde le serveur ? » a aussi sa fenêtre en trois étapes (mot de passe, biométrie classique, FaceIN) ; son sélecteur y devient un simple repère (`inert`).
+  - **FAQ** : le caractère « + » en trop dans `.accordion-plus` est retiré (page Fonctionnement et `SecuritySection`). L’icône est dessinée en CSS.
+  - **Sommaire collant** : il a le même verre dépoli que l’en-tête (fond blanc à 90 % et flou).
+- **Revue d’affichage de tout le site** (11 pages, 1440 et 390 px), corrections :
+  - **Menu mobile** : ouvert après un défilement, il perdait l’en-tête et la page défilait derrière. Comme `html` a `overflow-x: clip`, un `overflow: hidden` posé sur `body` ne remonte pas à la fenêtre : `body` devient un conteneur de défilement et l’en-tête collant s’y accroche. Le blocage se fait donc sur la racine : `html:has(body.menu-open)` côté CSS, et `document.documentElement` pour les fenêtres agrandies.
+  - **Sommaire de la page Fonctionnement** :
+    - la section active est recalculée à partir des positions à chaque défilement, et non plus d’après l’ordre des évènements de l’`IntersectionObserver` (un saut Questions → Étapes laissait « Échanges » actif) ;
+    - sur mobile, le lien actif reste visible dans la bande défilante ;
+    - les ancres tombent sous le sommaire et non 88 px plus bas : `scroll-margin-top` ne compte plus l’en-tête, que `scroll-padding-top` couvre déjà.
+  - **Récit des étapes sur mobile** : la ligne d’activation descend à 75 % de l’écran et les étapes passent à 30 vh, si bien que le texte de l’étape lue reste visible sous le schéma collant. La note du nœud initiateur est remontée pour ne plus toucher l’étiquette « engagement ».
+  - **Tarifs** : `.pricing-card > p` ne ciblait plus rien depuis l’ajout de `.pricing-card__inner`, et les lignes de la grille s’étiraient. La règle vise maintenant les paragraphes de `__inner` (`align-content: start`) : prix et boutons sont alignés d’une carte à l’autre.
+  - **Connexion (mobile)** : le badge passe au-dessus du texte des cartes de choix, et les onglets tiennent sur une ligne.
+  - **En-têtes de page** (Fonctionnement, Intégrer, Offres, pages indisponibles) et **accueil** : espacement vertical entre paragraphes, encadrés et boutons.
+  - **Accueil** :
+    - un espace est ajouté dans « (cible). Preuve » ;
+    - la pastille d’état s’affiche sur deux lignes en mobile ;
+    - la note du formulaire de contact est replacée dans le conteneur ;
+    - l’aperçu « Résultat » prend de l’air ;
+    - l’espace sous la paire de widgets est augmenté.
+  - **Détails** :
+    - la mention de langue du pied de page est stylée ;
+    - les liens texte (`.text-link`) gardent leur flèche après le dernier mot ;
+    - une espace insécable précède « ? » et « ! » en fin de texte ;
+    - les encadrés de révocation passent en pleine largeur sur mobile.
+- **Conséquences** : les pages retrouvent leurs styles de couche `pages` (correctif de cascade valable pour tout le site). Toute nouvelle feuille de page doit commencer par l’instruction d’ordre des couches. Reste hors périmètre : aucune page ne déclare de favicon (404 sur `/favicon.ico`).
+
+## [2026-12-04] Widgets d’accueil recentrés et récit au défilement sur la page Fonctionnement
+
+- **Contexte** : retours de l’équipe. Le grand widget « Tableau de bord illustratif » répétait le premier widget sans rien apprendre au visiteur, et le petit widget voisin manquait de pertinence. Les fenêtres agrandies des widgets montraient une autre illustration que la vignette. Les animations de la page Fonctionnement manquaient de fluidité. La connexion réelle est reportée à plus tard.
+- **Options** : pour les widgets, retoucher les deux, en remplacer un, ou retirer le grand. Pour les fenêtres, une illustration dédiée ou la vignette en grand. Pour Fonctionnement, des animations plus vives sur la mise en page existante, ou un récit qui suit le défilement.
+- **Décision** :
+  - **Widget « Que garde le serveur ? »** (`StorageVisual`, `Widgets.tsx`) : il remplace le petit widget. Un sélecteur à trois positions (mot de passe, biométrie classique, FaceIN) indique ce que le serveur conserve, ce qui part à chaque connexion et ce qu’une fuite exposerait. Un histogramme compare la taille envoyée à chaque connexion. Les tailles sont des **ordres de grandeur** et le texte le dit (« ≈ 20 o », « ≈ 50 ko », « ≈ 1 ko ») ; aucune mesure n’est inventée. Une phrase masquée reprend la comparaison pour les lecteurs d’écran.
+  - **Le grand widget « Tableau de bord » est retiré**, ainsi que son code (`DashboardVisual`) et ses styles.
+  - **Fenêtres agrandies = la vignette en grand** : les visuels acceptent une étape imposée (`useLoopStep(..., controlled)`). `WidgetStory` pilote ce même visuel avec le lecteur d’étapes ; chaque étape couvre une plage d’états du visuel, parcourue toutes les 750 ms (la fin est affichée directement en mouvement réduit). Le fond de la fenêtre reprend celui de la carte. Le visuel du réseau montre, étape par étape, la preuve reçue, les votes, le nœud en retard et le seuil à définir.
+  - **Page Fonctionnement** :
+    - un **récit au défilement** (`HowStory.tsx`) : les cinq étapes défilent à gauche et une scène SVG collante montre à droite qui échange quoi. L’étape lue est repérée par un `IntersectionObserver` et un rail de progression suit le défilement. La scène est décorative (`aria-hidden`) : le texte des étapes porte tout le contenu. Sous 900 px, la scène passe au-dessus du texte, toujours collante, et ses textes sont agrandis ;
+    - un **sommaire collant** (`SectionNav.tsx`) : il suit la section lue et sa pastille glisse d’un lien à l’autre (`aria-current="location"`) ;
+    - une **illustration animée dans le hero** (`HowHeroArt.tsx`), en CSS (`transform` et `opacity`). Au repos, l’image est complète.
+    - Les styles de la page sont dans `styles/how.css`. Les sélecteurs sont préfixés par `.page-how`, car ce fichier est chargé avant `site.css` dans la même couche.
+  - **Nettoyage** : le composant `FlowDiagram` et ses règles `.flow-diagram`, `.flow-node` et `.flow-edge` n’étaient plus utilisés ; ils sont retirés. `FlowDiagram.tsx` garde `FlowIcon`, `flowIconPath` et `StepPlayer`.
+- **Raisons** : un widget qui compare ce qui est conservé et envoyé montre ce qui distingue FaceIN, et un tableau de bord fictif ne le montrait pas. Garder le même visuel dans la vignette et dans la fenêtre évite d’avoir deux illustrations à maintenir. Le récit au défilement lie chaque texte à son schéma, sans lecture automatique.
+- **Conséquences** :
+  - Toutes les animations ont un repli en mouvement réduit.
+  - Les statuts encore ouverts restent affichés sur chaque étape : faisabilité, format de preuve, seuil, jeton.
+  - **La connexion réelle n’est pas branchée** (décision de l’équipe, à reprendre plus tard). L’API se trouve sur la branche `api_clien_FACEIN`, qui n’est pas fusionnée ici.
+
+## [2026-12-04] Finition Hallmark de la page Démo (profondeur « polish »)
+
+- **Contexte** : passe `/hallmark redesign ./demo.html polish` après le commit `c4df538`. Une finition garde le système (violet `#533afd`, Inter, espacements) et la mise en page ; elle ne corrige que ce que les règles Hallmark relèvent (tics de génération, contraste, états, mouvement, jetons).
+- **Options** : refonte complète (nouvelle composition), restylage (nouveau thème), ou finition sur place.
+- **Décision** : finition sur place, sans restructuration.
+  - **Jetons** : toutes les couleurs de `styles/demo.css` passent par des variables `--demo-*` déclarées en tête de la couche `pages` (surfaces claires, site fictif « Atelier Lune », inspecteur et caméra en mode nuit). Plus aucune couleur littérale après ce bloc.
+  - **Cadres dessinés retirés** : plus de fausse barre de navigateur (trois points et URL) autour de l’écran simulé, de la fenêtre FaceIN ni de la console partenaire. L’adresse affichée devient une légende « Page affichée atelier-lune.fr/… » au-dessus de l’écran (`<figure>` / `<figcaption>`), et la fenêtre FaceIN commence par sa ligne d’origine `verify.facein.fr`.
+  - **Icônes** : les caractères ▶ ❚❚ ↻ ✓ ✕ ! des cartes de scénario, du lecteur et de l’écran d’échec sont remplacés par un petit jeu d’icônes SVG (`DemoIcon`, dans `ui.tsx`, `aria-hidden`).
+  - **Textes** : plus de surtitres ni de pastilles numérotées ; les métadonnées ne sont plus jointes par « · » mais séparées par un filet (`.meta-row`). Libellés reformulés : titre d’onglet « Démonstration de FaceIN », intertitres « Configurateur de bouton » et « Tableau de bord » (l’ancienne accroche ouvre le paragraphe), boutons « Me connecter sur Atelier Lune » et « Voir un visage non reconnu », valeurs « — » remplacées par « aucun », étiquettes du journal « acceptée » / « refusée » sans symbole. La consigne « choisissez un scénario » n’apparaît plus qu’une fois sous les cartes et une fois dans l’écran d’accueil (intertitre « Aucun scénario en cours », ligne d’indication supprimée, inspecteur vide sans consigne).
+  - **Mouvement et états** : plus de halo ni de pulsation décorative (points de statut, paquets en transit) ; un seul signal au survol (pas de translation en plus de la couleur) ; états désactivés explicites ; balayage de la caméra animé en `transform` uniquement, figé en mouvement réduit. Le voile de pause n’utilise plus `backdrop-filter`.
+  - **Lisibilité** : tailles minimales relevées (petites légendes de l’inspecteur à 12 px), chiffres tabulaires dans les tableaux, cibles tactiles de 44 px pour le lecteur et le sous-menu partenaire, boutons de l’espace utilisateur sur une seule ligne jusqu’à 320 px. L’inspecteur s’aligne sur le cadre de l’écran en grand format et se termine à la même hauteur au repos ; les chiffres de ses quatre compteurs sont sur une même ligne.
+- **Changements à l’échelle du site (`styles/site.css`)** : `overflow-x: clip` sur `html` et `body` (au lieu d’un débordement possible), `--muted` foncé de `#6b7c93` à `#627389` (le pied de page tombait à 4,03:1, sous le seuil AA de 4,5:1), mention de bas de pied de page remontée de 10,9 px à la taille du texte courant.
+- **Revue à froid** : le quadrillage vertical du hero et le titre en deux tons sont conservés, car ils font partie du système du site (dérogations 47c et 38iii au tampon). L’en-tête partagé est ensuite corrigé à la demande de l’équipe (`SiteHeader.tsx`, `site.css`) : « Voir la démo » porte `aria-current="page"` et un fond violet clair sur la page Démo ; le chevron collé à « Créer un compte » est retiré de l’en-tête (les autres boutons fléchés du site ne changent pas) ; le flou de l’en-tête passe sur un pseudo-élément `::before`, car `backdrop-filter` posé sur l’en-tête en faisait le repère du menu mobile en `position: fixed`, qui était coupé à 48 px de haut et laissait voir la page à travers les liens sur toutes les pages.
+- **Conséquences** : le tampon Hallmark en tête de `styles/demo.css` consigne les règles corrigées, les dérogations motivées (cartes de scénario de 112 px, liens du pied de page sur deux lignes à 320 px, quadrillage et titre en deux tons du site) et les libellés reformulés. Le dossier `.hallmark/` (captures avant / après, `compare.html`) est ignoré par Git. Les remarques de structure (hero court, page en deux sections, vide sous le hero) sont seulement signalées : elles relèveraient d’une refonte complète.
+
+## [2026-12-04] Page Démo dédiée : espace utilisateur et espace site partenaire
+
+- **Contexte** : la démo n’était qu’un onglet de `connexion.html#demo` (schéma animé en 6 étapes). L’équipe veut deux espaces distincts : le parcours de l’utilisateur final avec les échanges de données en direct, et les outils proposés aux sites partenaires.
+- **Options** : onglet enrichi dans `connexion.html`, deux pages séparées, ou une page `demo.html` à deux espaces.
+- **Décision** : nouvelle entrée `demo.html` (`src/pages/DemoPage.tsx`, chargée à la demande avec `React.lazy`), deux onglets ARIA synchronisés avec l’ancre (`#utilisateur`, `#partenaire`). Code dans `src/features/demo/`, styles dans `styles/demo.css` (couche `pages`).
+  - **Espace utilisateur** : maquette cliquable (inscription, puis connexion sur le site fictif « Atelier Lune » via une fenêtre FaceIN) et inspecteur des échanges (acteurs, message en transit, journal, contenu JSON, compteurs « image envoyée : 0 o »). Deux scénarios seulement, « Connexion réussie » et « Visage non reconnu », choisis par deux cartes : un clic lance le scénario depuis le début et il se joue tout seul (barre de lecture Pause / Reprendre / Rejouer, voile « Reprendre » sur l’écran en pause, clic dans l’écran pour avancer plus vite).
+  - **Espace partenaire** : configurateur du bouton « Se connecter avec FaceIN » (aperçu en direct, code HTML et JS générés) et console de pilotage (vue d’ensemble, journal, clés et adresses de retour, paramètres). Les connexions jouées côté utilisateur arrivent dans le journal (`activity.ts`, mémoire de page uniquement).
+- **Simulation d’abord, réel ensuite** : `simulation.ts` émet les mêmes étapes que le moteur réel (`FlowStep` de `lib/facein/flows.ts`) et des messages au format de l’API (`/register`, `/nonce`, `/authenticate`) . Pour brancher le réel, il suffira de faire émettre `onStep` / `onExchange` par `registerFlow` / `authenticateFlow` (et d’instrumenter `api.ts`) : l’interface ne change pas. Les échanges non encore codés (redirection du site partenaire, vérification du jeton par son serveur) sont marqués « prévu ».
+- **Révision du même jour (retour de l’équipe)** : l’enchaînement « Recommencer » puis « Lecture automatique » n’était pas naturel, et les cas « vivacité échouée » et « validation par les nœuds » brouillaient le message. Retenu :
+  - Choix du scénario = démarrage immédiat en lecture automatique. Chaque attente de la simulation passe par `PlaybackGate`, la pause fige donc réellement le déroulé ; changer d’espace met la lecture en pause. Sur petit écran, le lancement fait défiler jusqu’au lecteur.
+  - Plus aucun nœud dans l’espace utilisateur : trois acteurs (site partenaire, appareil, FaceIN) et une seule étape de vérification, « FaceIN vérifie la preuve ». Côté partenaire, l’indicateur « Nœuds disponibles » devient « Données biométriques reçues : 0 o » et la colonne « Votes » du journal disparaît.
+  - La durée inscrite au journal est une estimation d’une vraie connexion (2 à 3 s) : la démo est ralentie pour être lisible et peut être mise en pause.
+  - Les nœuds restent présentés sur les pages « Fonctionnement » et « Accueil » ; seule la démo les masque, pour rester centrée sur ce que voit l’utilisateur.
+  - La simulation n’importe rien depuis `src/lib/` : ce dossier est ignoré par Git (`.gitignore` racine), la démo doit compiler sur un clone frais. Les types utiles (`FlowStep`, `LivenessChallenge`, seuil de distance) y sont recopiés.
+- **Conséquences** : l’onglet Démo de `connexion.html` est retiré ; `connexion.html#demo` redirige vers `demo.html#utilisateur`. Les liens « Voir la démo » (en-tête, accueil, bandeau, intégration, offres, pied de page) pointent vers la nouvelle page. `FlowDiagram` / `StepPlayer` restent utilisés par les widgets de l’accueil. Le SDK et la console restent des maquettes clairement étiquetées.
+
 ## [2026-11-29] Corrections frontend : ruban, widgets, démo, révocation, offres et espace connexion
 
 - **Code réellement rendu (vérifié avant modification)** : `src/app/routes.ts` importe `src/pages/*.tsx`. Seul fichier actif de l’arbre `src/features/*` : `features/home/components/DemoBanner.tsx` (importé par `pages/HomePage.tsx`). Le reste de `src/features/*` (dont la scène `Identity3DArtwork`, `features/connection/ConnectionPage.tsx`) n’est pas rendu. **Doublons signalés, rien supprimé** : `features/home/HomePage.tsx`, `features/how-it-works`, `features/integration`, `features/pricing`, `components/home/DemoWalkthrough.tsx`, `components/ui/ZoomableWidget.tsx`, `components/visuals/ExperienceWidget*.tsx` (plus importé), `ConnectionUnavailablePage` (plus routée).

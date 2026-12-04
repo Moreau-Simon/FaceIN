@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         home: resolve(root, "index.html"),
         connection: resolve(root, "connexion.html"),
+        demo: resolve(root, "demo.html"),
         howItWorks: resolve(root, "comment-ca-marche.html"),
         integration: resolve(root, "integrer.html"),
         pricing: resolve(root, "tarif.html"),

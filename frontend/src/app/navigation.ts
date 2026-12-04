@@ -2,6 +2,7 @@
 export const pageFiles = {
   home: "index.html",
   connection: "connexion.html",
+  demo: "demo.html",
   espace: "espace.html",
   howItWorks: "comment-ca-marche.html",
   integration: "integrer.html",
@@ -33,7 +34,7 @@ export const footerGroups = [
       ["Fonctionnement", pageUrl(pageFiles.howItWorks)],
       ["Offres", pageUrl(pageFiles.pricing)],
       ["Ressources d’intégration", pageUrl(pageFiles.integration, "resources")],
-      ["Parcours de démonstration", pageUrl(pageFiles.connection, "demo")],
+      ["Démonstration", pageUrl(pageFiles.demo, "utilisateur")],
     ],
   },
   {
@@ -42,6 +43,7 @@ export const footerGroups = [
       ["Guide d’intégration", pageUrl(pageFiles.integration)],
       ["SDK JavaScript (à venir)", pageUrl(pageFiles.integration, "script")],
       ["Module Python (à venir)", pageUrl(pageFiles.integration, "verify-token")],
+      ["Démo site partenaire", pageUrl(pageFiles.demo, "partenaire")],
       ["Espace connexion (démo)", pageUrl(pageFiles.connection)],
     ],
   },

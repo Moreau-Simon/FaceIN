@@ -43,7 +43,7 @@ export function SecuritySection() {
             <div className="accordion-list">
               {accordionItems.map((item) => (
                 <details key={item.title}>
-                  <summary><span className="accordion-icon" aria-hidden="true">✦</span>{item.title}<span className="accordion-plus" aria-hidden="true">+</span></summary>
+                  <summary><span className="accordion-icon" aria-hidden="true">✦</span>{item.title}<span className="accordion-plus" aria-hidden="true" /></summary>
                   <p>{item.detail}</p>
                 </details>
               ))}

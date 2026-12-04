@@ -259,6 +259,7 @@ export function IntegrationPage() {
               <h2>Lancer la démo NovaPay</h2>
               <p>Le dépôt inclut un site partenaire fonctionnel : <code>partner-demo/</code>. Il ouvre <code>client_api</code>, reçoit le jeton et le vérifie via son backend Python.</p>
               <CodeBlock label="Terminal" code={`docker compose up -d --build\n# API : http://localhost:8000\n# Popup FaceIN : http://localhost:3000\n# Partenaire NovaPay : http://localhost:3001`} />
+              <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Voir la console partenaire <span className="button-arrow" aria-hidden="true" /></a>
               <p className="note">En local sans Docker, lancez aussi <code>python partner-demo/server.py</code> (port 3001) après avoir démarré l’API.</p>
             </Reveal>
           </div>

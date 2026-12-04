@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
-import { motion, useInView, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
+import { useInView, useReducedMotion } from "motion/react";
 
 /* ------------------------------------------------------------------ */
 /* Icônes de schéma (traits simples, currentColor)                     */
@@ -25,76 +25,14 @@ const iconPaths = {
 
 export type FlowIconName = keyof typeof iconPaths;
 
+/** Tracé d'une icône, pour la dessiner dans un SVG existant. */
+export const flowIconPath = (name: FlowIconName) => iconPaths[name];
+
 export function FlowIcon({ name }: { name: FlowIconName }) {
   return (
     <svg className="flow-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d={iconPaths[name]} />
     </svg>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Schéma de flux : colonnes de nœuds reliées, paquet animé            */
-/* ------------------------------------------------------------------ */
-
-export type FlowNode = { id: string; label: string; icon: FlowIconName };
-/** Une colonne contient un nœud, ou plusieurs nœuds traités en parallèle (ex. nœuds A, B, C). */
-export type FlowColumn = FlowNode | FlowNode[];
-
-export type FlowState = {
-  /** Nœuds en cours de traitement. */
-  active?: string[];
-  /** Nœuds terminés. */
-  done?: string[];
-  /** Nœuds en échec ou en attente (ex. délai dépassé). */
-  warn?: string[];
-  /** Index de la liaison parcourue par le paquet (entre la colonne n et n+1). */
-  edge?: number;
-  /** Libellé porté par le paquet (ex. « engagement », jamais « image »). */
-  packet?: string;
-  /** Petites étiquettes affichées sous un nœud : { idDuNœud: "simulé" }. */
-  notes?: Record<string, string>;
-};
-
-export function FlowDiagram({ columns, state, tone = "light" }: { columns: FlowColumn[]; state: FlowState; tone?: "light" | "dark" }) {
-  const reduce = useReducedMotion();
-  const nodeState = (id: string) =>
-    state.warn?.includes(id) ? "is-warn" : state.active?.includes(id) ? "is-active" : state.done?.includes(id) ? "is-done" : "";
-
-  return (
-    <div className={`flow-diagram flow-diagram--${tone}`} style={{ "--cols": columns.length } as CSSProperties}>
-      {columns.map((column, index) => {
-        const nodes = Array.isArray(column) ? column : [column];
-        const edgeActive = state.edge === index;
-        return (
-          <div className="flow-diagram__col" key={nodes.map((n) => n.id).join("-")}>
-            <div className={`flow-diagram__stack${nodes.length > 1 ? " is-group" : ""}`}>
-              {nodes.map((node) => (
-                <div className={`flow-node ${nodeState(node.id)}`} key={node.id}>
-                  <span className="flow-node__icon"><FlowIcon name={node.icon} /></span>
-                  <span className="flow-node__label">{node.label}</span>
-                  {state.notes?.[node.id] && <em className="flow-node__note">{state.notes[node.id]}</em>}
-                </div>
-              ))}
-            </div>
-            {index < columns.length - 1 && (
-              <span className={`flow-edge${edgeActive ? " is-active" : ""}`} aria-hidden="true">
-                {edgeActive && (
-                  <motion.span
-                    className="flow-edge__packet"
-                    initial={reduce ? false : { left: "0%", opacity: 0 }}
-                    animate={reduce ? { left: "50%", opacity: 1 } : { left: ["0%", "100%"], opacity: [0, 1, 1, 0] }}
-                    transition={reduce ? undefined : { duration: 1.5, ease: "easeInOut", repeat: Infinity, repeatDelay: 0.25 }}
-                  >
-                    {state.packet && <b>{state.packet}</b>}
-                  </motion.span>
-                )}
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -121,6 +59,7 @@ type StepPlayerProps = {
 /**
  * Déroulé pas à pas accessible. Lecture automatique tant que le lecteur est visible,
  * désactivée par défaut avec prefers-reduced-motion. Chaque changement d'étape est annoncé (aria-live).
+ * Sur grand écran : la scène à gauche, l'explication de l'étape à droite (titre et texte), puis la navigation.
  */
 export function StepPlayer({ steps, children, interval = 2800, label, initialStep = 0, onStepChange, startPaused = false }: StepPlayerProps) {
   const reduce = useReducedMotion();
@@ -151,22 +90,22 @@ export function StepPlayer({ steps, children, interval = 2800, label, initialSte
           <li key={item.title} className={index < step ? "is-done" : index === step ? "is-current" : ""}>
             <button type="button" aria-current={index === step ? "step" : undefined} onClick={() => go(index)}>
               <span className="step-player__num">{index + 1}</span>
-              <span className="step-player__title">{item.title}</span>
+              <span className="sr-only">{item.title}</span>
             </button>
           </li>
         ))}
       </ol>
-      <p className="step-player__detail" aria-live="polite">
-        <span className="sr-only">Étape {step + 1} sur {steps.length} : {steps[step].title}. </span>
-        {steps[step].detail}
-      </p>
+      <div className="step-player__text" aria-live="polite">
+        <p className="step-player__kicker">Étape {step + 1} sur {steps.length}</p>
+        <h3 className="step-player__heading">{steps[step].title}</h3>
+        <p className="step-player__detail">{steps[step].detail}</p>
+      </div>
       <div className="step-player__controls">
         <button type="button" className="step-player__btn" onClick={() => go(step - 1)} aria-label="Étape précédente">‹</button>
         <button type="button" className="step-player__btn step-player__btn--play" aria-controls={listId} aria-pressed={playing} onClick={() => setPlaying((value) => !value)}>
           {playing ? "Pause" : "Lecture"}
         </button>
         <button type="button" className="step-player__btn" onClick={() => go(step + 1)} aria-label="Étape suivante">›</button>
-        <span className="step-player__count" aria-hidden="true">{step + 1} / {steps.length}</span>
       </div>
     </div>
   );

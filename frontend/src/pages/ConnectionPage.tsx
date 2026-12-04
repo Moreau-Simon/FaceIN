@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { pageFiles, pageUrl } from "../app/navigation";
-import { demoStatus } from "../app/content";
-import { FlowDiagram, StepPlayer } from "../components/home/FlowDiagram";
-import type { FlowColumn, FlowState, PlayerStep } from "../components/home/FlowDiagram";
 import { RibbonArtwork } from "../components/visuals/Artwork";
 
 /*
@@ -13,27 +10,14 @@ import { RibbonArtwork } from "../components/visuals/Artwork";
  * Inspiré de src/features/connection/ConnectionPage.tsx (arbre inactif), sans le moteur biométrique.
  */
 
-type View = "accueil" | "register" | "login" | "demo";
-const views: View[] = ["accueil", "register", "login", "demo"];
+type View = "accueil" | "register" | "login";
+const views: View[] = ["accueil", "register", "login"];
+/** La démo a sa propre page : les anciens liens connexion.html#demo y sont redirigés. */
+const demoUrl = pageUrl(pageFiles.demo, "utilisateur");
 
 function readView(): View {
   const hash = window.location.hash.slice(1) as View;
   return views.includes(hash) ? hash : "accueil";
-}
-
-/* ---------- Progression de la démo (préférence locale, facultative) ---------- */
-
-const DEMO_KEY = "facein-demo-step";
-function readDemoStep(): number {
-  try {
-    const value = Number(window.localStorage.getItem(DEMO_KEY));
-    return Number.isInteger(value) && value > 0 ? value : 0;
-  } catch {
-    return 0;
-  }
-}
-function saveDemoStep(step: number) {
-  try { window.localStorage.setItem(DEMO_KEY, String(step)); } catch { /* stockage indisponible : la reprise est simplement ignorée */ }
 }
 
 /* ---------- Validation ---------- */
@@ -89,7 +73,7 @@ function Unavailable({ title, children, onBack }: { title: string; children: Rea
       {children}
       <p className="unavailable-panel__safe">Aucune donnée n’a été envoyée ni enregistrée. La caméra n’a pas été activée.</p>
       <div className="button-row">
-        <a className="button button-primary" href="#demo">Voir la démo du parcours <span className="button-arrow" aria-hidden="true" /></a>
+        <a className="button button-primary" href={demoUrl}>Voir la démo du parcours <span className="button-arrow" aria-hidden="true" /></a>
         <button type="button" className="button button-outline" onClick={onBack}>Modifier la saisie</button>
       </div>
     </div>
@@ -195,56 +179,17 @@ function LoginView() {
       <p className="auth-form__switch">
         Pas encore de compte ? <a className="text-link" href="#register">Créer un compte</a>
         <span aria-hidden="true"> · </span>
-        <button type="button" className="text-button" onClick={() => setSubmitted("revoke")}>Appareil perdu ?</button>
+        <button type="button" className="text-button" onClick={() => setSubmitted("revoke")}>Appareil perdu ?</button>
       </p>
     </form>
   );
 }
 
-const demoColumns: FlowColumn[] = [
-  { id: "device", label: "Votre appareil", icon: "device" },
-  { id: "commit", label: "Engagement", icon: "lock" },
-  { id: "proof", label: "Preuve", icon: "proof" },
-  [
-    { id: "a", label: "Nœud A", icon: "node" },
-    { id: "b", label: "Nœud B", icon: "node" },
-    { id: "c", label: "Nœud C", icon: "node" },
-  ],
-  { id: "decision", label: "Décision", icon: "decision" },
-];
-
-const demoSteps: (PlayerStep & { state: FlowState })[] = [
-  { title: "Inscription", detail: "Vous choisissez un pseudo. Le visage serait capturé sur l’appareil uniquement.", state: { active: ["device"], notes: { device: "cible" } } },
-  { title: "Engagement", detail: "L’appareil calculerait une empreinte non réversible et l’enverrait une seule fois à FaceIN.", state: { done: ["device"], active: ["commit"], edge: 0, packet: "engagement" } },
-  { title: "Connexion", detail: "Plus tard, sur un site partenaire, vous cliquez sur « Se connecter avec FaceIN ». La caméra s’ouvre localement.", state: { done: ["commit"], active: ["device"], notes: { device: "image gardée ici" } } },
-  { title: "Preuve", detail: "L’appareil prouverait que le visage correspond, sans le révéler. Dans cette démo, la preuve est simulée.", state: { done: ["device", "commit"], active: ["proof"], edge: 2, packet: "preuve", notes: { proof: "simulé" } } },
-  { title: "Votes des nœuds", detail: "Plusieurs nœuds vérifieraient la preuve. Ici, le nœud C ne répond pas à temps.", state: { done: ["device", "commit", "proof", "a", "b"], warn: ["c"], edge: 3, packet: "votes", notes: { c: "délai dépassé" } } },
-  { title: "Décision", detail: "La règle de décision (par exemple 2 nœuds sur 3) reste à définir. Le site ne recevrait qu’un résultat.", state: { done: ["device", "commit", "proof", "a", "b"], warn: ["c"], active: ["decision"], notes: { decision: "à venir" } } },
-];
-
-function DemoView() {
-  const [initial] = useState(readDemoStep);
-  const onStep = useCallback((step: number) => saveDemoStep(step), []);
-  return (
-    <div className="demo-view">
-      <p className="auth-form__hint">Parcours de démonstration, étape par étape. {demoStatus}</p>
-      {initial > 0 && <p className="callout callout--info">Reprise du parcours à l’étape {initial + 1} sur {demoSteps.length}.</p>}
-      <StepPlayer steps={demoSteps} label="Étapes du parcours de démonstration" initialStep={initial} onStepChange={onStep} startPaused={initial > 0} interval={3200}>
-        {(step) => <FlowDiagram columns={demoColumns} state={demoSteps[step].state} />}
-      </StepPlayer>
-      <div className="button-row">
-        <a className="button button-primary" href="#register">Créer un compte <span className="button-arrow" aria-hidden="true" /></a>
-        <a className="button button-outline" href={pageFiles.howItWorks}>Voir le fonctionnement</a>
-      </div>
-    </div>
-  );
-}
-
-function HomeView({ savedStep }: { savedStep: number }) {
+function HomeView() {
   const choices = [
     { href: "#register", title: "Créer un compte", text: "Choisir un pseudo et préparer une identité liée à cet appareil.", tag: "indisponible pour l’instant" },
     { href: "#login", title: "Se connecter", text: "Retrouver son identité FaceIN avec son visage.", tag: "indisponible pour l’instant" },
-    { href: "#demo", title: savedStep > 0 ? "Reprendre la démo" : "Voir la démo", text: savedStep > 0 ? `Reprendre le parcours illustré à l’étape ${savedStep + 1}.` : "Suivre le parcours visé, étape par étape.", tag: "disponible" },
+    { href: demoUrl, title: "Voir la démo", text: "Suivre le parcours simulé et les échanges de données en direct.", tag: "disponible" },
   ];
   return (
     <ul className="choice-list">
@@ -266,10 +211,11 @@ const viewMeta: Record<View, { title: string; label: string }> = {
   accueil: { title: "Bienvenue dans l’espace FaceIN", label: "Accueil" },
   register: { title: "Créer un compte", label: "Créer un compte" },
   login: { title: "Se connecter", label: "Se connecter" },
-  demo: { title: "Démo du parcours", label: "Démo" },
 };
 
 export function ConnectionPage() {
+  // Anciens liens : connexion.html#demo mène désormais à la page Démo.
+  if (window.location.hash === "#demo") window.location.replace(demoUrl);
   const [view, setView] = useState<View>(readView);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousView = useRef(view);
@@ -300,7 +246,7 @@ export function ConnectionPage() {
         <section className="auth-intro">
           <p className="lead-label">Espace connexion</p>
           <h1>Votre identité FaceIN, sans mot de passe.</h1>
-          <p className="auth-intro__lead">Créez un compte, connectez-vous ou suivez le parcours de démonstration.</p>
+          <p className="auth-intro__lead">Créez un compte ou connectez-vous. Pour voir le parcours complet, ouvrez la <a className="text-link" href={demoUrl}>page Démo</a>.</p>
           <div className="callout callout--warn" role="note">
             <strong>Version de démonstration</strong>
             <p>La caméra, la preuve et les nœuds ne sont pas encore raccordés : aucun compte ne peut être créé et aucune authentification n’est réalisée.</p>
@@ -321,10 +267,9 @@ export function ConnectionPage() {
           </nav>
           <h2 id="cx-view-title" tabIndex={-1} ref={headingRef}>{viewMeta[view].title}</h2>
           <div key={view} className="auth-card__view">
-            {view === "accueil" && <HomeView savedStep={readDemoStep()} />}
+            {view === "accueil" && <HomeView />}
             {view === "register" && <RegisterView />}
             {view === "login" && <LoginView />}
-            {view === "demo" && <DemoView />}
           </div>
         </section>
       </div>

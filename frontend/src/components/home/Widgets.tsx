@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { BrandMark } from "../ui/BrandMark";
+import { FlowIcon } from "./FlowDiagram";
 import { useLoopStep } from "./useLoopStep";
 
 const Check = () => (
@@ -35,8 +36,9 @@ const partnerCaptions = [
   "Décision simulée",
 ];
 
-export function PartnerLoginVisual() {
-  const { ref, step } = useLoopStep<HTMLDivElement>(8, 900, 3600);
+/** `step` : étape imposée (fenêtre agrandie) ; sans elle, la vignette tourne en boucle. */
+export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
+  const { ref, step } = useLoopStep<HTMLDivElement>(8, 900, 3600, controlled);
   const pressed = step === 1;
   const scanning = step >= 2 && step < 4;
   const proving = step === 4;
@@ -96,75 +98,87 @@ export function PartnerLoginVisual() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. Niveau de sécurité                                               */
+/* 2. Que garde le serveur ?                                           */
 /* ------------------------------------------------------------------ */
 
-const plans = {
-  standard: { name: "Offre Standard", vector: "Niveau standard (cible)", level: 0.56, availability: "à venir" },
-  reinforced: { name: "Offre Renforcée", vector: "Niveau renforcé (cible)", level: 0.86, availability: "à venir" },
-};
-const bars = [38, 52, 44, 61, 57, 74, 66, 83, 78, 92, 88, 104, 97, 112];
+type MethodKey = "password" | "biometric" | "facein";
 
-export function SecurityVisual() {
-  const [plan, setPlan] = useState<keyof typeof plans>("reinforced");
+/**
+ * Trois façons de se connecter. Les tailles sont des ordres de grandeur, pas des mesures.
+ * `protection` : appréciation qualitative de ce qu'une fuite côté serveur coûte à la personne (longueur de la jauge).
+ */
+const methods: Record<MethodKey, { tab: string; name: string; sub: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; protection: number; protectionLabel: string }> = {
+  password: { tab: "Mot de passe", name: "Mot de passe", sub: "comparé par le serveur", stored: "une empreinte du mot de passe", sent: "le mot de passe", leak: "on le change", tag: "remplaçable", tone: "ok", bytes: 20, size: "≈ 20 o", protection: 0.5, protectionLabel: "moyenne" },
+  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "visage comparé par le serveur", stored: "le gabarit de votre visage", sent: "une photo du visage", leak: "un visage ne se change pas", tag: "irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", protection: 0.14, protectionLabel: "faible" },
+  facein: { tab: "FaceIN", name: "FaceIN", sub: "visage vérifié sur l’appareil", stored: "un engagement non réversible", sent: "une preuve, jamais l’image", leak: "l’engagement se révoque", tag: "révocable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", protection: 0.88, protectionLabel: "forte (visée)" },
+};
+const methodKeys = Object.keys(methods) as MethodKey[];
+/** Échelle logarithmique : 20 o, 1 ko et 50 ko restent tous visibles sur le même graphique. */
+const maxLog = Math.log10(Math.max(...methodKeys.map((key) => methods[key].bytes)));
+
+/** `step` (fenêtre agrandie) : impose la méthode affichée (0 mot de passe, 1 biométrie, 2 FaceIN) ; le sélecteur devient un simple repère. */
+export function StorageVisual({ step }: { step?: number } = {}) {
+  const [picked, setMethod] = useState<MethodKey>("facein");
+  const controlled = step !== undefined;
+  const method = controlled ? methodKeys[Math.min(Math.max(step, 0), methodKeys.length - 1)] : picked;
   const pillId = useId();
-  const [hovered, setHovered] = useState<number | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const inView = useInView(chartRef, { once: true, amount: 0.4 });
   const reduce = useReducedMotion();
-  const current = plans[plan];
-  const max = Math.max(...bars);
+  const current = methods[method];
 
   return (
-    <div className="security-visual">
+    <div className="security-visual storage-visual">
       <div className="plan-card" data-interactive>
-        <div className="plan-switch" role="group" aria-label="Choisir une offre">
-          {(Object.keys(plans) as (keyof typeof plans)[]).map((key) => (
-            <button key={key} type="button" aria-pressed={plan === key} className={plan === key ? "is-active" : ""} onClick={() => setPlan(key)}>
-              {plan === key && <motion.span layoutId={`plan-pill-${pillId}`} className="plan-switch__pill" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-              <span>{key === "standard" ? "Standard" : "Renforcée"}</span>
+        <div className="plan-switch plan-switch--three" role="group" aria-label="Choisir une façon de se connecter" inert={controlled}>
+          {methodKeys.map((key) => (
+            <button key={key} type="button" aria-pressed={method === key} className={method === key ? "is-active" : ""} onClick={() => setMethod(key)}>
+              {method === key && <motion.span layoutId={`plan-pill-${pillId}`} className="plan-switch__pill" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+              <span>{methods[key].tab}</span>
             </button>
           ))}
         </div>
         <div className="plan-card__head">
-          <span className="plan-card__icon"><BrandMark /></span>
+          <span className="plan-card__icon">{method === "facein" ? <BrandMark /> : <FlowIcon name={method === "password" ? "key" : "face"} />}</span>
           <div>
             <AnimatePresence mode="wait" initial={false}>
               <motion.strong key={current.name} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }}>{current.name}</motion.strong>
             </AnimatePresence>
-            <small>{current.vector}</small>
+            <small>{current.sub}</small>
           </div>
-          <span className="tag tag--violet">ZK</span>
+          <span className={`tag tag--${current.tone}`}>{current.tag}</span>
         </div>
-        <div className="meter">
-          <span>Sécurité</span>
-          <div className="meter__track"><motion.i animate={{ scaleX: current.level }} initial={false} transition={{ type: "spring", stiffness: 140, damping: 20 }} /></div>
+        <div className="meter meter--labelled">
+          <span>Protection en cas de fuite</span>
+          <b>{current.protectionLabel}</b>
+          <div className="meter__track"><motion.i animate={{ scaleX: current.protection }} initial={false} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 140, damping: 20 }} /></div>
         </div>
         <dl className="plan-card__facts">
-          <div><dt>Niveau</dt><dd>{current.vector}</dd></div>
-          <div><dt>Disponibilité</dt><dd>{current.availability}</dd></div>
+          <div><dt>Le serveur garde</dt><dd>{current.stored}</dd></div>
+          <div><dt>À chaque connexion</dt><dd>{current.sent}</dd></div>
+          <div><dt>Après une fuite</dt><dd>{current.leak}</dd></div>
         </dl>
       </div>
 
       <div className="chart-card" ref={chartRef}>
-        <small>Connexions illustratives</small>
-        <strong>{hovered === null ? "1 248" : `Jour ${hovered + 1}`}</strong>
-        <span className="chart-card__hint">{hovered === null ? "exemple" : "donnée illustrative"}</span>
-        <div className="bars" role="img" aria-label="Graphique illustratif des connexions">
-          {bars.map((value, index) => (
-            <motion.i
-              key={index}
-              data-interactive
-              className={hovered === index ? "is-hovered" : ""}
-              style={{ height: `${(value / max) * 100}%` }}
-              initial={reduce ? false : { scaleY: 0 }}
-              animate={inView || reduce ? { scaleY: 1 } : undefined}
-              transition={{ delay: index * 0.035, type: "spring", stiffness: 200, damping: 22 }}
-              onPointerEnter={() => setHovered(index)}
-              onPointerLeave={() => setHovered(null)}
-            />
+        <small>Envoyé au serveur à chaque connexion (échelle log.)</small>
+        <strong>{current.size}</strong>
+        <span className="chart-card__hint">{method === "facein" ? "dont 0 o d’image" : "ordre de grandeur"}</span>
+        <div className="size-bars" aria-hidden="true">
+          {methodKeys.map((key, index) => (
+            <div key={key} className={`size-bars__col${method === key ? " is-current" : ""}`}>
+              <b>{methods[key].size}</b>
+              <motion.i
+                style={{ height: `calc(var(--bars-h) * ${Math.log10(methods[key].bytes) / maxLog})` }}
+                initial={reduce ? false : { scaleY: 0 }}
+                animate={inView || reduce ? { scaleY: 1 } : undefined}
+                transition={{ delay: index * 0.08, type: "spring", stiffness: 200, damping: 22 }}
+              />
+              <span>{methods[key].tab}</span>
+            </div>
           ))}
         </div>
+        <p className="sr-only">Ordres de grandeur envoyés au serveur à chaque connexion, sur une échelle logarithmique : environ 20 octets pour un mot de passe, environ 50 kilo-octets pour une photo du visage, environ 1 kilo-octet de preuve pour FaceIN, sans aucune image. Protection en cas de fuite : moyenne pour un mot de passe, faible pour la biométrie classique, forte pour FaceIN (objectif visé).</p>
       </div>
     </div>
   );
@@ -184,8 +198,8 @@ const proofStages = [
  * Pipeline lisible en trois temps : données locales → preuve → décision.
  * Les points (données) se condensent en un sceau (preuve), puis un jeton part vers la décision.
  */
-export function ProofVisual() {
-  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1300, 3400);
+export function ProofVisual({ step: controlled }: { step?: number }) {
+  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1300, 3400, controlled);
   const dots = useMemo(() => Array.from({ length: 24 }, (_, i) => ({ x: 14 + (i % 6) * 14, y: 22 + Math.floor(i / 6) * 14, c: ["#7a5cff", "#ef6fb4", "#ff9a3d"][i % 3] })), []);
 
   return (
@@ -237,8 +251,8 @@ export function ProofVisual() {
  * Remplace l'ancienne « carte » (trop proche d'une carte de paiement) :
  * un téléphone garde la clé et les données dérivées ; seul un engagement part vers FaceIN.
  */
-export function IdentityVisual() {
-  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1200, 3200);
+export function IdentityVisual({ step: controlled }: { step?: number }) {
+  const { ref, step } = useLoopStep<HTMLDivElement>(3, 1200, 3200, controlled);
   const reduce = useReducedMotion();
 
   return (
@@ -275,8 +289,17 @@ export function IdentityVisual() {
 
 type Vec = [number, number, number];
 
-export function NetworkVisual() {
+/** Pastille au centre du globe, dans la fenêtre agrandie. */
+const networkCenter = ["preuve", "preuve reçue", "2 votes sur 3", "seuil à définir"];
+
+/**
+ * Sans `step`, le globe tourne seul (vignette). Avec `step` (fenêtre agrandie) :
+ * 0 diffusion de la preuve, 1 vérifications, 2 votes (C en retard), 3 seuil à définir.
+ */
+export function NetworkVisual({ step }: { step?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stepRef = useRef(step);
+  useEffect(() => { stepRef.current = step; }, [step]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inView = useInView(wrapRef, { amount: 0.2 });
   const reduce = useReducedMotion();
@@ -353,8 +376,30 @@ export function NetworkVisual() {
         return { id: anchor.id, x: cx + v[0] * R, y: cy + v[1] * R, z: v[2] };
       });
 
-      // Arcs entre les nœuds et impulsion qui circule
-      const pairs: [number, number][] = [[0, 1], [1, 2], [2, 0]];
+      // Fenêtre agrandie : rayons du centre (la preuve) vers chaque nœud.
+      const s = stepRef.current;
+      if (s !== undefined) {
+        anchorProj.forEach((pa, index) => {
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = s === 0 ? "rgba(83,58,253,.8)" : "rgba(83,58,253,.28)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(pa.x, pa.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (s === 0 && !reduce) {
+            const t = (now / 1400 + index / 3) % 1;
+            ctx.fillStyle = "#533afd";
+            ctx.beginPath();
+            ctx.arc(cx + (pa.x - cx) * t, cy + (pa.y - cy) * t, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
+
+      // Arcs entre les nœuds (votes) et impulsion qui circule
+      const pairs: [number, number][] = s === undefined || s >= 2 ? [[0, 1], [1, 2], [2, 0]] : [];
       pairs.forEach(([a, b], index) => {
         const pa = anchorProj[a];
         const pb = anchorProj[b];
@@ -391,7 +436,8 @@ export function NetworkVisual() {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [points, anchors, inView, reduce]);
+    // En mouvement réduit, le globe est dessiné une fois : on le redessine à chaque étape imposée.
+  }, [points, anchors, inView, reduce, reduce ? step : 0]);
 
   return (
     <div
@@ -401,90 +447,18 @@ export function NetworkVisual() {
       onPointerLeave={() => { speed.current = 1; }}
     >
       <canvas ref={canvasRef} aria-hidden="true" />
-      {labels.map((label) => (
-        <span key={label.id} className={`node-badge${label.id === "C" ? " node-badge--late" : ""}`} style={{ left: `${label.x}%`, top: `${label.y}%` }}>
-          {label.id}
-        </span>
-      ))}
+      {step !== undefined && <span className="network-visual__center">{networkCenter[step] ?? networkCenter[0]}</span>}
+      {labels.map((label) => {
+        const late = label.id === "C" && (step === undefined || step >= 2);
+        const tone = step === 1 ? " is-checking" : step !== undefined && step >= 2 && !late ? " is-ok" : "";
+        return (
+          <span key={label.id} className={`node-badge${late ? " node-badge--late" : ""}${tone}`} style={{ left: `${label.x}%`, top: `${label.y}%` }}>
+            {label.id}
+            {step !== undefined && step >= 1 && <small>{step === 1 ? "vérifie" : late ? "délai dépassé" : "vote"}</small>}
+          </span>
+        );
+      })}
       <span className="sr-only">Illustration d’un réseau de nœuds à construire ; la règle de décision reste à définir.</span>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* 6. Tableau de bord partenaire                                       */
-/* ------------------------------------------------------------------ */
-
-const services = [
-  { name: "Atelier Lune", country: "France", count: 7513, rate: "99,2 %", color: "#ff8a3d" },
-  { name: "Studio Kora", country: "Belgique", count: 1352, rate: "98,7 %", color: "#7a5cff" },
-  { name: "Biblio+", country: "France", count: 1122, rate: "99,5 %", color: "#15be53" },
-  { name: "Vélo Nomade", country: "Suisse", count: 3290, rate: "98,9 %", color: "#ef4fa6" },
-  { name: "Maison Sel", country: "France", count: 302, rate: "99,0 %", color: "#3f85ff" },
-  { name: "Campus Nord", country: "Canada", count: 2021, rate: "99,4 %", color: "#ff8a3d" },
-  { name: "Pixel Café", country: "France", count: 594, rate: "97,8 %", color: "#7a5cff" },
-];
-
-export function DashboardVisual({ expanded = false }: { expanded?: boolean }) {
-  const { ref, step } = useLoopStep<HTMLDivElement>(3, 900, 5200);
-  const [method, setMethod] = useState<"face" | "password">("face");
-  const [section, setSection] = useState("Services");
-  const showNew = step >= 1;
-
-  return (
-    <div className={`dashboard-visual${expanded ? " is-expanded" : ""}`} ref={ref}>
-      <div className="mini-login" data-interactive>
-        <div className="mini-login__head"><span className="partner-avatar partner-avatar--sm" style={{ background: "linear-gradient(140deg,#7a5cff,#ef4fa6)" }}>AL</span><div><b>Atelier Lune</b><small>Connexion à votre compte</small></div></div>
-        <button type="button" className={`mini-choice${method === "face" ? " is-selected" : ""}`} onClick={() => setMethod("face")}>
-          <i /> Mon visage <span><BrandMark /> FaceIN</span>
-        </button>
-        <button type="button" className={`mini-choice${method === "password" ? " is-selected" : ""}`} onClick={() => setMethod("password")}>
-          <i /> Mot de passe
-        </button>
-        <a className="mini-login__submit" href="connexion.html#login">{method === "face" ? "Se connecter avec mon visage" : "Continuer"}</a>
-      </div>
-
-      <div className="mini-dashboard">
-        <div className="mini-dashboard__bar"><i /><i /><i /><span>dashboard.facein.fr</span></div>
-        <div className="mini-dashboard__layout">
-          <nav aria-label="Navigation du tableau de bord illustré" data-interactive>
-            <b><BrandMark /> FaceIN</b>
-            {["Accueil", "Services", "Journal", "Clés"].map((item) => (
-              <button key={item} type="button" className={section === item ? "is-active" : ""} onClick={() => setSection(item)}>{item}</button>
-            ))}
-          </nav>
-          <div className="mini-dashboard__main">
-            <h4>Connexions par service <span className="tag">Exemple</span></h4>
-            <table>
-              <thead><tr><th>Service</th><th>Pays</th><th>Connexions</th><th>Réussite</th></tr></thead>
-              <tbody>
-                <AnimatePresence initial={false}>
-                  {showNew && (
-                    <motion.tr
-                      key="new"
-                      className="is-new"
-                      initial={{ opacity: 0, y: -10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <td><i style={{ background: "#533afd" }} />Nouveau : Les Ateliers</td><td>France</td><td>{step >= 2 ? 2 : 1}</td><td>100 %</td>
-                    </motion.tr>
-                  )}
-                </AnimatePresence>
-                {services.map((service) => (
-                  <tr key={service.name}>
-                    <td><i style={{ background: service.color }} />{service.name}</td>
-                    <td>{service.country}</td>
-                    <td>{service.count.toLocaleString("fr-FR")}</td>
-                    <td>{service.rate}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
