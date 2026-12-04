@@ -48,7 +48,8 @@ def _rapport(user_id, service, nonce=NONCE):
         {"type": cle, "debut_ms": debut + i * 2000, "fin_ms": debut + i * 2000 + 900}
         for i, cle in enumerate(defis)
     ]
-    return {"expires_at": expires_at, "jeton": jeton, "defis": executes}
+    anti_spoof = {"score": 0.82, "texture": 0.74, "profondeur": 0.68, "mouvement": 0.85, "ecran": 0.08, "frames": 48, "alertes": []}
+    return {"expires_at": expires_at, "jeton": jeton, "defis": executes, "anti_spoof": anti_spoof}
 
 
 def _reponse_noeud(node_id, accepte, raison=""):

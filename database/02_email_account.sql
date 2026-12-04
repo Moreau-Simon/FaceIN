@@ -6,7 +6,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_utilisateurs_email_ci
     ON utilisateurs (lower(email)) WHERE email IS NOT NULL;
 
 INSERT INTO schema_migrations (version, description)
-VALUES ('003_utilisateur_email', 'Adresse e-mail unique et normalisée pour les nouveaux comptes')
+VALUES ('004_utilisateur_email', 'Adresse e-mail unique et normalisée pour les nouveaux comptes')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

@@ -11,14 +11,24 @@ try:
     from models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from services.rate_limiter import enforce_rate_limit
-    from services.store import get_store
-    from services import partner_registry
+    from services.partenaires import normaliser_origines
+    from services.store import (
+        delete_partenaire,
+        get_store,
+        list_partenaires,
+        save_partenaire,
+    )
 except ImportError:
     from api.models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
-    from api.services.store import get_store
-    from api.services import partner_registry
+    from api.services.partenaires import normaliser_origines
+    from api.services.store import (
+        delete_partenaire,
+        get_store,
+        list_partenaires,
+        save_partenaire,
+    )
 
 logger = logging.getLogger("facein.routes.admin")
 
@@ -177,17 +187,19 @@ def purge_expired_nonce_metadata() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Registre des sites partenaires
+# Registre des sites partenaires (table partenaires, clé « identifiant »)
 # ---------------------------------------------------------------------------
+def _trouver_partenaire(identifiant: str) -> Optional[dict]:
+    return next((p for p in list_partenaires() if p["identifiant"] == identifiant), None)
+
+
 @router.get(
     "/partners",
     response_model=PartnerListResponse,
-    summary="Lister les sites partenaires autorisés",
+    summary="Lister les sites partenaires (actifs ou non)",
 )
 def lister_partenaires() -> PartnerListResponse:
-    return PartnerListResponse(
-        partenaires=[PartnerInfo(**item) for item in partner_registry.list_partners()]
-    )
+    return PartnerListResponse(partenaires=[PartnerInfo(**p) for p in list_partenaires()])
 
 
 @router.post(
@@ -195,69 +207,43 @@ def lister_partenaires() -> PartnerListResponse:
     response_model=PartnerInfo,
     summary="Créer ou mettre à jour un partenaire",
     description=(
-        "Ajoute un service_id comme audience JWT autorisée et déclare les origines "
-        "navigateur qui peuvent recevoir le jeton via postMessage. Aucun redéploiement "
-        "n'est nécessaire : l'entrée est lue à chaque requête."
+        "Déclare un site partenaire : son identifiant devient l'audience des jetons "
+        "et le paramètre ?service= de la pop-up ; ses origines sont les seules à "
+        "recevoir le jeton par postMessage. Pris en compte sans redéploiement."
     ),
 )
 def enregistrer_partenaire(payload: PartnerUpsertRequest) -> PartnerInfo:
     try:
-        record = partner_registry.upsert_partner(
-            service_id=payload.service_id,
-            nom=payload.nom,
-            origines=payload.origines,
-            actif=payload.actif,
-        )
+        origines = normaliser_origines(payload.origines)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
-    return PartnerInfo(**record)
+    save_partenaire(payload.identifiant, payload.nom, origines, payload.actif)
+    return PartnerInfo(**_trouver_partenaire(payload.identifiant))
 
 
 @router.delete(
-    "/partners/{service_id}",
+    "/partners/{identifiant}",
     summary="Désactiver ou supprimer un partenaire",
     description=(
         "Par défaut, le partenaire est désactivé (actif=false) : il ne peut plus "
-        "s'authentifier ni recevoir de jeton. Une entrée issue du bootstrap "
-        "d'environnement est alors persistée en base comme inactive. `hard=true` "
-        "supprime l'entrée de la base."
+        "ouvrir la pop-up ni recevoir de jeton. `hard=true` supprime l'entrée."
     ),
 )
-def supprimer_partenaire(service_id: str, hard: bool = Query(False)) -> dict:
-    service_id = service_id.strip()
-    if not service_id:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="service_id requis.",
-        )
-
-    if hard:
-        if not partner_registry.delete_partner(service_id):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Partenaire introuvable en base.",
-            )
-        return {"service_id": service_id, "supprime": True, "actif": False}
-
-    partenaire = partner_registry.get_partner(service_id)
+def supprimer_partenaire(identifiant: str, hard: bool = Query(False)) -> dict:
+    partenaire = _trouver_partenaire(identifiant.strip())
     if not partenaire:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Partenaire introuvable.",
         )
-    # Une entrée issue du bootstrap env est persistée en base comme inactive :
-    # elle prime ensuite sur le bootstrap et le partenaire est bien désactivé.
-    record = partner_registry.upsert_partner(
-        service_id=service_id,
-        nom=partenaire["nom"],
-        origines=partenaire.get("origines") or [],
-        actif=False,
+    if hard:
+        delete_partenaire(partenaire["identifiant"])
+        return {"identifiant": partenaire["identifiant"], "supprime": True, "actif": False}
+
+    save_partenaire(
+        partenaire["identifiant"], partenaire["nom"], partenaire["origines"], actif=False
     )
-    return {
-        "service_id": record["service_id"],
-        "supprime": False,
-        "actif": record["actif"],
-    }
+    return {"identifiant": partenaire["identifiant"], "supprime": False, "actif": False}

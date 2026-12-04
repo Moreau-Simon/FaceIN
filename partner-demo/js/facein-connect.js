@@ -10,13 +10,18 @@
  *    fait vérifier le jeton par l'API FaceIN (POST /api/jetons/verifier) : le
  *    jeton n'est accepté que s'il est authentique, valide et émis pour ce site.
  *
- * Dans une vraie intégration, l'étape 3 se fait côté serveur du partenaire
- * (le navigateur transmet le jeton à son backend, qui appelle l'API FaceIN).
- * Ici, la démo est servie par l'API FaceIN elle-même (même origine).
+ * Configuration lue dans index.html (window.FACEIN_SERVICE_ID,
+ * window.FACEIN_CLIENT_URL, window.PARTNER_API_URL).
+ * - PARTNER_API_URL défini (démo servie par partner-demo/server.py, port 3001) :
+ *   le navigateur transmet le jeton au backend du site, qui appelle l'API
+ *   FaceIN (POST /api/verify-token). C'est le schéma d'une vraie intégration.
+ * - sinon (démo servie par l'API FaceIN elle-même, même origine) : le jeton
+ *   est vérifié directement par POST /api/jetons/verifier.
  */
 (function () {
-  const FACEIN_POPUP_URL = 'http://localhost:3000/';
-  const FACEIN_SERVICE = 'novapay-demo';
+  const FACEIN_POPUP_URL = window.FACEIN_CLIENT_URL || 'http://localhost:3000/';
+  const FACEIN_SERVICE = window.FACEIN_SERVICE_ID || 'novapay-demo';
+  const PARTNER_API = window.PARTNER_API_URL || '';
   const FACEIN_API = '/api';
 
   const ORIGINE_POPUP = new URL(FACEIN_POPUP_URL).origin;
@@ -42,7 +47,20 @@
     afficher('Identification en cours dans la fenêtre FaceIN…', 'info');
   }
 
+  // Renvoie { valide, user_id, email } quel que soit le chemin de vérification.
   async function verifierJeton(token) {
+    if (PARTNER_API) {
+      const reponse = await fetch(`${PARTNER_API}/verify-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, service_id: FACEIN_SERVICE }),
+      });
+      const donnees = await reponse.json().catch(() => ({}));
+      if (!reponse.ok && reponse.status !== 401) {
+        throw new Error(donnees.reason || `HTTP ${reponse.status}`);
+      }
+      return { valide: donnees.valid === true, user_id: donnees.user_id, email: donnees.email };
+    }
     const reponse = await fetch(`${FACEIN_API}/jetons/verifier`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -67,7 +85,8 @@
         afficher('Connexion refusée : jeton FaceIN invalide.', 'erreur');
         return;
       }
-      afficher(`Connecté en tant que ${resultat.user_id} (vérifié par FaceIN).`, 'succes');
+      const qui = resultat.email || resultat.user_id;
+      afficher(`Connecté en tant que ${qui} (vérifié par FaceIN).`, 'succes');
       document.dispatchEvent(
         new CustomEvent('facein:authenticated', { detail: { user_id: resultat.user_id } })
       );

@@ -1,3 +1,13 @@
+"""
+Pont partenaire : vérification d'un jeton par le backend d'un site
+(POST /api/verify-token, format {token, service_id}) et administration du
+registre des partenaires (/api/admin/partners).
+
+Le registre est la table `partenaires` (identifiant, nom, origines, actif) ;
+les contrôles de la pop-up (?service=, GET /api/partenaires/{id},
+POST /api/jetons/verifier) sont couverts par test_partenaires.py.
+"""
+
 import os
 import sys
 import unittest
@@ -12,17 +22,18 @@ for directory in (API_DIR, ROOT_DIR):
 
 os.environ.setdefault("STORE_BACKEND", "memory")
 
+from fastapi import HTTPException
 from starlette.requests import Request
 
-from routes.partners import partners_config
-from routes.verify import verify_token_route
+from models import PartnerUpsertRequest, VerifyTokenRequest
 from routes.admin import (
     enregistrer_partenaire,
     lister_partenaires,
     supprimer_partenaire,
 )
-from models import PartnerUpsertRequest, VerifyTokenRequest
-from services import jwt_manager, partner_registry, rate_limiter, store
+from routes.partenaires import verify_token_route
+from services import jwt_manager, rate_limiter, store
+from services.partenaires import normaliser_origine
 
 
 def _req(path="/api/verify-token", ip="127.0.0.1"):
@@ -40,8 +51,6 @@ class TestPartnerVerify(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "JWT_SECRET_KEY": "cle-jwt-de-test-facein-0123456789abcdef",
             "JWT_ENV": "development",
-            "SERVICE_CIBLES_AUTORISEES": "facein-web,novapay-demo",
-            "PARTNER_ORIGINS": "http://localhost:3001",
         })
         self.env.start()
 
@@ -51,137 +60,117 @@ class TestPartnerVerify(unittest.TestCase):
         rate_limiter.reset_rate_limiter()
         jwt_manager._jti_blacklist.clear()
 
-    def test_config_publique(self):
-        data = partners_config()
-        self.assertIn("novapay-demo", data.service_cibles_autorisees)
-        self.assertIn("http://localhost:3001", data.origines_partenaires)
+    def _verifier(self, token, service_id="novapay-demo"):
+        return verify_token_route(VerifyTokenRequest(token=token, service_id=service_id), _req())
+
+    # --- POST /api/verify-token ---
 
     def test_verify_token_valide(self):
         token = jwt_manager.generate_token("alice", audience="novapay-demo")
-        data = verify_token_route(VerifyTokenRequest(token=token, service_id="novapay-demo"), _req())
+        data = self._verifier(token)
         self.assertTrue(data.valid)
         self.assertEqual(data.user_id, "alice")
         self.assertEqual(data.service_id, "novapay-demo")
+        self.assertIsNotNone(data.expires_at)
 
     def test_verify_token_mauvaise_audience(self):
         token = jwt_manager.generate_token("alice", audience="facein-web")
-        data = verify_token_route(VerifyTokenRequest(token=token, service_id="novapay-demo"), _req())
-        self.assertFalse(data.valid)
+        self.assertFalse(self._verifier(token).valid)
 
-    def test_verify_token_service_non_autorise(self):
+    def test_verify_token_service_non_declare(self):
         token = jwt_manager.generate_token("alice", audience="evil")
-        data = verify_token_route(VerifyTokenRequest(token=token, service_id="evil"), _req())
+        data = self._verifier(token, service_id="evil")
         self.assertFalse(data.valid)
-        self.assertIn("non autorisé", data.reason or "")
+        self.assertIn("inconnu", data.reason or "")
 
     def test_verify_token_revoque(self):
         token = jwt_manager.generate_token("alice", audience="novapay-demo")
         self.assertTrue(jwt_manager.revoquer_token(token, audience="novapay-demo"))
-        data = verify_token_route(VerifyTokenRequest(token=token, service_id="novapay-demo"), _req())
-        self.assertFalse(data.valid)
-
-    # --- Registre en base (source de vérité) ---
-
-    def test_config_par_service_en_base(self):
-        partner_registry.upsert_partner(
-            "maison-macaron",
-            "Maison Macaron",
-            ["http://localhost:8888"],
-        )
-        data = partners_config(service_id="maison-macaron")
-        self.assertTrue(data.service_autorise)
-        self.assertEqual(data.service_cibles_autorisees, ["maison-macaron"])
-        self.assertEqual(data.origines_partenaires, ["http://localhost:8888"])
-
-    def test_service_non_declare_refuse_par_config(self):
-        data = partners_config(service_id="inconnu")
-        self.assertFalse(data.service_autorise)
-        self.assertEqual(data.service_cibles_autorisees, [])
-        self.assertEqual(data.origines_partenaires, [])
-
-    def test_desactivation_db_prime_sur_bootstrap_env(self):
-        # novapay-demo est présent dans SERVICE_CIBLES_AUTORISEES (bootstrap).
-        partner_registry.upsert_partner(
-            "novapay-demo", "NovaPay", ["http://localhost:3001"], actif=False
-        )
-        self.assertFalse(partner_registry.is_service_allowed("novapay-demo"))
-        self.assertNotIn("novapay-demo", partner_registry.allowed_services())
-
-    def test_partenaire_inactif_refuse(self):
-        partner_registry.upsert_partner(
-            "maison-macaron", "Maison Macaron", ["http://localhost:8888"], actif=False
-        )
-        self.assertFalse(partner_registry.is_service_allowed("maison-macaron"))
-        data = partners_config(service_id="maison-macaron")
-        self.assertFalse(data.service_autorise)
-
-    def test_verify_token_partenaire_en_base(self):
-        partner_registry.upsert_partner(
-            "maison-macaron", "Maison Macaron", ["http://localhost:8888"]
-        )
-        token = jwt_manager.generate_token("alice", audience="maison-macaron")
-        data = verify_token_route(
-            VerifyTokenRequest(token=token, service_id="maison-macaron"), _req()
-        )
-        self.assertTrue(data.valid)
-        self.assertEqual(data.service_id, "maison-macaron")
-
-    def test_origine_non_autorisee(self):
-        partner_registry.upsert_partner(
-            "maison-macaron", "Maison Macaron", ["http://localhost:8888"]
-        )
-        self.assertTrue(
-            partner_registry.is_origin_allowed("http://localhost:8888", "maison-macaron")
-        )
-        self.assertFalse(
-            partner_registry.is_origin_allowed("http://evil.example", "maison-macaron")
-        )
-
-    def test_origine_invalide_rejetee(self):
-        with self.assertRaises(ValueError):
-            partner_registry.upsert_partner(
-                "maison-macaron", "Maison Macaron", ["javascript:alert(1)"]
-            )
+        self.assertFalse(self._verifier(token).valid)
 
     def test_verify_token_renvoie_email(self):
         store.register_new_commitment("alice", "commitment-test", email="Alice@Example.com")
         token = jwt_manager.generate_token("alice", audience="novapay-demo")
-        data = verify_token_route(
-            VerifyTokenRequest(token=token, service_id="novapay-demo"), _req()
-        )
+        data = self._verifier(token)
         self.assertTrue(data.valid)
         self.assertEqual(data.email, "alice@example.com")
 
-    def test_authentification_utilise_le_registre(self):
-        from routes.authenticate import _service_cible_autorise
+    def test_verify_token_partenaire_ajoute_en_base(self):
+        store.save_partenaire("maison-macaron", "Maison Macaron", ["http://localhost:8888"])
+        token = jwt_manager.generate_token("alice", audience="maison-macaron")
+        data = self._verifier(token, service_id="maison-macaron")
+        self.assertTrue(data.valid)
+        self.assertEqual(data.service_id, "maison-macaron")
 
-        self.assertFalse(_service_cible_autorise("maison-macaron"))
-        partner_registry.upsert_partner(
-            "maison-macaron", "Maison Macaron", ["https://example.com"]
+    def test_verify_token_partenaire_inactif_refuse(self):
+        store.save_partenaire(
+            "maison-macaron", "Maison Macaron", ["http://localhost:8888"], actif=False
         )
-        self.assertTrue(_service_cible_autorise("maison-macaron"))
+        token = jwt_manager.generate_token("alice", audience="maison-macaron")
+        self.assertFalse(self._verifier(token, service_id="maison-macaron").valid)
+
+    def test_identifiant_mal_forme_refuse_par_le_modele(self):
+        with self.assertRaises(ValueError):
+            VerifyTokenRequest(token="x" * 20, service_id="Evil Site!")
+
+    # --- Normalisation des origines ---
+
+    def test_origine_normalisee(self):
+        self.assertEqual(normaliser_origine("HTTPS://Example.com/"), "https://example.com")
+
+    def test_origine_invalide_rejetee(self):
+        for origine in ("javascript:alert(1)", "https://example.com/chemin", "ftp://example.com"):
+            with self.assertRaises(ValueError):
+                normaliser_origine(origine)
+
+    # --- Administration /api/admin/partners ---
 
     def test_admin_crud_partenaire(self):
         cree = enregistrer_partenaire(
             PartnerUpsertRequest(
-                service_id="maison-macaron",
+                identifiant="maison-macaron",
                 nom="Maison Macaron",
-                origines=["http://localhost:8888"],
+                origines=["http://localhost:8888/"],
             )
         )
-        self.assertEqual(cree.source, "db")
+        self.assertEqual(cree.identifiant, "maison-macaron")
+        self.assertEqual(cree.origines, ["http://localhost:8888"])
         self.assertTrue(cree.actif)
+        self.assertIsNotNone(store.get_partenaire("maison-macaron"))
 
         liste = lister_partenaires()
-        self.assertIn(
-            "maison-macaron",
-            [item.service_id for item in liste.partenaires],
-        )
+        self.assertIn("maison-macaron", [p.identifiant for p in liste.partenaires])
 
         desactive = supprimer_partenaire("maison-macaron", hard=False)
         self.assertFalse(desactive["actif"])
-        self.assertFalse(partner_registry.is_service_allowed("maison-macaron"))
+        self.assertIsNone(store.get_partenaire("maison-macaron"))
+        # Un partenaire désactivé reste listé pour l'administration
+        self.assertIn(
+            "maison-macaron", [p.identifiant for p in lister_partenaires().partenaires]
+        )
 
         supprime = supprimer_partenaire("maison-macaron", hard=True)
         self.assertTrue(supprime["supprime"])
-        self.assertIsNone(partner_registry.get_partner("maison-macaron"))
+        self.assertNotIn(
+            "maison-macaron", [p.identifiant for p in lister_partenaires().partenaires]
+        )
+
+    def test_admin_origine_invalide_422(self):
+        with self.assertRaises(HTTPException) as ctx:
+            enregistrer_partenaire(
+                PartnerUpsertRequest(
+                    identifiant="maison-macaron",
+                    nom="Maison Macaron",
+                    origines=["javascript:alert(1)"],
+                )
+            )
+        self.assertEqual(ctx.exception.status_code, 422)
+
+    def test_admin_suppression_partenaire_inconnu_404(self):
+        with self.assertRaises(HTTPException) as ctx:
+            supprimer_partenaire("inconnu", hard=False)
+        self.assertEqual(ctx.exception.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -839,7 +839,6 @@ class TestAuthenticateLogic(unittest.TestCase):
                     proof=self.VALID_PROOF,
                     public_signals=self._signals_for(commitment),
                     nonce=self.valid_nonce,
-                    service_cible="facein-web",
                     liveness=self._liveness_for(user_id),
                 )
                 res = authenticate(req)

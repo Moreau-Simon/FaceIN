@@ -16,7 +16,6 @@ BN254_FIELD_ORDER = (
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$")
-SERVICE_CIBLE_REGEX = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 
 # Identifiant public d'un site partenaire (ex. « novapay-demo ») : minuscules,
 # chiffres et tirets, 2 à 63 caractères. Même règle que la table partenaires.
@@ -132,6 +131,9 @@ class TokenVerifyResponse(BaseModel):
     valide: bool = Field(..., description="True si le jeton est authentique, valide et émis pour ce site")
     user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur (si valide)")
     expire_le: Optional[int] = Field(None, description="Expiration du jeton, timestamp Unix (si valide)")
+    email: Optional[str] = Field(
+        None, description="Adresse e-mail du compte FaceIN, si renseignée (si valide)"
+    )
 
 
 # =====================================================================
@@ -252,11 +254,6 @@ class AuthenticateRequest(BaseModel):
         description="Signaux publics du circuit : [0]=engagement, [1]=seuil (optionnel)",
     )
     nonce: str = Field(..., description="Nonce cryptographique reçu lors de l'étape de défi")
-    service_cible: Optional[str] = Field(
-        None,
-        max_length=128,
-        description="Service partenaire destinataire du jeton (claim JWT 'aud')",
-    )
     liveness: Optional[LivenessReport] = Field(
         None,
         description="Rapport d'exécution des défis de vie (obligatoire, refus explicite s'il manque)",
@@ -294,21 +291,6 @@ class AuthenticateRequest(BaseModel):
             raise ValueError("Le nonce doit être une chaîne hexadécimale de 64 caractères.")
         return cleaned
 
-    @field_validator("service_cible")
-    @classmethod
-    def check_service_cible(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if not cleaned:
-            return None
-        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
-            raise ValueError(
-                "Le service cible ne peut contenir que des lettres, chiffres, "
-                "tirets, underscores, points ou deux-points (1 à 128 caractères)."
-            )
-        return cleaned
-
     @field_validator("proof")
     @classmethod
     def check_proof_structure(cls, v: dict[str, Any]) -> dict[str, Any]:
@@ -339,33 +321,18 @@ class AuthenticateResponse(BaseModel):
 
 
 # =====================================================================
-# Configuration publique du pont partenaire
+# Administration des sites partenaires (backoffice)
 # =====================================================================
-class PartnerConfigResponse(BaseModel):
-    service_cible_defaut: str = Field(..., description="Service cible par défaut")
-    service_id: Optional[str] = Field(
-        None, description="Service demandé (si ?service_id= fourni)"
-    )
-    service_autorise: Optional[bool] = Field(
-        None, description="True si le service demandé est déclaré et actif"
-    )
-    service_cibles_autorisees: List[str] = Field(default_factory=list)
-    origines_partenaires: List[str] = Field(default_factory=list)
-
-
 class PartnerUpsertRequest(BaseModel):
-    service_id: str = Field(..., min_length=1, max_length=100)
-    nom: str = Field(..., min_length=1, max_length=200)
+    identifiant: str = Field(..., description="Identifiant du site (audience JWT, paramètre ?service=)")
+    nom: str = Field(..., min_length=1, max_length=100)
     origines: List[str] = Field(default_factory=list)
     actif: bool = Field(True, description="Un partenaire inactif ne peut plus s'authentifier")
 
-    @field_validator("service_id")
+    @field_validator("identifiant")
     @classmethod
-    def check_partner_service_id(cls, v: str) -> str:
-        cleaned = v.strip()
-        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
-            raise ValueError("service_id contient des caractères non autorisés.")
-        return cleaned
+    def check_identifiant(cls, v: str) -> str:
+        return validate_partenaire_id(v)
 
     @field_validator("nom")
     @classmethod
@@ -377,13 +344,11 @@ class PartnerUpsertRequest(BaseModel):
 
 
 class PartnerInfo(BaseModel):
-    service_id: str
+    identifiant: str
     nom: str
     origines: List[str] = Field(default_factory=list)
     actif: bool = True
-    source: str = Field("db", description="Origine de l'entrée : 'db' ou 'env' (bootstrap)")
     date_creation: Optional[datetime] = None
-    date_mise_a_jour: Optional[datetime] = None
 
 
 class PartnerListResponse(BaseModel):
@@ -405,10 +370,7 @@ class VerifyTokenRequest(BaseModel):
     @field_validator("service_id")
     @classmethod
     def check_service_id(cls, v: str) -> str:
-        cleaned = v.strip()
-        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
-            raise ValueError("service_id contient des caractères non autorisés.")
-        return cleaned
+        return validate_partenaire_id(v)
 
 
 class VerifyTokenResponse(BaseModel):

@@ -46,8 +46,8 @@ def verify_token(
 
     Args:
         token: jeton transmis par ``postMessage`` (``FACEIN_AUTH_SUCCESS``).
-        service_id: identifiant du service qui a ouvert la popup. Doit figurer
-            dans ``SERVICE_CIBLES_AUTORISEES`` côté API.
+        service_id: identifiant du site partenaire qui a ouvert la popup. Doit
+            être déclaré et actif dans la table ``partenaires`` de l'API.
         api_base_url: racine de l'API (défaut : ``FACEIN_API_URL`` ou
             ``http://localhost:8000/api``).
         timeout: délai maximal en secondes.

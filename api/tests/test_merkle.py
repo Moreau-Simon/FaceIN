@@ -610,7 +610,7 @@ class TestComparaisonNoeudsStore(_StoreMemoire):
 class TestRoutesMerkle(_StoreMemoire):
     def inscrire(self, user_id, commitment, propagation=QUORUM_OK):
         with patch("routes.register.propagate_commitment_to_nodes", return_value=propagation) as prop:
-            return register(RegisterRequest(user_id=user_id, commitment=commitment)), prop
+            return register(RegisterRequest(user_id=user_id, email=f"{user_id}@example.com", commitment=commitment)), prop
 
     def revoquer(self, user_id, authorization, raison="perte de l'appareil", propagation=QUORUM_OK):
         with patch("routes.revoke.propagate_revocation_to_nodes", return_value=propagation) as prop:
@@ -637,7 +637,7 @@ class TestRoutesMerkle(_StoreMemoire):
             "routes.register.propagate_commitment_to_nodes",
             side_effect=lambda *a, **k: ordre.append("grpc") or QUORUM_OK,
         ):
-            register(RegisterRequest(user_id="alice", commitment=A))
+            register(RegisterRequest(user_id="alice", email="alice@example.com", commitment=A))
         self.assertEqual(ordre, ["merkle", "grpc"])
 
     def test_inscription_en_conflit_ne_recalcule_pas(self):

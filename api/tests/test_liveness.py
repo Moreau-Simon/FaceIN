@@ -362,12 +362,13 @@ class TestRoutesLiveness(BaseLiveness):
         verify.assert_not_called()
         nodes.assert_not_called()
 
-    def test_service_cible_hors_allowlist_refusee(self):
-        from routes import authenticate as route
+    def test_service_cible_non_declare_refuse(self):
+        from services.partenaires import PartenaireInconnu, resoudre_service
 
-        with patch.dict(os.environ, {"SERVICE_CIBLES_AUTORISEES": "facein-web"}):
-            self.assertTrue(route._service_cible_autorise("facein-web"))
-            self.assertFalse(route._service_cible_autorise("facein-mobile"))
+        self.assertEqual(resoudre_service(None), resoudre_service(""))
+        self.assertEqual(resoudre_service("novapay-demo"), "novapay-demo")
+        with self.assertRaises(PartenaireInconnu):
+            resoudre_service("facein-mobile")
 
     def test_authentification_rapport_d_une_autre_session_refusee(self):
         from routes import authenticate as route
