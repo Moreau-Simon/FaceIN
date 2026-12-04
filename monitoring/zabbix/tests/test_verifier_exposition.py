@@ -121,7 +121,7 @@ def test_main_usage_et_code_retour(monkeypatch, capsys):
     ("prod", ["docker-compose.yml", "docker-compose.prod.yml"]),
 ])
 def test_fichiers_compose_du_depot(mode, fichiers):
-    env = dict(os.environ, POSTGRES_PASSWORD="x", REPLICATION_PASSWORD="x",
+    env = dict(os.environ, POSTGRES_PASSWORD="x", REPLICATION_PASSWORD="x", APP_DB_PASSWORD="x",
                FACEIN_CHALLENGE_SECRET="x" * 32, MONITORING_DB_PASSWORD="x",
                JWT_SECRET_KEY="x", WEBAUTHN_RP_ID="x", WEBAUTHN_ORIGINS="https://x",
                POSTGRES_USER="x", POSTGRES_DB="x")

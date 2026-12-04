@@ -441,6 +441,37 @@ class TestStorePostgresIntegration(unittest.TestCase):
         with self.assertRaises(Exception):
             self.pg.save_partenaire("Invalide Majuscules", "X", [])
 
+    def test_postgres_partenaire_demo_recree_sur_volume_ancien(self):
+        # Volume antérieur à la migration : table vide (ou sans novapay-demo).
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+        neuf = store.PostgresStore(self.db_url)
+        try:
+            self.assertIsNotNone(neuf.get_partenaire("novapay-demo"))
+
+            # Une modification faite depuis le backoffice n'est pas écrasée.
+            neuf.save_partenaire("novapay-demo", "NovaPay modifié", ["https://nova.example"])
+            autre = store.PostgresStore(self.db_url)
+            try:
+                self.assertEqual(autre.get_partenaire("novapay-demo")["nom"], "NovaPay modifié")
+            finally:
+                autre.close()
+        finally:
+            # Les tests suivants attendent la version par défaut (recréée au besoin).
+            with self.pg.get_cursor() as cur:
+                cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+            neuf.close()
+
+    def test_postgres_partenaire_demo_jamais_recree_en_production(self):
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+        with patch.dict(os.environ, {"FACEIN_ENV": "production"}):
+            prod = store.PostgresStore(self.db_url)
+            try:
+                self.assertIsNone(prod.get_partenaire("novapay-demo"))
+            finally:
+                prod.close()
+
     def test_postgres_suppression_utilisateur_droit_a_l_effacement(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_efface", "111"))
         self.assertTrue(self.pg.create_user_with_engagement("pg_garde", "222"))
