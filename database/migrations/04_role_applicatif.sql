@@ -9,11 +9,14 @@
 -- À exécuter UNE FOIS, avec le superutilisateur, sur le nœud primaire Patroni,
 -- avant de redémarrer l'API avec APP_DB_PASSWORD (voir database/README.md) :
 --
---   docker compose exec -T pg-1 psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
---     -v ON_ERROR_STOP=1 -v app_user=facein_app -v app_password="$APP_DB_PASSWORD" \
---     -f - < database/04_role_applicatif.sql
+--   docker compose cp database/migrations/04_role_applicatif.sql pg-1:/tmp/04_role_applicatif.sql
+--   docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 \
+--     -U $POSTGRES_USER -d $POSTGRES_DB -v app_user=$APP_DB_USER \
+--     -v app_password=$APP_DB_PASSWORD -f /tmp/04_role_applicatif.sql'
 --
--- (remplacer pg-1 par le primaire courant : `docker compose exec pg-1 patronictl list`)
+-- (-h 127.0.0.1 : le socket local impose l'authentification peer.)
+-- (remplacer pg-1 par le primaire courant :
+--  `docker compose exec pg-1 patronictl -c /tmp/patroni.yml list`)
 
 \if :{?app_user}
 \else

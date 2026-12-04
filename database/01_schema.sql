@@ -262,7 +262,7 @@ VALUES ('005_backoffice_auth_events', 'Journal opérationnel des authentificatio
 ON CONFLICT (version) DO NOTHING;
 
 -- Le rôle applicatif est créé par database/patroni/post_bootstrap.sh, qui
--- exécute ce fichier sous ce rôle ; database/04_role_applicatif.sql migre
+-- exécute ce fichier sous ce rôle ; database/migrations/04_role_applicatif.sql migre
 -- les volumes existants.
 INSERT INTO schema_migrations (version, description)
 VALUES ('006_role_applicatif', 'Rôle applicatif sans privilège d''administration pour l''API')

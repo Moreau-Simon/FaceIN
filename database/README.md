@@ -69,10 +69,16 @@ primaire, **avant** de redémarrer l'API :
 
 ```powershell
 docker compose exec pg-1 patronictl -c /tmp/patroni.yml list   # repérer le Leader
-Get-Content database/04_role_applicatif.sql | docker compose exec -T pg-1 `
-  psql -U facein_user -d facein -v app_user=facein_app -v app_password=<APP_DB_PASSWORD>
+docker compose cp database/migrations/04_role_applicatif.sql pg-1:/tmp/04_role_applicatif.sql
+docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB -v app_user=$APP_DB_USER -v app_password=$APP_DB_PASSWORD -f /tmp/04_role_applicatif.sql'
 docker compose up -d --force-recreate api api-2
 ```
+
+Les variables sont lues dans l'environnement du conteneur (donc dans `.env`) :
+aucun mot de passe à taper. La connexion passe par `127.0.0.1` parce que le
+socket local exige l'authentification `peer` (utilisateur système `postgres`),
+qui refuse `facein_user`. Le fichier est copié dans le conteneur plutôt que
+transmis par un pipe : Windows PowerShell 5.1 réencoderait les accents.
 
 Le script est idempotent : il crée le rôle (ou met à jour son mot de passe) et
 lui transfère la base, le schéma `public` et les objets applicatifs. Il échoue
