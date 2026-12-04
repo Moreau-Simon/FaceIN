@@ -178,26 +178,6 @@ CREATE INDEX IF NOT EXISTS idx_tokens_expiration
     ON tokens_par_service(date_expiration);
 
 -- ------------------------------------------------------------
--- BLOC F : Registre des Sites Partenaires
--- ------------------------------------------------------------
--- Source de vérité du pont partenaire : un service_id autorisé (audience
--- JWT), ses origines navigateur (postMessage) et son statut. Les variables
--- d'environnement SERVICE_CIBLES_AUTORISEES / PARTNER_ORIGINS restent un
--- bootstrap de développement si la table est vide ou indisponible.
-CREATE TABLE IF NOT EXISTS partenaires (
-    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    service_id        VARCHAR(100) NOT NULL UNIQUE,
-    nom               VARCHAR(200) NOT NULL,
-    origines          TEXT[] NOT NULL DEFAULT '{}',
-    actif             BOOLEAN NOT NULL DEFAULT true,
-    date_creation     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    date_mise_a_jour TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_partenaires_actif
-    ON partenaires (actif);
-
--- ------------------------------------------------------------
 -- Index de métriques : l'API y conserve uniquement le SHA-256 du nonce brut,
 -- dont l'autorité et le cycle de vie restent sur le nœud gRPC.
 -- ------------------------------------------------------------
@@ -227,6 +207,30 @@ CREATE INDEX IF NOT EXISTS idx_cles_webauthn_utilisateur
     ON cles_webauthn(utilisateur_id) WHERE statut = 'actif';
 
 -- ------------------------------------------------------------
+-- BLOC F : Sites partenaires (intégration de la pop-up FaceIN)
+-- Un site déclaré ici peut ouvrir la pop-up ; le jeton n'est transmis qu'à
+-- ses origines, il est émis pour lui seul (audience = identifiant) et il le
+-- vérifie par POST /api/jetons/verifier.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS partenaires (
+    identifiant   VARCHAR(63) PRIMARY KEY
+                  CHECK (identifiant ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+    nom           VARCHAR(100) NOT NULL,
+    origines      TEXT[] NOT NULL DEFAULT '{}',
+    actif         BOOLEAN NOT NULL DEFAULT true,
+    date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Site de démonstration (partner-demo/ : backend server.py sur le port 3001,
+-- ou servi par l'API sur le port 8000). À retirer en production.
+-- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
+INSERT INTO partenaires (identifiant, nom, origines)
+VALUES ('novapay-demo', 'NovaPay (démonstration)',
+        ARRAY['http://localhost:3001', 'http://127.0.0.1:3001',
+              'http://localhost:8000', 'http://127.0.0.1:8000'])
+ON CONFLICT (identifiant) DO NOTHING;
+
+-- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -244,13 +248,13 @@ VALUES ('002_cles_webauthn', 'Passkeys WebAuthn (attestation matérielle, chanti
 ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
-VALUES ('003_utilisateur_email', 'Adresse e-mail unique et normalisée pour les nouveaux comptes')
+VALUES ('003_partenaires', 'Sites partenaires : origines autorisées et audience des jetons')
 ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
-VALUES ('004_backoffice_auth_events', 'Journal opérationnel des authentifications pour le backoffice')
+VALUES ('004_utilisateur_email', 'Adresse e-mail unique et normalisée pour les nouveaux comptes')
 ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
-VALUES ('005_partenaires', 'Registre des sites partenaires (service_id, origines, actif)')
+VALUES ('005_backoffice_auth_events', 'Journal opérationnel des authentifications pour le backoffice')
 ON CONFLICT (version) DO NOTHING;

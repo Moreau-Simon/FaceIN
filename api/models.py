@@ -18,6 +18,21 @@ USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$")
 SERVICE_CIBLE_REGEX = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 
+# Identifiant public d'un site partenaire (ex. « novapay-demo ») : minuscules,
+# chiffres et tirets, 2 à 63 caractères. Même règle que la table partenaires.
+PARTENAIRE_ID_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+
+
+def validate_partenaire_id(value: str) -> str:
+    """Valide l'identifiant public d'un site partenaire."""
+    cleaned = value.strip()
+    if not PARTENAIRE_ID_REGEX.match(cleaned):
+        raise ValueError(
+            "L'identifiant du site partenaire doit contenir de 2 à 63 caractères : "
+            "minuscules, chiffres ou tirets (sans tiret initial)."
+        )
+    return cleaned
+
 
 def validate_user_id_format(value: str) -> str:
     """Valide la taille et les caractères d'un identifiant utilisateur."""
@@ -92,6 +107,71 @@ class RegisterResponse(BaseModel):
 class DeleteAccountResponse(BaseModel):
     success: bool = Field(True, description="Statut de l'opération")
     message: str = Field(..., description="Message informatif pour le client")
+
+
+# =====================================================================
+# Modèles des sites partenaires
+# =====================================================================
+class PartenaireResponse(BaseModel):
+    identifiant: str = Field(..., description="Identifiant public du site partenaire")
+    nom: str = Field(..., description="Nom affiché à l'utilisateur dans la pop-up")
+    origines: List[str] = Field(..., description="Origines autorisées à recevoir le jeton")
+
+
+class TokenVerifyRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4096, description="Jeton reçu de la pop-up FaceIN")
+    service: str = Field(..., description="Identifiant du site partenaire qui vérifie le jeton")
+
+    @field_validator("service")
+    @classmethod
+    def check_service(cls, v: str) -> str:
+        return validate_partenaire_id(v)
+
+
+class TokenVerifyResponse(BaseModel):
+    valide: bool = Field(..., description="True si le jeton est authentique, valide et émis pour ce site")
+    user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur (si valide)")
+    expire_le: Optional[int] = Field(None, description="Expiration du jeton, timestamp Unix (si valide)")
+
+
+# =====================================================================
+# Modèles de révocation (Revoke)
+# =====================================================================
+class RevokeRequest(BaseModel):
+    user_id: str = Field(..., description="Identifiant de l'utilisateur dont l'engagement est révoqué")
+    raison: str = Field("", max_length=255, description="Motif de la révocation (facultatif)")
+
+    @field_validator("user_id")
+    @classmethod
+    def check_user_id(cls, v: str) -> str:
+        return validate_user_id_format(v)
+
+
+class RevokeResponse(BaseModel):
+    success: bool = Field(True, description="Statut de l'opération")
+    message: str = Field(..., description="Message informatif pour le client")
+
+
+# =====================================================================
+# Modèles Merkle (consensus des racines entre nœuds)
+# =====================================================================
+class RacineNoeud(BaseModel):
+    racine_hash: str = Field(..., description="Racine de Merkle SHA-256 (64 caractères hexadécimaux)")
+    nb_feuilles: int = Field(..., description="Nombre d'engagements actifs couverts par la racine")
+    calculee_le: Optional[str] = Field(None, description="Date du calcul (ISO 8601)")
+
+
+class MerkleConsensusResponse(BaseModel):
+    consensus: bool = Field(..., description="Tous les nœuds actifs publient la racine de référence")
+    quorum_atteint: bool = Field(..., description="Une majorité de nœuds publie la racine de référence")
+    racine_reference: str = Field(..., description="Racine calculée sur les engagements actifs du store")
+    nb_feuilles_reference: int = Field(..., description="Nombre d'engagements actifs de référence")
+    nb_noeuds: int = Field(..., description="Nombre de nœuds actifs comparés")
+    noeuds_concordants: List[str] = Field(default_factory=list, description="Nœuds à jour")
+    noeuds_divergents: List[str] = Field(default_factory=list, description="Nœuds en retard, sans racine ou divergents")
+    racines: Dict[str, Optional[RacineNoeud]] = Field(
+        default_factory=dict, description="Dernière racine publiée par chaque nœud actif"
+    )
 
 
 # =====================================================================
@@ -185,18 +265,33 @@ class AuthenticateRequest(BaseModel):
         None,
         description="Assertion WebAuthn (PublicKeyCredential JSON), obligatoire si le compte a une passkey",
     )
+    service_cible: Optional[str] = Field(
+        None,
+        description=(
+            "Identifiant du site partenaire qui a ouvert la pop-up FaceIN (celui passé à "
+            "/nonce?service=). Absent : connexion à l'espace FaceIN. Il devient l'audience du jeton."
+        ),
+    )
 
     @field_validator("user_id")
     @classmethod
     def check_user_id(cls, v: str) -> str:
         return validate_user_id_format(v)
 
+    @field_validator("service_cible")
+    @classmethod
+    def check_service_cible(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        return validate_partenaire_id(v)
+
     @field_validator("nonce")
     @classmethod
     def check_nonce(cls, v: str) -> str:
         cleaned = v.strip()
-        if not re.match(r"^[0-9a-fA-F]{32,64}$", cleaned):
-            raise ValueError("Le nonce doit être une chaîne hexadécimale valide de 32 à 64 caractères.")
+        # Même contrainte que la route /authenticate : nonce de 256 bits.
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", cleaned):
+            raise ValueError("Le nonce doit être une chaîne hexadécimale de 64 caractères.")
         return cleaned
 
     @field_validator("service_cible")

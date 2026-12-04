@@ -655,8 +655,10 @@ class TestAuthenticateLogic(unittest.TestCase):
     def test_auth_step1_malformed_nonce_rejected(self):
         from routes.authenticate import authenticate
 
-        # Nonce trop court (32 chars au lieu de 64 chars / 256 bits)
-        req = AuthenticateRequest(
+        # Nonce trop court (32 chars au lieu de 64 chars / 256 bits).
+        # Le modèle le refuse déjà ; model_construct contourne cette validation
+        # pour vérifier que la route garde son propre contrôle.
+        req = AuthenticateRequest.model_construct(
             user_id="user1",
             proof=self.VALID_PROOF,
             public_signals=["123456789", "16000000", "1", "2"],
@@ -667,6 +669,26 @@ class TestAuthenticateLogic(unittest.TestCase):
         self.assertFalse(res.success)
         self.assertEqual(res.reason, "Nonce malformé (attendu : 64 caractères hexadécimaux)")
         self.assertEqual(res.raison_refus, "Nonce malformé")
+
+    def test_modele_refuse_nonce_qui_n_a_pas_64_caracteres(self):
+        from pydantic import ValidationError
+
+        for nonce in ["0" * 32, "0" * 63, "0" * 65, "g" * 64]:
+            with self.subTest(longueur=len(nonce), nonce=nonce[:4]):
+                with self.assertRaises(ValidationError):
+                    AuthenticateRequest(
+                        user_id="user1",
+                        proof=self.VALID_PROOF,
+                        public_signals=["123456789", "16000000", "1", "2"],
+                        nonce=nonce,
+                    )
+        req = AuthenticateRequest(
+            user_id="user1",
+            proof=self.VALID_PROOF,
+            public_signals=["123456789", "16000000", "1", "2"],
+            nonce="aB" * 32,
+        )
+        self.assertEqual(req.nonce, "aB" * 32)
 
     def test_auth_fails_when_user_not_registered(self):
         from routes.authenticate import authenticate

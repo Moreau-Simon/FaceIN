@@ -1184,3 +1184,15 @@ video {
         opacity: 0.55;
     }
 }
+
+/* Site partenaire à l'origine de la demande de connexion (?service=…) */
+.partenaire-info {
+    margin-top: var(--space-xs);
+    padding: 10px 12px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-input);
+    background: var(--color-accent-wash);
+    color: var(--color-ink-2);
+    font-size: 14px;
+    line-height: 1.5;
+}

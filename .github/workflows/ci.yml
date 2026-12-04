@@ -553,7 +553,7 @@ jobs:
         env:
           STORE_BACKEND: postgres
           TEST_POSTGRES_URL: postgresql://facein_test:facein_test_password@127.0.0.1:5432/facein_test
-        run: python -m pytest api/tests/test_store_postgres.py -v
+        run: python -m pytest api/tests/test_store_postgres.py api/tests/test_merkle.py api/tests/test_historique_engagements.py -v
 
   # ---------------------------------------------------------------------------
   bd-persistance:

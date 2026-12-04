@@ -8,10 +8,12 @@ croisée entre sessions ou services différents.
 Règles de sécurité :
 - Génération via secrets.token_hex(32) → 256 bits d'entropie.
 - Durée de vie uniforme : DUREE_NONCE_SECONDES (défaut 60 s).
-- consommer() est atomique : vérifie propriétaire + expiry AVANT suppression.
-  Un nonce invalide (mauvais user, mauvais service, expiré) n'est PAS supprimé,
-  ce qui préserve l'entrée pour d'éventuels logs, mais empêche sa réutilisation
-  via le flag ``_en_cours_de_consommation``.
+- consommer() est atomique : le nonce est retiré du registre dès sa présentation,
+  puis propriétaire, service cible et expiration sont vérifiés sous verrou.
+  Toute présentation l'invalide, même refusée : un nonce n'a qu'une seule chance.
+- Le service cible présenté doit être IDENTIQUE à celui de l'émission (une valeur
+  vide n'est pas un joker) : un nonce émis pour un site ne peut pas ouvrir une
+  session sur un autre.
 """
 import secrets
 import time
@@ -76,7 +78,9 @@ class NonceStore:
 
             if proprietaire != utilisateur_id:
                 return False
-            if cible_enregistree and service_cible and cible_enregistree != service_cible:
+            # Égalité stricte : un nonce émis sans service ne peut pas être
+            # consommé pour un service donné, et inversement.
+            if cible_enregistree != (service_cible or ""):
                 return False
             if self._horloge() > expiration:
                 return False

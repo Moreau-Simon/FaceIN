@@ -10,15 +10,9 @@ const CONFIG = {
   // URL de base de l'API Gateway FaceIn
   API_BASE_URL: "http://localhost:8000/api",
 
-  // Service destinataire du jeton JWT (claim "aud"). Doit être déclaré et
-  // actif dans le registre `partenaires` (API admin) et, si
-  // STRICT_SERVICE_AUTH=true, autorisé pour l'utilisateur.
-  SERVICE_CIBLE: "facein-web",
-
-  // Repli local (API indisponible) : services acceptés en développement.
-  // En fonctionnement normal, la liste vient de GET /api/partners/config,
-  // alimentée par le registre `partenaires` en base.
-  SERVICES_AUTORISES: ["facein-web", "novapay-demo"],
+  // Site partenaire : il n'est pas fixé ici. La pop-up le lit dans l'URL
+  // (?service=<identifiant>) et le fait confirmer par l'API ; sans ce
+  // paramètre, la connexion concerne l'espace FaceIN (audience par défaut).
 
   // Facteur d'échelle pour convertir les descripteurs flottants face-api.js (-1..1) en entiers Circom
   SCALE_FACTOR: 10000,
@@ -55,9 +49,9 @@ const CONFIG = {
   // Mettre à false uniquement pour un environnement de test sans webcam.
   LIVENESS_ON_REGISTER: true,
 
-  // Origines des sites partenaires autorisés à recevoir le jeton de session
-  // quand ils ouvrent FaceIN en popup. Aucune autre origine ne le reçoit.
-  ORIGINES_PARTENAIRES: ["http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:8000", "http://127.0.0.1:8000"],
+  // Les origines autorisées à recevoir le jeton ne sont pas fixées ici : elles
+  // sont déclarées par chaque site partenaire auprès de l'API
+  // (GET /api/partenaires/{identifiant}, lu au chargement avec ?service=).
 };
 
 // Exposition sur l'objet global window pour les autres modules

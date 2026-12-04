@@ -36,8 +36,8 @@ const popupHtml = `<!doctype html>
 
       document.getElementById("btn-facein").addEventListener("click", () => {
         const url = new URL(FACEIN_CLIENT_URL);
-        url.searchParams.set("service_id", SERVICE_ID); // audience JWT
-        url.searchParams.set("origin", window.location.origin); // origine autorisée
+        url.searchParams.set("service", SERVICE_ID); // audience JWT
+        url.searchParams.set("mode", "login");
         popup = window.open(url.toString(), "facein-auth", "popup=yes,width=520,height=760");
       });
 
@@ -48,6 +48,7 @@ const popupHtml = `<!doctype html>
 
         const data = event.data || {};
         if (data.type !== "FACEIN_AUTH_SUCCESS" || !data.token) return;
+        if (data.service !== SERVICE_ID) return;
 
         // 2) Vérifier le jeton côté serveur (jamais dans le navigateur seul)
         const res = await fetch(\`\${PARTNER_API}/verify-token\`, {
@@ -123,23 +124,20 @@ curl -X POST http://localhost:8000/api/admin/partners \\
   -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "service_id": "maison-macaron",
+    "identifiant": "maison-macaron",
     "nom": "Maison Macaron",
     "origines": ["https://b2-gp25.kevinpecro.info"],
     "actif": true
   }'
 
-# Lister / désactiver un partenaire existant
+# Lister / désactiver un partenaire existant (?hard=true pour le supprimer)
 curl http://localhost:8000/api/admin/partners \\
   -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"
 curl -X DELETE http://localhost:8000/api/admin/partners/maison-macaron \\
   -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"`;
 
-const envExample = `# .env (API FaceIN) — bootstrap de développement uniquement.
-# En production, le registre "partenaires" en base est la source de vérité.
+const envExample = `# .env (API FaceIN)
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
-SERVICE_CIBLES_AUTORISEES=facein-web,novapay-demo
-PARTNER_ORIGINS=http://localhost:3001
 
 # .env (backend partenaire NovaPay)
 FACEIN_API_URL=http://localhost:8000/api
@@ -149,14 +147,13 @@ const integrationSteps = [
   {
     id: "declare-service",
     title: "1. Déclarer votre service",
-    searchTerms: "service_id audience registre admin partenaires origines",
+    searchTerms: "identifiant service audience registre admin partenaires origines",
     content: (
       <>
-        <p>Choisissez un <code>service_id</code> stable (ex. <code>maison-macaron</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré et actif. L’ajout se fait <strong>en une seule requête admin</strong>, sans modifier de fichier ni redémarrer l’API :</p>
+        <p>Choisissez un identifiant stable en minuscules (ex. <code>maison-macaron</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré et actif. L’ajout se fait <strong>en une seule requête admin</strong>, sans modifier de fichier ni redémarrer l’API :</p>
         <CodeBlock label="Administration — registre partenaires" code={adminRegistration} />
-        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/03_partenaires.sql</code>). <code>GET /api/partners/config?service_id=maison-macaron</code> ne renvoie alors que les origines autorisées pour ce service.</p>
-        <p className="callout callout--info"><strong>Bootstrap local.</strong> Si la base n’est pas disponible, les variables <code>SERVICE_CIBLES_AUTORISEES</code> et <code>PARTNER_ORIGINS</code> servent de repli de développement :</p>
-        <CodeBlock label=".env — repli local uniquement" code={envExample} />
+        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/03_partenaires.sql</code>). La popup lit <code>GET /api/partenaires/maison-macaron</code> pour connaître le nom du site et les origines autorisées à recevoir le jeton ; un site inconnu ou désactivé est refusé.</p>
+        <CodeBlock label=".env — configuration locale" code={envExample} />
         <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton via <code>postMessage</code> ; la décision d’ouvrir une session appartient au backend.</p>
       </>
     ),
@@ -164,13 +161,13 @@ const integrationSteps = [
   {
     id: "open-popup",
     title: "2. Ouvrir la popup FaceIN",
-    searchTerms: "window.open popup postMessage service_id",
+    searchTerms: "window.open popup postMessage service",
     content: (
       <>
-        <p>Depuis votre site, ouvrez la popup FaceIN en passant votre <code>service_id</code>. FaceIN effectue la capture, la preuve ZKP et le liveness ; votre site ne reçoit jamais la biométrie.</p>
+        <p>Depuis votre site, ouvrez la popup FaceIN avec <code>?service=&lt;identifiant&gt;</code>. Le jeton n’est envoyé par <code>postMessage</code> qu’aux origines déclarées pour ce site. FaceIN effectue la capture, la preuve ZKP et le liveness ; votre site ne reçoit jamais la biométrie.</p>
         <CodeBlock label="HTML / JavaScript — frontend partenaire" code={popupHtml} />
         <p className="callout callout--info"><strong>Permission caméra.</strong> Le navigateur la demande pour l’origine FaceIN dans la popup, pas pour l’origine du partenaire. Servez FaceIN en HTTPS (ou sur <code>localhost</code> en développement). Si vous intégrez FaceIN dans une <code>iframe</code> à la place, déléguez explicitement la caméra avec <code>allow="camera"</code> et autorisez son origine dans l’en-tête <code>Permissions-Policy</code>.</p>
-        <p className="callout callout--info"><strong>Contrôles côté réception.</strong> Vérifiez toujours <code>event.origin === "http://localhost:3000"</code> et <code>event.source === popup</code> avant d’utiliser le message.</p>
+        <p className="callout callout--info"><strong>Contrôles côté réception.</strong> Vérifiez toujours <code>event.origin === "http://localhost:3000"</code>, <code>event.source === popup</code> et <code>data.service</code> avant d’utiliser le message.</p>
       </>
     ),
   },
@@ -196,6 +193,7 @@ const integrationSteps = [
         <p>Endpoint : <code>POST /api/verify-token</code>. Corps : <code>{"{ token, service_id }"}</code>. Réponse :</p>
         <CodeBlock label="curl" code={endpointVerify} />
         <CodeBlock label="Réponse JSON" code={responseVerify} />
+        <p>Équivalent au format natif de l’API : <code>POST /api/jetons/verifier</code> avec <code>{"{ token, service }"}</code>, qui renvoie <code>{"{ valide, user_id, email, expire_le }"}</code>.</p>
         <p className="callout callout--warn"><strong>Échec fermé.</strong> Si <code>valid</code> est <code>false</code>, n’ouvrez pas de session. En cas d’erreur réseau, le SDK <code>facein_verify.py</code> renvoie aussi <code>valid=false</code>.</p>
       </>
     ),
@@ -246,7 +244,7 @@ export function IntegrationPage() {
             <div id="overview" className="docs-intro">
               <p className="lead-label">Vue d’ensemble</p>
               <h2>Le contrat du pont</h2>
-              <p><strong>Frontend partenaire</strong> : ouvre la popup FaceIN et reçoit <code>{"{ type: \"FACEIN_AUTH_SUCCESS\", token, user_id, service_id }"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
+              <p><strong>Frontend partenaire</strong> : ouvre la popup FaceIN et reçoit <code>{"{ type: \"FACEIN_AUTH_SUCCESS\", token, user_id, service }"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
             </div>
             {filteredSteps.length === 0 ? (
               <p className="empty-state" role="status">Aucune étape ne correspond à « {query} ».</p>

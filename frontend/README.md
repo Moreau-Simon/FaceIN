@@ -2,7 +2,7 @@
 
 Application multipage en React et TypeScript, construite avec Vite. Les entrées HTML conservent les URLs statiques; aucun routeur serveur n’est nécessaire.
 
-Le code du parcours biométrique et de l’espace client cloud est présent, mais leurs modules d’exécution `src/lib/facein/` sont absents de cet espace de travail et ignorés par Git. Les routes de connexion et d’espace affichent donc un état d’indisponibilité explicite au lieu de charger ces modules manquants. Le build Vite fonctionne, mais le contrôle TypeScript et les parcours réels ne sont pas validables tant que les modules ne sont pas fournis.
+Les modules d’exécution FaceIN (`src/lib/facein/`) sont présents et permettent de compiler le parcours cloud conservé dans `src/features/connection/ConnectionPage.tsx`. La route publique `/connexion.html` reste volontairement une démonstration sans capture ni authentification ; `/espace.html` reste indisponible. Le parcours bout en bout doit être validé derrière HTTPS/NGINX et avec le réseau FaceIN.
 
 ## Lancer l’application
 
@@ -26,8 +26,8 @@ Pour le backlog restant, les limites du prototype et les étapes détaillées de
 Pages servies :
 
 - `/` — accueil
-- `/connexion.html` — état d’indisponibilité de l’inscription et de la connexion (modules manquants)
-- `/espace.html` — état d’indisponibilité de l’espace client (modules manquants)
+- `/connexion.html` — démonstration sans capture ni authentification réelle
+- `/espace.html` — fonctionnalité non raccordée
 - `/comment-ca-marche.html` — explication du parcours prévu
 - `/integrer.html` — guide et exemples d’intégration
 - `/tarif.html` — offres provisoires
@@ -36,7 +36,7 @@ Pages servies :
 - `/conditions-generales.html` — statut provisoire des offres et conditions
 - `/mentions-legales.html` — mentions à compléter avant publication
 
-Le code du parcours conservé dans `src/features/connection/ConnectionPage.tsx` reprend l’interface prévue par la branche `capture_camera_photo` : analyse du visage dans le navigateur, coffre local, preuve Groth16 et API Gateway. Il n’est pas branché à la route tant que `src/lib/facein/` est absent. Aucun compte, accès caméra ou jeton n’est créé sur les routes d’indisponibilité.
+Le parcours cloud conservé dans `src/features/connection/ConnectionPage.tsx` inclut les modules de capture, coffre local, test de vie, preuve Groth16 et API Gateway. Il n’est pas branché à la route multipage, qui reste une démonstration. La route `/api` est relative par défaut pour fonctionner derrière le reverse proxy HTTPS ; une URL différente peut être définie avec `VITE_FACEIN_API_URL`. Les origines partenaires doivent être explicitement autorisées avec `VITE_FACEIN_PARTNER_ORIGINS` (liste d’origines séparées par des virgules).
 
 Pour tester la connexion, démarrer l’API de la branche `capture_camera_photo` (port 8000). Une autre adresse peut être fournie au build :
 

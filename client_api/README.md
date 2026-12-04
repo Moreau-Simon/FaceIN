@@ -11,21 +11,25 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 - La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
   Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
-- Le site partenaire ouvre la popup avec `?service_id=<service>` (ou `?service_cible=`).
-  Ce service doit être déclaré et actif dans le registre `partenaires` (table PostgreSQL,
-  gérée via `POST /api/admin/partners`) ; il devient l’audience `aud` du JWT.
-- La popup récupère `GET /api/partners/config?service_id=<service>` pour connaître les
-  origines autorisées à recevoir le jeton pour ce service précis. Si l’API est
-  momentanément indisponible, elle retombe sur `ORIGINES_PARTENAIRES` /
-  `SERVICES_AUTORISES` / `SERVICE_CIBLE` de `js/config.js` (repli de développement).
+- Le site partenaire ouvre la pop-up avec son identifiant : `?service=<identifiant>`
+  (ex. `http://localhost:3000/?service=novapay-demo&mode=login`). La pop-up lit son nom et ses
+  origines autorisées via `GET /api/partenaires/<identifiant>` ; un site non déclaré est refusé.
+- Le nonce, les défis de vie, le challenge de passkey et le jeton sont alors **liés à ce site** :
+  le jeton (audience = identifiant du site) n'est valable que pour lui.
 - Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
-  (`window.opener.postMessage`) avec `{ type: "FACEIN_AUTH_SUCCESS", token, user_id, service_id }`.
-  L’origine de `window.opener` est comparée à la liste autorisée ; un seul `postMessage` est envoyé,
-  avec un `targetOrigin` explicite. Jamais `"*"`.
-- Le backend partenaire doit vérifier le jeton via `POST /api/verify-token` (ou le SDK
-  `facein_verify.py` à la racine du dépôt). La vérification contrôle signature, audience,
-  expiration, révocation et autorisation du service. Le guide exécutable est dans
-  `frontend/src/pages/IntegrationPage.tsx`.
+  (`window.opener.postMessage`), **uniquement** vers les origines déclarées par ce site ; aucune
+  autre origine ne le reçoit.
+- Le message envoyé est `{ type: "FACEIN_AUTH_SUCCESS", token, user_id, service }`.
+- Le site vérifie ensuite le jeton depuis son serveur : `POST /api/jetons/verifier` avec
+  `{"token": "...", "service": "<identifiant>"}` renvoie `{"valide", "user_id", "email", "expire_le"}`.
+  Le format `POST /api/verify-token` (`{token, service_id}` → `{valid, user_id, email, ...}`)
+  reste accepté ; le SDK `facein_verify.py` à la racine du dépôt l'utilise.
+- Les sites partenaires sont déclarés dans la table `partenaires` (`database/01_schema.sql`),
+  gérée par l'API admin (`GET`/`POST /api/admin/partners` avec `{ identifiant, nom, origines,
+  actif }`, `DELETE /api/admin/partners/<identifiant>`). Le site de démonstration
+  `novapay-demo` (`partner-demo/`) y est inséré par défaut.
+- Sans `?service=`, la pop-up connecte à l'espace FaceIN : c'est seulement là que sont proposés
+  l'ajout d'une passkey et la suppression du compte.
 
 L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D du circuit ZKP.

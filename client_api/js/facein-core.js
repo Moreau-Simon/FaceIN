@@ -63,10 +63,10 @@ class FaceInCore {
         this.cameraRetryEnCours = false;
         // Minuteur de la démonstration du geste (centre → pastille).
         this.glyphTimer = null;
-        // Service partenaire demandé et config publique mise en cache.
-        this.serviceCible = null;
-        this._configPartenaire = null;
-        this._configPartenaireCle = null;
+        // Site partenaire qui a ouvert la pop-up (?service=<identifiant>), ou null
+        // pour une connexion à l'espace FaceIN. Renseigné par chargerPartenaire().
+        this.partenaire = null;
+        this.partenaireInvalide = false;
     }
 
     /**
@@ -122,6 +122,39 @@ class FaceInCore {
     }
 
     /**
+     * Lit ?service=<identifiant> et récupère auprès de l'API le nom et les
+     * origines autorisées du site partenaire. Un site inconnu bloque la connexion.
+     */
+    async chargerPartenaire() {
+        const identifiant = new URLSearchParams(window.location.search).get('service');
+        if (!identifiant) return;
+
+        try {
+            const reponse = await fetch(
+                `${window.CONFIG.API_BASE_URL}/partenaires/${encodeURIComponent(identifiant)}`,
+            );
+            if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+            this.partenaire = await reponse.json();
+            this.log(`[Partenaire] Connexion demandée par ${this.partenaire.nom}.`, 'success');
+            const bandeau = document.getElementById('partenaire-info');
+            if (bandeau) {
+                bandeau.textContent = `${this.partenaire.nom} vous demande de vous identifier avec FaceIN.`;
+                bandeau.hidden = false;
+            }
+        } catch (err) {
+            this.partenaireInvalide = true;
+            this.log(`[Partenaire] Site '${identifiant}' non reconnu : ${err.message}`, 'error');
+            // Affiché tout de suite, puis de nouveau par init() une fois la caméra prête
+            this.signalerPartenaireInvalide();
+        }
+    }
+
+    /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
+    signalerPartenaireInvalide() {
+        this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
+    }
+
+    /**
      * Initialise les composants matériels, cryptographiques et l'interface utilisateur
      */
     async init() {
@@ -140,6 +173,7 @@ class FaceInCore {
         this.setupTabs();
         this.setupButtons();
         this.setupValidationChamps();
+        await this.chargerPartenaire();
 
         // 2. Initialisation de la base IndexedDB locale
         try {
@@ -269,6 +303,11 @@ class FaceInCore {
                 bouton.classList.remove('loading');
                 bouton.removeAttribute('aria-busy');
             }
+        }
+
+        // Le message « caméra prête » ne doit pas masquer un site partenaire refusé
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
         }
     }
 
@@ -735,124 +774,6 @@ class FaceInCore {
     }
 
     /**
-     * Configuration publique du pont, mise en cache pour la session.
-     * Fournit les origines partenaires autorisées et les services acceptés.
-     */
-    async obtenirConfigPartenaire(serviceId = null) {
-      const cle = serviceId || "_global";
-      if (this._configPartenaire && this._configPartenaireCle === cle) {
-        return this._configPartenaire;
-      }
-      const url = new URL(`${window.CONFIG.API_BASE_URL}/partners/config`);
-      if (serviceId) url.searchParams.set("service_id", serviceId);
-      try {
-        const reponse = await fetch(url.toString());
-        if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
-        this._configPartenaire = await reponse.json();
-      } catch (e) {
-        console.warn("[FaceIN] Config partenaire indisponible, repli sur CONFIG local.", e);
-        const servicesRepli =
-          window.CONFIG.SERVICES_AUTORISES || [window.CONFIG.SERVICE_CIBLE];
-        const autorise = serviceId ? servicesRepli.includes(serviceId) : null;
-        this._configPartenaire = {
-          service_cible_defaut: window.CONFIG.SERVICE_CIBLE,
-          service_id: serviceId || null,
-          service_autorise: autorise,
-          service_cibles_autorisees: serviceId
-            ? autorise
-              ? [serviceId]
-              : []
-            : servicesRepli,
-          origines_partenaires: window.CONFIG.ORIGINES_PARTENAIRES || [],
-        };
-      }
-      this._configPartenaireCle = cle;
-      return this._configPartenaire;
-    }
-
-    /**
-     * Le site partenaire indique le service attendu dans l'URL de la popup
-     * (`?service_cible=...`, alias `service_id`). Une valeur non déclarée par
-     * l'API est refusée avant toute capture biométrique.
-     */
-    async resoudreServiceCible() {
-      const params = new URLSearchParams(window.location.search);
-      const demande = (
-        params.get("service_cible") ||
-        params.get("service_id") ||
-        window.CONFIG.SERVICE_CIBLE ||
-        ""
-      ).trim();
-      const config = await this.obtenirConfigPartenaire(demande);
-      if (config.service_autorise === false) {
-        throw new Error(`Service '${demande || "inconnu"}' inactif ou inconnu.`);
-      }
-      const autorises = Array.isArray(config.service_cibles_autorisees)
-        ? config.service_cibles_autorisees
-        : [];
-      if (!demande || !autorises.includes(demande)) {
-        throw new Error(`Service '${demande || "inconnu"}' non autorisé par l'API FaceIN.`);
-      }
-      this.serviceCible = demande;
-      this.log(`[Connexion] Service destinataire : ${demande}.`);
-      return demande;
-    }
-
-    /**
-     * Envoie le résultat à la fenêtre qui a ouvert la popup, uniquement si son
-     * origine figure dans la configuration de l'API. `location.origin` est
-     * lisible depuis une fenêtre cross-origin ; le referrer sert de repli.
-     */
-    async notifierPartenaire(message) {
-      if (!window.opener || window.opener.closed) return;
-      // Origine déclarée par le partenaire (`?origin=`), lue puis validée
-      // contre la liste autorisée. Le navigateur ne livre le message qu'à
-      // cette origine : une origine forgée ne permet pas de voler le jeton.
-      const params = new URLSearchParams(window.location.search);
-      let origine = (params.get("origin") || params.get("origine") || "").trim();
-      if (!origine) {
-        try {
-          origine = window.opener.location && window.opener.location.origin;
-        } catch (e) {
-          origine = null;
-        }
-      }
-      if (!origine || origine === "null") {
-        try {
-          origine = new URL(document.referrer).origin;
-        } catch (e) {
-          origine = null;
-        }
-      }
-      if (origine) {
-        try {
-          origine = new URL(origine).origin;
-        } catch (e) {
-          origine = null;
-        }
-      }
-
-      try {
-        const config = await this.obtenirConfigPartenaire(this.serviceCible);
-        const autorises = Array.isArray(config.origines_partenaires)
-          ? config.origines_partenaires
-          : [];
-        if (!origine || !autorises.includes(origine)) {
-          this.log(
-            `[Connexion] Origine partenaire '${origine || "inconnue"}' non autorisée : résultat non transmis.`,
-            "error",
-          );
-          return;
-        }
-        window.opener.postMessage(message, origine);
-        this.log(`[Connexion] Résultat transmis à ${origine}.`, "success");
-        window.setTimeout(() => window.close(), 1500);
-      } catch (erreur) {
-        console.warn("[Connexion] Notification du partenaire impossible :", erreur);
-      }
-    }
-
-    /**
     * Processus d'authentification biométrique Zero-Knowledge
     * 1. Récupération du vecteur de référence depuis IndexedDB
     * 2. Demande du nonce anti-rejeu et des défis de vie au serveur
@@ -865,6 +786,11 @@ class FaceInCore {
     async authenticate(email) {
         if (this.isProcessing) return;
 
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
+            return;
+        }
+
         const emailValide = this.validerConnexion();
         if (!emailValide) {
             this.updateStatus("❌ Adresse e-mail invalide : corrigez le champ signalé.", true, 'auth');
@@ -876,8 +802,6 @@ class FaceInCore {
         this.setProcessing(true, 'auth');
 
         try {
-          // Étape 0 : validation du service partenaire avant toute capture.
-          await this.resoudreServiceCible();
           // Étape 1 : Résolution du compte et du vecteur, conservés sur cet appareil.
           this.updateStatus(
             "Recherche du compte sur cet appareil...",
@@ -911,7 +835,11 @@ class FaceInCore {
           //  aléatoires et frais — le nonce vit 60 s, et le test de vie, la preuve
           //  et l'appel /authenticate doivent tenir dans cette fenêtre)
           this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
-          const nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          if (this.partenaire) {
+            // Nonce, défis et passkey liés au site partenaire
+            nonceUrl += `?service=${encodeURIComponent(this.partenaire.identifiant)}`;
+          }
           this.log(`[Connexion] GET ${nonceUrl}`);
 
           const nonceResp = await fetch(nonceUrl);
@@ -998,7 +926,7 @@ class FaceInCore {
           }
           const floatDist = Math.sqrt(floatDistSq);
           this.log(
-            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : 0.6000)`,
+            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : ${(Math.sqrt(window.CONFIG.DISTANCE_THRESHOLD) / window.CONFIG.SCALE_FACTOR).toFixed(4)})`,
           );
           this.log(`[Connexion] Preuve générée avec succès.`);
 
@@ -1033,9 +961,9 @@ class FaceInCore {
               proof: proof,
               public_signals: publicSignals,
               nonce: nonce,
-              service_cible: this.serviceCible || window.CONFIG.SERVICE_CIBLE,
               liveness: rapportLiveness,
               webauthn: assertionWebauthn,
+              service_cible: this.partenaire ? this.partenaire.identifiant : null,
             }),
           });
 
@@ -1056,8 +984,9 @@ class FaceInCore {
           }
 
           const authResult = await authResp.json();
+          // Le jeton n'est jamais journalisé : seul le résultat l'est.
           this.log(
-            `[Connexion] Réponse d'authentification: ${JSON.stringify(authResult)}`,
+            `[Connexion] Réponse d'authentification : authentifié=${authResult.authenticated === true}`,
           );
 
           if (
@@ -1072,20 +1001,40 @@ class FaceInCore {
               `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
             );
-            this.proposerPasskey(userId, authResult.token);
-            this.proposerSuppression(userId, authResult.token);
+            if (!this.partenaire) {
+              // Espace FaceIN : gestion du compte (passkey, suppression).
+              // Un jeton émis pour un site partenaire n'y donne pas accès.
+              this.proposerPasskey(userId, authResult.token);
+              this.proposerSuppression(userId, authResult.token);
+            }
 
-            // Transmission du jeton au site partenaire qui a ouvert la popup.
-            // L'origine de la fenêtre ouvrante est lue puis vérifiée contre la
-            // liste configurée : un seul postMessage, avec un targetOrigin
-            // explicite. Jamais "*" (qui livrerait le jeton à n'importe quel site).
-            if (token && window.opener && !window.opener.closed) {
-              this.notifierPartenaire({
-                type: "FACEIN_AUTH_SUCCESS",
-                token: token,
-                user_id: userId,
-                service_id: this.serviceCible || window.CONFIG.SERVICE_CIBLE,
-              });
+            // Transmission du jeton au site partenaire qui a ouvert la pop-up.
+            // targetOrigin explicite : le navigateur ne livre le message que si
+            // la fenêtre parente est réellement sur une origine déclarée par ce
+            // site auprès de FaceIN (jamais "*").
+            if (token && this.partenaire && window.opener && !window.opener.closed) {
+              try {
+                this.log(
+                  `[Connexion] Transmission du jeton à ${this.partenaire.nom} (origines déclarées)...`,
+                );
+                for (const origine of this.partenaire.origines) {
+                  window.opener.postMessage(
+                    {
+                      type: "FACEIN_AUTH_SUCCESS",
+                      token: token,
+                      user_id: userId,
+                      service: this.partenaire.identifiant,
+                    },
+                    origine,
+                  );
+                }
+                setTimeout(() => window.close(), 1500);
+              } catch (openerErr) {
+                console.warn(
+                  "[Connexion] Impossible de notifier window.opener:",
+                  openerErr,
+                );
+              }
             }
           } else {
             const raison =
