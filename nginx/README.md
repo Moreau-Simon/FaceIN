@@ -83,6 +83,7 @@ certificat public n'est généré par le dépôt.
 | `/` | Page d'accueil statique servie par NGINX |
 | `/api/` | HAProxy API interne sur `haproxy-api:8000` |
 | `/popup/` | Service existant `client_api:3000` |
+| `/backoffice/` | Backoffice servi par l'API (`haproxy-api:8000`), protégé par `BACKOFFICE_ADMIN_TOKEN` |
 | `/demo/` | Site partenaire de démonstration (`partner-demo/`), servi par NGINX |
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
 

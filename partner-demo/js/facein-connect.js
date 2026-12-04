@@ -12,14 +12,14 @@
  *
  * Configuration lue dans index.html (window.FACEIN_SERVICE_ID,
  * window.FACEIN_CLIENT_URL, window.PARTNER_API_URL).
- * - PARTNER_API_URL défini (démo servie par partner-demo/server.py, port 3001) :
+ * - PARTNER_API_URL défini (backend partenaire, ex. partner-demo/server.py) :
  *   le navigateur transmet le jeton au backend du site, qui appelle l'API
  *   FaceIN (POST /api/verify-token). C'est le schéma d'une vraie intégration.
- * - sinon (démo servie par l'API FaceIN elle-même, même origine) : le jeton
- *   est vérifié directement par POST /api/jetons/verifier.
+ * - sinon (démo servie par NGINX sur /demo/, même origine que l'API) : le
+ *   jeton est vérifié directement par POST /api/jetons/verifier.
  */
 (function () {
-  const FACEIN_POPUP_URL = window.FACEIN_CLIENT_URL || 'http://localhost:3000/';
+  const FACEIN_POPUP_URL = window.FACEIN_CLIENT_URL || new URL('/popup/', window.location.origin).href;
   const FACEIN_SERVICE = window.FACEIN_SERVICE_ID || 'novapay-demo';
   const PARTNER_API = window.PARTNER_API_URL || '';
   const FACEIN_API = '/api';
