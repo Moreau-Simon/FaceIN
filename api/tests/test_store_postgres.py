@@ -82,6 +82,47 @@ class TestStorePostgresUnit(unittest.TestCase):
             mock_cursor.execute.assert_called_with("SELECT 1;")
             mock_pool.putconn.assert_called_with(mock_conn)
 
+    def test_postgres_store_registration_inserts_normalized_email(self):
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = ("00000000-0000-0000-0000-000000000001",)
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_pool = Mock()
+        mock_pool.getconn.return_value = mock_conn
+
+        with patch.object(store, "psycopg2", Mock()), patch.object(
+            store, "pool", Mock(ThreadedConnectionPool=Mock(return_value=mock_pool))
+        ):
+            instance = store.PostgresStore()
+            self.assertTrue(
+                instance.create_user_with_engagement(
+                    "alice", "123456789", "Alice@Example.fr"
+                )
+            )
+
+        insert_sql, params = mock_cursor.execute.call_args_list[0].args
+        self.assertIn("INSERT INTO utilisateurs (nom, email)", insert_sql)
+        self.assertIn("ON CONFLICT DO NOTHING", insert_sql)
+        self.assertEqual(params, ("alice", "alice@example.fr"))
+
+    def test_postgres_store_user_exists_by_email_is_case_insensitive(self):
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (1,)
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        mock_pool = Mock()
+        mock_pool.getconn.return_value = mock_conn
+
+        with patch.object(store, "psycopg2", Mock()), patch.object(
+            store, "pool", Mock(ThreadedConnectionPool=Mock(return_value=mock_pool))
+        ):
+            instance = store.PostgresStore()
+            self.assertTrue(instance.user_exists_by_email("Alice@Example.fr"))
+
+        sql, params = mock_cursor.execute.call_args.args
+        self.assertIn("lower(email)", sql)
+        self.assertEqual(params, ("alice@example.fr",))
+
     def test_postgres_store_ping_failure(self):
         """Vérifie que ping() renvoie False en cas d'erreur de connexion."""
         mock_pool = Mock()
@@ -128,7 +169,7 @@ class TestStorePostgresUnit(unittest.TestCase):
             # 1. Insertion / Upsert utilisateur
             insert_user_sql = calls[0].args[0]
             self.assertIn("ON CONFLICT (nom) DO UPDATE", insert_user_sql)
-            self.assertEqual(calls[0].args[1], ("alice",))
+            self.assertEqual(calls[0].args[1], ("alice", None))
 
             # 2. Révocation des anciens engagements
             revoke_sql = calls[1].args[0]
@@ -262,6 +303,15 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.assertFalse(self.pg.create_user_with_engagement("pg_bob", "222"))
         # L'engagement initial n'est pas écrasé par la tentative en double
         self.assertEqual(self.pg.get_engagement("pg_bob")["commitment"], "111")
+
+    def test_postgres_email_est_persistant_et_unique_sans_casse(self):
+        self.assertTrue(
+            self.pg.create_user_with_engagement("pg_email", "333", "Alice@Example.fr")
+        )
+        self.assertTrue(self.pg.user_exists_by_email("alice@example.fr"))
+        self.assertFalse(
+            self.pg.create_user_with_engagement("pg_other_email", "444", "ALICE@example.fr")
+        )
 
     def test_postgres_inscriptions_concurrentes_meme_utilisateur(self):
         nb = 10

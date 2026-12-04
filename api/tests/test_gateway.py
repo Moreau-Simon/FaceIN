@@ -637,7 +637,20 @@ class TestAuthenticateLogic(unittest.TestCase):
         executes = []
         for i, cle in enumerate(defis):
             executes.append({"type": cle, "debut_ms": debut + i * 2000, "fin_ms": debut + i * 2000 + 900})
-        return {"expires_at": expires_at, "jeton": jeton, "defis": executes}
+        return {
+            "expires_at": expires_at,
+            "jeton": jeton,
+            "defis": executes,
+            "anti_spoof": {
+                "score": 0.82,
+                "texture": 0.74,
+                "profondeur": 0.68,
+                "mouvement": 0.85,
+                "ecran": 0.08,
+                "frames": 48,
+                "alertes": [],
+            },
+        }
 
     def test_auth_step1_malformed_nonce_rejected(self):
         from routes.authenticate import authenticate
@@ -834,6 +847,9 @@ class TestAuthenticateLogic(unittest.TestCase):
                 self.assertEqual(res.token, "eyJheader.payload.signature")
                 self.assertIsNone(res.reason)
                 self.assertEqual(res.message, "Authentification réussie")
+                self.assertEqual(
+                    mock_jwt.encode.call_args.args[0]["aud"], "facein-web"
+                )
         finally:
             jwt_manager.jwt = original_jwt
             os.environ.pop("MOCK_ZKP_VERIFICATION", None)
@@ -856,6 +872,35 @@ class TestAuthenticateLogic(unittest.TestCase):
         self.assertIn("authenticated", res.model_dump())
 
 
+    def test_requete_pydantic_invalide_est_auditee(self):
+        from fastapi.exceptions import RequestValidationError
+        from starlette.requests import Request
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/authenticate",
+                "client": ("127.0.0.1", 1234),
+                "headers": [],
+            }
+        )
+        exc = RequestValidationError(
+            [{"loc": ("body", "nonce"), "msg": "valeur invalide", "type": "value_error"}],
+            body={"user_id": "alice"},
+        )
+
+        response = asyncio.run(
+            api_main.validation_exception_handler(request, exc)
+        )
+
+        self.assertEqual(response.status_code, 422)
+        event = self.storage.list_authentication_events(limit=1)[0]
+        self.assertEqual(event["user_id"], "alice")
+        self.assertEqual(event["result"], "refuse")
+        self.assertIn("Requête invalide", event["reason"])
+
+
 class TestRegisterAndNonceRoutes(unittest.TestCase):
     """Tests des routes register et nonce."""
 
@@ -872,28 +917,68 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         from routes.register import register
 
         valid_commitment = "12345678901234567890"
-        req = RegisterRequest(user_id="new_user", commitment=valid_commitment)
+        req = RegisterRequest(
+            user_id="new_user", email=" New.User@Example.fr ", commitment=valid_commitment
+        )
         res = register(req)
         self.assertTrue(res.success)
         self.assertEqual(res.message, "Engagement enregistré")
         self.assertIsNotNone(self.storage.get_engagement("new_user"))
+        self.assertTrue(self.storage.user_exists_by_email("new.user@example.fr"))
 
     def test_register_conflict(self):
         from routes.register import register
 
         valid_commitment = "12345678901234567890"
-        req = RegisterRequest(user_id="duplicate_user", commitment=valid_commitment)
+        req = RegisterRequest(
+            user_id="duplicate_user",
+            email="duplicate@example.fr",
+            commitment=valid_commitment,
+        )
         register(req)
 
         with self.assertRaises(HTTPException) as ctx:
             register(req)
         self.assertEqual(ctx.exception.status_code, 409)
 
+    def test_register_refuses_email_already_used_by_another_user(self):
+        from routes.register import register
+
+        register(RegisterRequest(
+            user_id="first_user",
+            email="same@example.fr",
+            commitment="12345678901234567890",
+        ))
+        with self.assertRaises(HTTPException) as ctx:
+            register(RegisterRequest(
+                user_id="second_user",
+                email="SAME@example.fr",
+                commitment="12345678901234567890",
+            ))
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertFalse(self.storage.user_exists("second_user"))
+
+    def test_register_request_normalizes_and_validates_email(self):
+        request = RegisterRequest(
+            user_id="email_user",
+            email="  User@Example.fr ",
+            commitment="12345678901234567890",
+        )
+        self.assertEqual(request.email, "user@example.fr")
+        with self.assertRaises(ValueError):
+            RegisterRequest(
+                user_id="bad_email_user",
+                email="not-an-email",
+                commitment="12345678901234567890",
+            )
+
     def test_register_store_dependency_error(self):
         from routes.register import register
 
         with patch("routes.register.register_new_commitment", side_effect=RuntimeError("DB disconnected")):
-            req = RegisterRequest(user_id="alice_err", commitment="12345")
+            req = RegisterRequest(
+                user_id="alice_err", email="alice.err@example.fr", commitment="12345"
+            )
             with self.assertRaises(HTTPException) as ctx:
                 register(req)
             self.assertEqual(ctx.exception.status_code, 500)
@@ -903,7 +988,11 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         with patch("routes.register.propagate_commitment_to_nodes") as mock_prop:
             mock_prop.return_value = {"quorum": True, "majority": "3/3"}
-            req = RegisterRequest(user_id="new_user2", commitment="12345678901234567890")
+            req = RegisterRequest(
+                user_id="new_user2",
+                email="new.user2@example.fr",
+                commitment="12345678901234567890",
+            )
             res = register(req)
             self.assertTrue(res.success)
             mock_prop.assert_called_once_with("new_user2", "12345678901234567890")
@@ -912,7 +1001,11 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         from routes.register import register
 
         with patch("routes.register.propagate_commitment_to_nodes", side_effect=Exception("gRPC down")):
-            req = RegisterRequest(user_id="new_user3", commitment="12345678901234567890")
+            req = RegisterRequest(
+                user_id="new_user3",
+                email="new.user3@example.fr",
+                commitment="12345678901234567890",
+            )
             res = register(req)
             self.assertTrue(res.success)  # propagation non bloquante
 
@@ -1039,6 +1132,39 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
         allowed, retry_after = limiter.check_rate_limit("client-1", max_requests=3, window_seconds=60)
         self.assertFalse(allowed)
         self.assertGreater(retry_after, 0)
+
+    def test_x_forwarded_for_ignored_without_trusted_proxy(self):
+        from starlette.requests import Request
+
+        scope = {
+            "type": "http",
+            "client": ("203.0.113.7", 1234),
+            "headers": [(b"x-forwarded-for", b"198.51.100.9")],
+        }
+        request = Request(scope)
+        with patch.dict(
+            os.environ,
+            {"TRUST_PROXY_HEADERS": "false", "TRUSTED_PROXY_IPS": ""},
+        ):
+            self.assertEqual(rate_limiter.get_client_ip(request), "203.0.113.7")
+
+    def test_x_forwarded_for_uses_trusted_proxy_chain(self):
+        from starlette.requests import Request
+
+        scope = {
+            "type": "http",
+            "client": ("10.0.0.5", 1234),
+            "headers": [(b"x-forwarded-for", b"198.51.100.9, 10.0.0.5")],
+        }
+        request = Request(scope)
+        with patch.dict(
+            os.environ,
+            {
+                "TRUST_PROXY_HEADERS": "true",
+                "TRUSTED_PROXY_IPS": "10.0.0.5",
+            },
+        ):
+            self.assertEqual(rate_limiter.get_client_ip(request), "198.51.100.9")
 
     def test_cors_configuration(self):
         # Vérifie que le middleware CORS est bien configuré sur l'application FastAPI

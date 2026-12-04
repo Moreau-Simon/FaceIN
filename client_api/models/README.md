@@ -1,8 +1,13 @@
-# Placez les modèles face-api.js dans ce dossier :
-# - ssd_mobilenetv1_model-weights_manifest.json
-# - ssd_mobilenetv1_model-shard1
-# - face_landmark_68_model-weights_manifest.json
-# - face_landmark_68_model-shard1
-# - face_recognition_model-weights_manifest.json
-# - face_recognition_model-shard1
-# - face_recognition_model-shard2
+# Modèles du client FaceIN
+
+Ce dossier contient les modèles chargés localement par `client_api`.
+
+- `face_landmarker.task` : modèle MediaPipe Face Landmarker utilisé par le test
+  de vie pour estimer les points du visage, les blendshapes et la pose.
+- Les fichiers face-api.js (manifestes et shards SSD MobileNet, landmarks 68
+  points et reconnaissance faciale) sont à télécharger selon les instructions
+  de [`../README.md`](../README.md).
+
+Le modèle MediaPipe est déjà présent dans le dépôt. Le runtime JavaScript/WASM
+est chargé depuis le CDN configuré dans `js/config.js`; les images de la caméra
+restent traitées dans le navigateur et ne sont pas envoyées au CDN ni à l’API.

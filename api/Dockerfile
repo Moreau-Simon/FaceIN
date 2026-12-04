@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 
 # 3. Copie du code source de l'API Gateway
 COPY api/ /app
+COPY backoffice/ /app/backoffice/
 
 # 4. Copie des fichiers proto et génération du code gRPC
 COPY nodes/shared/proto/ /app/proto/

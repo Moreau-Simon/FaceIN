@@ -3,131 +3,211 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FaceIn — Authentification Biométrique</title>
-    <link rel="stylesheet" href="css/style.css">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Connexion FaceIN par preuve Zero-Knowledge : la caméra et le vecteur facial restent sur votre appareil.">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>FaceIN : vérification d’identité</title>
+    <script>document.documentElement.classList.add('js');</script>
+    <!-- Version des ressources locales : Safari peut garder d'anciens scripts en cache. -->
+    <link rel="stylesheet" href="css/style.css?v=20261203-12">
 </head>
 <body>
 
-<div class="app-container">
+<div class="page">
+    <main class="auth-card" id="main" aria-labelledby="facein-title">
 
-    <!-- En-tête -->
-    <header class="header">
-        <div class="logo-badge">🛡️ ZKP Biometrics</div>
-        <h1>FaceIn — Authentification Biométrique</h1>
-        <p class="subtitle">Vérification d'identité à divulgation nulle de connaissance</p>
-    </header>
+        <!-- En-tête de la carte : marque + garantie -->
+        <header class="auth-card__head">
+            <span class="brand">
+                <svg class="brand-mark" viewBox="56 30 281 317" aria-hidden="true" focusable="false">
+                    <path d="M190 37L256 73L125 150V224L192 264L128 301L63 264V109Z" />
+                    <path d="M266 80L330 116V267L203 340L139 303L270 228V152L205 115Z" />
+                </svg>
+                <b>FaceIN</b>
+            </span>
+        </header>
 
-    <!-- Site partenaire qui a ouvert la pop-up (?service=...), rempli par facein-core.js -->
-    <p id="partenaire-info" class="partenaire-info" role="status" hidden></p>
+        <!-- Accroche -->
+        <div class="auth-card__intro">
+            <h1 id="facein-title">Confirmez votre visage</h1>
+            <p class="auth-card__lead">
+                Votre visage reste sur cet appareil ; identifiant, e-mail et empreinte cryptographique sont transmis à FaceIN.
+            </p>
+            <!-- Site partenaire qui a ouvert la pop-up (?service=...), rempli par facein-core.js -->
+            <p id="partenaire-info" class="partenaire-info" role="status" hidden></p>
+        </div>
 
-    <!-- Carte Principale -->
-    <main class="main-card">
-        <!-- Barre de navigation des onglets -->
-        <nav class="tabs-nav" role="tablist">
-            <button class="tab-button active" data-tab="register" id="tab-btn-register" role="tab" aria-selected="true" aria-controls="tab-register">
-                📝 Inscription
+        <!-- Sélecteur Inscription / Connexion -->
+        <nav class="segmented" role="tablist" aria-label="Mode d’authentification">
+            <button class="tab-button active" data-tab="register" id="tab-btn-register" role="tab"
+                    aria-selected="true" aria-controls="tab-register" type="button">
+                Inscription
             </button>
-            <button class="tab-button" data-tab="auth" id="tab-btn-auth" role="tab" aria-selected="false" aria-controls="tab-auth">
-                🔐 Connexion
+            <button class="tab-button" data-tab="auth" id="tab-btn-auth" role="tab"
+                    aria-selected="false" aria-controls="tab-auth" type="button">
+                Connexion
             </button>
         </nav>
 
-        <!-- Section 1 : Inscription -->
+        <!-- ==================== Inscription ==================== -->
         <section id="tab-register" class="tab-content active" role="tabpanel" aria-labelledby="tab-btn-register">
-            <div class="form-group">
-                <label for="user-id-register" class="form-label">Identifiant (pseudo) :</label>
-                <input type="text" id="user-id-register" class="form-input" placeholder="Ex: alice_92" autocomplete="off" required>
-                <p class="form-hint">Votre pseudo servira d'identifiant public sur le réseau décentralisé.</p>
+
+            <div class="scanner" id="scanner-register">
+                <div class="scanner__stage">
+                    <span class="scanner__ring" aria-hidden="true"></span>
+                    <span class="scanner__ring scanner__ring--lit" aria-hidden="true"></span>
+                    <span class="scanner__sweep" aria-hidden="true"></span>
+                    <div class="scanner__medallion">
+                        <video id="video-register" class="scanner__video" autoplay playsinline muted
+                               aria-label="Aperçu de votre caméra, traité uniquement sur cet appareil"></video>
+                        <!-- Maillage 3D léger : points et traits posés sur le visage. -->
+                        <canvas class="scanner__mesh" id="mesh-register" aria-hidden="true"></canvas>
+                        <div class="scanner__placeholder" aria-hidden="true">
+                            <svg class="face-glyph" viewBox="0 0 96 96" fill="none" stroke="currentColor"
+                                 stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M8 28V22a14 14 0 0 1 14-14h6M68 8h6a14 14 0 0 1 14 14v6M88 68v6a14 14 0 0 1-14 14h-6M28 88h-6A14 14 0 0 1 8 74v-6" />
+                                <g class="glyph-eyes">
+                                    <path d="M34 38v8M62 38v8" />
+                                </g>
+                                <path d="M48 36v18h-5" />
+                                <path d="M36 66q12 3 24 0" />
+                            </svg>
+                        </div>
+                    </div>
+                    <!-- Glyphe « Face ID » animé pendant les défis (rempli par face-glyph.js).
+                         Posé sur le bord du cercle, il ne masque pas le visage. -->
+                    <div class="scanner__glyph" id="glyph-register" aria-hidden="true" hidden></div>
+                </div>
+                <div class="scanner__instruction">
+                    <span class="scanner__counter" id="counter-register">En attente</span>
+                    <p class="scanner__title" id="instruction-register">Saisissez vos informations pour continuer.</p>
+                    <button id="btn-retry-camera-register" class="btn-secondary camera-retry" type="button" hidden>
+                        Réessayer la caméra
+                    </button>
+                </div>
             </div>
 
-            <!-- Flux Webcam & Canvas d'overlay -->
-            <div class="video-wrapper">
-                <video id="video-register" class="video-element" autoplay playsinline muted></video>
-                <canvas id="canvas-register" style="display: none;"></canvas>
-                <div class="face-guide-overlay" aria-hidden="true"></div>
-            </div>
+            <div class="auth-form">
+                <div class="field">
+                    <label for="user-id-register">Identifiant public</label>
+                    <input type="text" id="user-id-register" name="user-id-register" placeholder="Ex : alice_92"
+                           autocomplete="username" autocapitalize="off" spellcheck="false"
+                           minlength="3" maxlength="64" pattern="[A-Za-z0-9_\-]{3,64}"
+                           aria-describedby="user-id-register-hint" required>
+                    <small id="user-id-register-hint" aria-live="polite">3 à 64 caractères : lettres, chiffres, - ou _.</small>
+                </div>
 
-            <!-- Consentement explicite (RGPD, article 9 : données biométriques) -->
-            <div class="form-group consentement">
-                <input type="checkbox" id="consent-register">
-                <label for="consent-register">
-                    J'accepte que mon visage soit analysé sur cet appareil pour créer mon identifiant FaceIN.
-                    Le vecteur facial reste sur cet appareil ; seul un engagement cryptographique est envoyé
-                    au serveur. Je peux supprimer mon compte et ces données à tout moment après connexion.
+                <div class="field">
+                    <label for="email-register">Adresse e-mail</label>
+                    <input type="email" id="email-register" name="email-register" placeholder="vous@exemple.fr"
+                           autocomplete="email" autocapitalize="off" spellcheck="false"
+                           aria-describedby="email-register-hint" required>
+                    <small id="email-register-hint" aria-live="polite">Adresse enregistrée dans FaceIN et sur cet appareil.</small>
+                </div>
+
+                <label class="checkbox">
+                    <input type="checkbox" id="consent-register">
+                    <span>
+                        J’accepte le test anti-photo sur cet appareil. Identifiant, e-mail et empreinte cryptographique
+                        sont envoyés à FaceIN ; le vecteur reste local.
+                    </span>
                 </label>
-            </div>
 
-            <button id="btn-register" class="btn-primary" type="button">
-                📸 S'inscrire (Capturer & Enregistrer)
-            </button>
-
-            <!-- Zone de statut Inscription -->
-            <div id="status-register" class="status-box status-info" role="status">
-                En attente du démarrage de la caméra...
+                <button id="btn-register" class="btn-primary" type="button">
+                    Créer un compte
+                </button>
+                <div id="status-register" class="status-box status-info" role="status">
+                    Saisissez identifiant et e-mail, acceptez l’analyse, puis créez le compte.
+                </div>
             </div>
         </section>
 
-        <!-- Section 2 : Connexion -->
+        <!-- ==================== Connexion ==================== -->
         <section id="tab-auth" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-auth">
-            <div class="form-group">
-                <label for="user-id-auth" class="form-label">Identifiant (pseudo) :</label>
-                <input type="text" id="user-id-auth" class="form-input" placeholder="Ex: alice_92" autocomplete="off" required>
-                <p class="form-hint">Entrez le pseudo utilisé lors de votre inscription sur cet appareil.</p>
+
+            <div class="scanner" id="scanner-auth">
+                <div class="scanner__stage">
+                    <span class="scanner__ring" aria-hidden="true"></span>
+                    <span class="scanner__ring scanner__ring--lit" aria-hidden="true"></span>
+                    <span class="scanner__sweep" aria-hidden="true"></span>
+                    <div class="scanner__medallion">
+                        <video id="video-auth" class="scanner__video" autoplay playsinline muted
+                               aria-label="Aperçu de votre caméra, traité uniquement sur cet appareil"></video>
+                        <!-- Maillage 3D léger : points et traits posés sur le visage. -->
+                        <canvas class="scanner__mesh" id="mesh-auth" aria-hidden="true"></canvas>
+                        <div class="scanner__placeholder" aria-hidden="true">
+                            <svg class="face-glyph" viewBox="0 0 96 96" fill="none" stroke="currentColor"
+                                 stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M8 28V22a14 14 0 0 1 14-14h6M68 8h6a14 14 0 0 1 14 14v6M88 68v6a14 14 0 0 1-14 14h-6M28 88h-6A14 14 0 0 1 8 74v-6" />
+                                <g class="glyph-eyes">
+                                    <path d="M34 38v8M62 38v8" />
+                                </g>
+                                <path d="M48 36v18h-5" />
+                                <path d="M36 66q12 3 24 0" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="scanner__glyph" id="glyph-auth" aria-hidden="true" hidden></div>
+                </div>
+                <div class="scanner__instruction">
+                    <span class="scanner__counter" id="counter-auth">En attente</span>
+                    <p class="scanner__title" id="instruction-auth">Saisissez votre e-mail pour commencer</p>
+                    <button id="btn-retry-camera-auth" class="btn-secondary camera-retry" type="button" hidden>
+                        Réessayer la caméra
+                    </button>
+                </div>
             </div>
 
-            <!-- Processus d'authentification biométrique Zero-Knowledge -->
-            <p class="form-hint">
-                Le processus d'authentification utilise la technologie Zero-Knowledge (ZKP) pour prouver votre identité sans révéler votre visage.
-            </p>
+            <div class="auth-form">
+                <div class="field">
+                    <label for="email-auth">Adresse e-mail</label>
+                    <input type="email" id="email-auth" name="email-auth" placeholder="vous@exemple.fr"
+                           autocomplete="email" autocapitalize="off" spellcheck="false"
+                           aria-describedby="email-auth-hint" required>
+                    <small id="email-auth-hint" aria-live="polite">Adresse enregistrée dans FaceIN et sur cet appareil ; le vecteur reste local.</small>
+                </div>
 
-            <!-- Flux Webcam & Canvas d'overlay -->
-            <div class="video-wrapper">
-                <video id="video-auth" class="video-element" autoplay playsinline muted></video>
-                <canvas id="canvas-auth" style="display: none;"></canvas>
-                <div class="face-guide-overlay" aria-hidden="true"></div>
-            </div>
+                <button id="btn-auth" class="btn-primary" type="button">
+                    Se connecter avec FaceIN
+                </button>
 
-            <button id="btn-auth" class="btn-primary" type="button">
-                🛡️ Se connecter (Prouver avec ZKP)
-            </button>
+                <!-- Proposé après une connexion réussie : la passkey devient ensuite obligatoire -->
+                <button id="btn-passkey" class="btn-secondary" type="button" hidden>
+                    Associer une passkey
+                </button>
 
-            <!-- Proposé après une connexion réussie : la passkey devient ensuite obligatoire -->
-            <button id="btn-passkey" class="btn-primary" type="button" hidden>
-                🔑 Associer une passkey à ce compte
-            </button>
-
-            <!-- Proposé après une connexion réussie : droit à l'effacement (RGPD, article 17) -->
-            <button id="btn-supprimer-compte" class="btn-danger" type="button" hidden>
-                🗑️ Supprimer mon compte et mes données
-            </button>
-
-            <!-- Zone de statut Connexion -->
-            <div id="status-auth" class="status-box status-info" role="status">
-                Prêt pour l'authentification.
+                <!-- Proposé après une connexion réussie : droit à l'effacement (RGPD, article 17) -->
+                <button id="btn-supprimer-compte" class="btn-danger" type="button" hidden
+                        aria-label="Supprimer mon compte et mes données">
+                    Supprimer mon compte
+                </button>
+                <div id="status-auth" class="status-box status-info" role="status">
+                    Saisissez l’adresse e-mail utilisée lors de l’inscription sur cet appareil, puis cliquez sur « Se connecter ».
+                </div>
             </div>
         </section>
+
+        <!-- Journal technique repliable : équivalent du tech-log du site FaceIN -->
+        <details class="tech-log">
+            <summary>
+                <span class="tech-log__label">Journal technique</span>
+                <span class="tech-log__count" id="log-count">0</span>
+            </summary>
+            <div class="tech-log__bar">
+                <span>Événements de cette session</span>
+                <button id="btn-clear-logs" class="text-button" type="button">Effacer</button>
+            </div>
+            <div id="debug-logs" class="tech-log__list" role="log" aria-label="Journal d’activité FaceIN">
+                <div class="log-entry log-info">[Système] Client FaceIN 2026.12.04-02 · chargement des bibliothèques…</div>
+            </div>
+        </details>
+
     </main>
-
-    <!-- Console de débogage et logs -->
-    <aside class="debug-section" aria-label="Journal d'activité">
-        <div class="debug-header">
-            <span>Journal d'activité & Débogage</span>
-            <button id="btn-clear-logs" class="btn-small" type="button" title="Vider le journal">Effacer</button>
-        </div>
-        <div id="debug-logs" class="debug-logs-container">
-            <div class="log-entry log-info">[Système] Chargement des bibliothèques cryptographiques...</div>
-        </div>
-    </aside>
-
-    <!-- Note de confidentialité -->
-    <footer class="security-note">
-        🔒 <strong>Confidentialité garantie :</strong> Le vecteur facial et la caméra restent confinés dans votre navigateur.
-        Seule la preuve mathématique Zero-Knowledge (Groth16) est transmise au réseau.
-    </footer>
-
 </div>
 
-<!-- 1. Bibliothèque de détection et reconnaissance faciale -->
+<!-- 1. Bibliothèque de détection et reconnaissance faciale (descripteur 128D du circuit ZKP) -->
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 
 <!-- 2. Bibliothèque de génération de preuves Zero-Knowledge (Groth16 / snarkjs) -->
@@ -141,13 +221,18 @@
 </script>
 
 <!-- 4. Modules applicatifs FaceIn (dans l'ordre strict des dépendances) -->
-<script src="js/config.js"></script>
-<script src="js/storage.js"></script>
-<script src="js/face-capture.js"></script>
-<script src="js/zkp-engine.js"></script>
-<script src="js/liveness.js"></script>
-<script src="js/passkey.js"></script>
-<script src="js/facein-core.js"></script>
+<!-- Les ?v=… forcent Safari à recharger les scripts après une mise à jour. -->
+<script src="js/config.js?v=20261204-02"></script>
+<script src="js/storage.js?v=20261203-9"></script>
+<script src="js/face-capture.js?v=20261204-02"></script>
+<script src="js/zkp-engine.js?v=20261203-8"></script>
+<script src="js/face-mesh.js?v=20261203-8"></script>
+<script src="js/face-overlay.js?v=20261203-8"></script>
+<script src="js/anti-spoof.js?v=20261203-12"></script>
+<script src="js/liveness.js?v=20261203-12"></script>
+<script src="js/face-glyph.js?v=20261203-12"></script>
+<script src="js/passkey.js?v=20261203-8"></script>
+<script src="js/facein-core.js?v=20261204-02"></script>
 
 </body>
 </html>

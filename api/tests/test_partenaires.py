@@ -32,6 +32,8 @@ NONCE = "1111111111111111111111111111111122222222222222222222222222222222"
 PARTENAIRE = "novapay-demo"
 PREUVE = {"pi_a": ["1", "2"], "pi_b": [["1", "2"], ["3", "4"]], "pi_c": ["1", "2"]}
 CONSENSUS_OK = {"consensus": True, "majority": "3/3", "reason": ""}
+# Mesures anti-falsification d'un visage réel (exigées par la vérification de présence)
+ANTI_SPOOF = {"score": 0.82, "texture": 0.74, "profondeur": 0.68, "mouvement": 0.85, "ecran": 0.08, "frames": 48, "alertes": []}
 
 
 def signaux(nonce=NONCE, engagement="123456789"):
@@ -46,7 +48,9 @@ def rapport(user_id, service, nonce=NONCE):
         {"type": cle, "debut_ms": 1_700_000_000_000 + i * 2500, "fin_ms": 1_700_000_000_000 + i * 2500 + 1200}
         for i, cle in enumerate(defis)
     ]
-    return LivenessReport(expires_at=expires_at, jeton=jeton, defis=executes).model_dump()
+    return LivenessReport(
+        expires_at=expires_at, jeton=jeton, defis=executes, anti_spoof=ANTI_SPOOF
+    ).model_dump()
 
 
 class Base(unittest.TestCase):

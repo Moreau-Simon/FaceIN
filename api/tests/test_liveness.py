@@ -21,12 +21,27 @@ API_DIR = os.path.dirname(CURRENT_DIR)
 if API_DIR not in sys.path:
     sys.path.insert(0, API_DIR)
 
-from models import AuthenticateRequest, LivenessReport  # noqa: E402
+from models import AntiSpoofReport, AuthenticateRequest, LivenessReport  # noqa: E402
 from services import challenge_secret, liveness, rate_limiter, store  # noqa: E402
 
 SECRET_TEST = "secret-de-test-des-challenges-facein-0123456789"
 NONCE_1 = "1111111111111111111111111111111122222222222222222222222222222222"
 NONCE_2 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+
+def anti_spoof_valide(**overrides):
+    """Mesures anti-falsification d'un visage réel filmé."""
+    valeurs = {
+        "score": 0.82,
+        "texture": 0.74,
+        "profondeur": 0.68,
+        "mouvement": 0.85,
+        "ecran": 0.08,
+        "frames": 48,
+        "alertes": [],
+    }
+    valeurs.update(overrides)
+    return AntiSpoofReport(**valeurs)
 
 
 def rapport_conforme(user_id, nonce, expires_at=None, defis=None, jeton=None, debut=1_700_000_000_000):
@@ -36,7 +51,12 @@ def rapport_conforme(user_id, nonce, expires_at=None, defis=None, jeton=None, de
     executes = []
     for i, cle in enumerate(defis if defis is not None else attendus):
         executes.append({"type": cle, "debut_ms": debut + i * 2500, "fin_ms": debut + i * 2500 + 1200})
-    return LivenessReport(expires_at=expires_at, jeton=jeton or jeton_serveur, defis=executes)
+    return LivenessReport(
+        expires_at=expires_at,
+        jeton=jeton or jeton_serveur,
+        defis=executes,
+        anti_spoof=anti_spoof_valide(),
+    )
 
 
 class BaseLiveness(unittest.TestCase):
@@ -165,6 +185,15 @@ class TestVerificationRapport(BaseLiveness):
         rapport.defis[0].fin_ms = rapport.defis[0].debut_ms + 10  # 10 ms : impossible
         self.assertFalse(liveness.verifier_rapport("alice", NONCE_1, rapport)[0])
         rapport = rapport_conforme("alice", NONCE_1)
+        rapport.defis[0].fin_ms = (
+            rapport.defis[0].debut_ms + liveness.DUREE_MAX_DEFI_MS
+        )
+        rapport.defis[1].debut_ms = rapport.defis[0].fin_ms + 1000
+        rapport.defis[1].fin_ms = rapport.defis[1].debut_ms + 1200
+        rapport.defis[2].debut_ms = rapport.defis[1].fin_ms + 1000
+        rapport.defis[2].fin_ms = rapport.defis[2].debut_ms + 1200
+        self.assertTrue(liveness.verifier_rapport("alice", NONCE_1, rapport)[0])
+        rapport = rapport_conforme("alice", NONCE_1)
         rapport.defis[0].fin_ms = rapport.defis[0].debut_ms + liveness.DUREE_MAX_DEFI_MS + 1
         self.assertFalse(liveness.verifier_rapport("alice", NONCE_1, rapport)[0])
 
@@ -178,10 +207,11 @@ class TestVerificationRapport(BaseLiveness):
 
     def test_contournement_simule_cote_frontend_limite_documentee(self):
         """
-        LIMITE CONNUE : un client modifié qui n'exécute aucun défi mais recopie la
-        réponse de /api/nonce produit un rapport accepté. Le contrôle B garantit
-        l'association à la session, pas l'exécution réelle devant la caméra.
-        La garantie serveur repose sur la passkey (voir test_webauthn.py).
+        LIMITE CONNUE : un client modifié qui recopie la réponse de /api/nonce et
+        fabrique des scores anti-falsification plausibles produit un rapport accepté.
+        Le contrôle B garantit l'association à la session, pas l'exécution réelle
+        devant la caméra. La garantie serveur repose sur la passkey
+        (voir test_webauthn.py).
         """
         expires_at = int(time.time()) + 60
         defis, jeton = liveness.preparer_defis("alice", NONCE_1, expires_at)  # = réponse /nonce
@@ -192,8 +222,79 @@ class TestVerificationRapport(BaseLiveness):
                 {"type": d, "debut_ms": 1000 * i * 3, "fin_ms": 1000 * i * 3 + 500}
                 for i, d in enumerate(defis)
             ],
+            anti_spoof=anti_spoof_valide(),
         )
         self.assertTrue(liveness.verifier_rapport("alice", NONCE_1, forge)[0])
+
+    def test_mesures_anti_falsification_obligatoires(self):
+        attendus = liveness.deriver_defis("alice", NONCE_1)
+        rapport = rapport_conforme("alice", NONCE_1, defis=attendus)
+        rapport.anti_spoof = None
+        ok, raison = liveness.verifier_rapport("alice", NONCE_1, rapport)
+        self.assertFalse(ok)
+        self.assertIn("anti-falsification", raison)
+
+    def test_photo_ou_ecran_refuse_par_les_scores(self):
+        attendus = liveness.deriver_defis("alice", NONCE_1)
+        for surcharge, extrait in (
+            ({"score": 0.12}, "non naturel"),
+            ({"ecran": 0.97}, "Écran"),
+            ({"texture": 0.04}, "Texture"),
+            ({"profondeur": 0.05}, "Relief facial"),
+            ({"frames": 4}, "Trop peu"),
+        ):
+            rapport = rapport_conforme("alice", NONCE_1, defis=attendus)
+            rapport.anti_spoof = anti_spoof_valide(**surcharge)
+            ok, raison = liveness.verifier_rapport("alice", NONCE_1, rapport)
+            self.assertFalse(ok, surcharge)
+            self.assertIn(extrait, raison)
+
+    def test_six_defis_dont_gauche_droite_et_trois_tires(self):
+        self.assertIn("look_up", liveness.DEFIS_DISPONIBLES)
+        self.assertIn("look_down", liveness.DEFIS_DISPONIBLES)
+        self.assertIn("turn_left", liveness.DEFIS_DISPONIBLES)
+        self.assertIn("turn_right", liveness.DEFIS_DISPONIBLES)
+        self.assertEqual(liveness.NOMBRE_DEFIS, 3)
+        self.assertEqual(
+            set(liveness.DEFIS_DISPONIBLES),
+            {
+                "blink",
+                "turn_left",
+                "turn_right",
+                "smile",
+                "look_up",
+                "look_down",
+            },
+        )
+        tirages = [
+            set(liveness.deriver_defis("alice", f"{i:064x}")) for i in range(400)
+        ]
+        tous = set().union(*tirages)
+        self.assertEqual(tous, set(liveness.DEFIS_DISPONIBLES))
+        self.assertTrue(all(len(tirage) == liveness.NOMBRE_DEFIS for tirage in tirages))
+        self.assertTrue(
+            all(
+                {"turn_left", "turn_right", "look_up", "look_down"} & tirage
+                for tirage in tirages
+            )
+        )
+
+    def test_yaw_exige_un_relief_plus_fort(self):
+        nonce = next(
+            f"{i:064x}"
+            for i in range(400)
+            if {"turn_left", "turn_right"}
+            & set(liveness.deriver_defis("alice", f"{i:064x}"))
+        )
+        attendus = liveness.deriver_defis("alice", nonce)
+        rapport = rapport_conforme("alice", nonce, defis=attendus)
+        rapport.anti_spoof = anti_spoof_valide(profondeur=0.19)
+        ok, raison = liveness.verifier_rapport("alice", nonce, rapport)
+        self.assertFalse(ok)
+        self.assertIn("Relief facial", raison)
+
+        rapport.anti_spoof = anti_spoof_valide(profondeur=0.20)
+        self.assertTrue(liveness.verifier_rapport("alice", nonce, rapport)[0])
 
 
 class TestSecretChallenges(unittest.TestCase):
@@ -257,9 +358,17 @@ class TestRoutesLiveness(BaseLiveness):
         with patch.object(route, "verify_proof") as verify, patch.object(route, "verify_on_nodes") as nodes:
             res = route.authenticate(req)
         self.assertFalse(res.authenticated)
-        self.assertIn("liveness", res.raison_refus)
+        self.assertEqual(res.raison_refus, route.REFUS_PRESENCE)
         verify.assert_not_called()
         nodes.assert_not_called()
+
+    def test_service_cible_non_declare_refuse(self):
+        from services.partenaires import PartenaireInconnu, resoudre_service
+
+        self.assertEqual(resoudre_service(None), resoudre_service(""))
+        self.assertEqual(resoudre_service("novapay-demo"), "novapay-demo")
+        with self.assertRaises(PartenaireInconnu):
+            resoudre_service("facein-mobile")
 
     def test_authentification_rapport_d_une_autre_session_refusee(self):
         from routes import authenticate as route

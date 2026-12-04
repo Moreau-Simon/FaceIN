@@ -4,6 +4,7 @@ Protège les endpoints sensibles contre le déni de service, le spam et
 les attaques par force brute via un algorithme de fenêtre glissante en mémoire.
 """
 
+import ipaddress
 import logging
 import os
 import threading
@@ -94,14 +95,56 @@ class SlidingWindowRateLimiter:
 _limiter = SlidingWindowRateLimiter()
 
 
+def _ips_de_confiance() -> set[str]:
+    """Proxies autorisés à renseigner X-Forwarded-For (config dédiée, défaut : aucun)."""
+    brut = os.getenv("TRUSTED_PROXY_IPS", "")
+    return {ip.strip() for ip in brut.split(",") if ip.strip()}
+
+
+def _ip_valide(valeur: str) -> bool:
+    try:
+        ipaddress.ip_address(valeur)
+        return True
+    except ValueError:
+        return False
+
+
 def get_client_ip(request: Request) -> str:
-    """Extrait l'adresse IP du client en tenant compte des en-têtes proxy si présents."""
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        # Prendre la première IP de la liste séparée par des virgules
-        return forwarded.split(",")[0].strip()
-    client = request.client
-    return client.host if client else "unknown_ip"
+    """
+    Adresse utilisée comme clé de quota.
+
+    `X-Forwarded-For` n'est accepté QUE si le pair TCP est un proxy explicitement
+    configuré dans TRUSTED_PROXY_IPS. Sans cela, l'en-tête est contrôlé par le
+    client et permettrait de changer de clé à chaque requête. Quand la chaîne de
+    proxies est acceptée, on prend la première adresse non fiable en partant de
+    la droite (la plus proche du client réel).
+    """
+    pair = request.client.host if request.client else "unknown_ip"
+    if os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() not in {
+        "1", "true", "yes", "on"
+    }:
+        return pair
+    if pair not in _ips_de_confiance():
+        return pair
+
+    candidats = [
+        ip.strip()
+        for ip in (request.headers.get("X-Forwarded-For") or "").split(",")
+        if ip.strip()
+    ]
+    for adresse in reversed(candidats):
+        if adresse not in _ips_de_confiance() and _ip_valide(adresse):
+            return adresse
+    return pair
+
+
+def check_rate_limit_key(
+    key: str,
+    max_requests: int,
+    window_seconds: float = 60.0,
+) -> tuple[bool, int]:
+    """Contrôle de quota sur une clé explicite, sans lever d'exception HTTP."""
+    return _limiter.check_rate_limit(key, max_requests, window_seconds)
 
 
 def enforce_rate_limit(

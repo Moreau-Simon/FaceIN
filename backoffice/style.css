@@ -286,6 +286,24 @@
     gap: 10px;
   }
 
+  .admin-auth-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .admin-auth-form .field-input {
+    min-width: 220px;
+  }
+
+  .admin-feedback {
+    min-height: 1.5em;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
   .field-input,
   .field-select {
     min-height: 42px;
@@ -709,6 +727,11 @@
     box-shadow: 0 0 0 3px var(--success-bg);
   }
 
+  .node-dot--offline {
+    background: var(--danger-coral);
+    box-shadow: 0 0 0 3px var(--danger-bg);
+  }
+
   .node-mini-card__stat {
     display: block;
     color: var(--ink);
@@ -896,6 +919,15 @@
 
     .field-input {
       min-width: 100%;
+    }
+
+    .admin-auth-form {
+      width: 100%;
+    }
+
+    .admin-auth-form .field-input {
+      min-width: 0;
+      flex: 1 1 100%;
     }
   }
 }

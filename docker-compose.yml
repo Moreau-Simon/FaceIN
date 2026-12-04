@@ -118,6 +118,7 @@ services:
       - no-new-privileges:true
     environment:
       - STORE_BACKEND=postgres
+      - BACKOFFICE_ADMIN_TOKEN=${BACKOFFICE_ADMIN_TOKEN:-}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
       - JWT_ENV=${JWT_ENV:-development}
       - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
@@ -151,9 +152,31 @@ services:
     working_dir: /app
     volumes:
       - ./client_api:/app:ro
-    command: python -m http.server 3000
+    # serve.py ajoute Cache-Control: no-cache : sans cela, Safari peut garder
+    # une ancienne version des scripts après une mise à jour.
+    command: python serve.py 3000
     ports:
       - "3000:3000"
+    networks:
+      - reseau-verification
+
+  # Site partenaire de démonstration : ouvre la popup FaceIN et vérifie le
+  # jeton reçu via son backend (/api/partner/verify-token -> /api/verify-token).
+  partner-demo:
+    image: python:3.12-slim
+    container_name: facein-partner-demo
+    working_dir: /app
+    volumes:
+      - ./partner-demo:/app:ro
+    environment:
+      - FACEIN_API_URL=http://api:8000/api
+      - FACEIN_SERVICE_ID=novapay-demo
+      - PORT=3001
+    command: python server.py
+    ports:
+      - "3001:3001"
+    depends_on:
+      - api
     networks:
       - reseau-verification
 

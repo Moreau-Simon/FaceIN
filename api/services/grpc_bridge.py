@@ -1,8 +1,9 @@
 """
 Client pont gRPC pour communiquer avec le réseau de noeuds P2P FaceIn.
 
-Interroge les 3 noeuds de vérification en parallèle avec un timeout de 3 secondes
-et calcule le consensus selon la règle de la majorité qualifiée (seuil de 2/3).
+Interroge un noeud coordinateur avec un timeout de 3 secondes, bascule sur le
+noeud suivant en cas d'indisponibilité, et récupère le consensus calculé par le
+réseau selon la règle de la majorité qualifiée (seuil de 2/3).
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -161,6 +162,41 @@ def verifier_sante_noeuds(timeout_sec: float = 1.0) -> dict[str, Any]:
         "noeuds_disponibles": disponibles,
         "quorum_atteint": disponibles >= quorum_requis and quorum_requis > 0,
     }
+
+
+def etat_noeuds_backoffice(
+    preuves_traitees: Optional[dict[str, int]] = None,
+    timeout_sec: float = 0.5,
+) -> list[dict[str, Any]]:
+    """Retourne l'état et la latence mesurée de chaque nœud configuré."""
+    counts = preuves_traitees or {}
+    result = []
+    for node in DEFAULT_NODES:
+        start = time.perf_counter()
+        online = False
+        latency_ms = None
+        if grpc is not None:
+            try:
+                channel = _creer_canal(f"{node['host']}:{node['port']}")
+                grpc.channel_ready_future(channel).result(timeout=timeout_sec)
+                latency_ms = round((time.perf_counter() - start) * 1000)
+                online = True
+            except Exception as exc:
+                logger.debug(
+                    "[%s] Sonde backoffice indisponible : %s",
+                    node["id"],
+                    type(exc).__name__,
+                )
+        result.append(
+            {
+                "name": node["id"],
+                "address": f"{node['host']}:{node['port']}",
+                "latencyMs": latency_ms,
+                "handledCount": int(counts.get(node["id"], 0)),
+                "online": online,
+            }
+        )
+    return result
 
 
 def _verifier_noeud_unitaire(

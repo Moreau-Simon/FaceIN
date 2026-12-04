@@ -246,6 +246,13 @@
     </div>
   </div>
 
+  <script>
+    // Servi par server.py (port 3001) : le jeton est vérifié par le backend
+    // du site (/api/partner/verify-token), jamais par le navigateur seul.
+    window.FACEIN_SERVICE_ID = "novapay-demo";
+    window.FACEIN_CLIENT_URL = "http://localhost:3000";
+    window.PARTNER_API_URL = "/api/partner";
+  </script>
   <script src="js/camera.js"></script>
   <script src="js/face-tracking.js"></script>
   <script src="js/liveness-guide.js"></script>

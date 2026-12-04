@@ -4,6 +4,7 @@ Garantit l'intégrité des entrées, la conformité cryptographique des formats
 et l'uniformité des réponses exposées au frontend.
 """
 
+from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
@@ -14,6 +15,7 @@ BN254_FIELD_ORDER = (
 )
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
+EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$")
 
 # Identifiant public d'un site partenaire (ex. « novapay-demo ») : minuscules,
 # chiffres et tirets, 2 à 63 caractères. Même règle que la table partenaires.
@@ -71,6 +73,7 @@ def validate_bn254_element(value: str, field_name: str = "commitment") -> str:
 # =====================================================================
 class RegisterRequest(BaseModel):
     user_id: str = Field(..., description="Identifiant unique de l'utilisateur (3 à 64 caractères)")
+    email: str = Field(..., max_length=254, description="Adresse e-mail du compte")
     commitment: str = Field(
         ...,
         description="Empreinte Poseidon de référence dans le corps fini BN254",
@@ -80,6 +83,14 @@ class RegisterRequest(BaseModel):
     @classmethod
     def check_user_id(cls, v: str) -> str:
         return validate_user_id_format(v)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if len(cleaned) > 254 or not EMAIL_REGEX.fullmatch(cleaned):
+            raise ValueError("L'adresse e-mail n'est pas valide.")
+        return cleaned
 
     @field_validator("commitment")
     @classmethod
@@ -120,6 +131,9 @@ class TokenVerifyResponse(BaseModel):
     valide: bool = Field(..., description="True si le jeton est authentique, valide et émis pour ce site")
     user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur (si valide)")
     expire_le: Optional[int] = Field(None, description="Expiration du jeton, timestamp Unix (si valide)")
+    email: Optional[str] = Field(
+        None, description="Adresse e-mail du compte FaceIN, si renseignée (si valide)"
+    )
 
 
 # =====================================================================
@@ -195,12 +209,34 @@ class DefiExecute(BaseModel):
     fin_ms: int = Field(..., ge=0, description="Horodatage client de la réussite du défi (ms)")
 
 
+class AntiSpoofReport(BaseModel):
+    """
+    Mesures passives anti-falsification produites par le client.
+
+    Ces scores ne constituent pas une preuve cryptographique (le client peut les
+    forger) : ils servent de défense en profondeur et de journal d'audit. Le
+    serveur rejette les valeurs aberrantes ou incompatibles avec un vrai visage.
+    """
+
+    score: float = Field(..., ge=0, le=1, description="Score global de naturel (1 = visage réel)")
+    texture: float = Field(0.0, ge=0, le=1, description="Texture de peau / absence d'écran ou d'impression")
+    profondeur: float = Field(0.0, ge=0, le=1, description="Cohérence 3D du visage pendant les mouvements")
+    mouvement: float = Field(0.0, ge=0, le=1, description="Mouvement vivant entre les frames")
+    ecran: float = Field(0.0, ge=0, le=1, description="Probabilité de recapture d'écran (moiré, grille, saturation)")
+    frames: int = Field(..., ge=0, description="Nombre de frames analysées")
+    alertes: List[str] = Field(default_factory=list, description="Signaux faibles détectés (audit)")
+
+
 class LivenessReport(BaseModel):
     """Rapport d'exécution des défis : lié à la session, mais produit par le navigateur."""
 
     expires_at: int = Field(..., ge=0, description="Expiration reçue avec le nonce")
     jeton: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$", description="defis_jeton reçu avec le nonce")
     defis: List[DefiExecute] = Field(..., min_length=1, max_length=16)
+    anti_spoof: Optional[AntiSpoofReport] = Field(
+        None,
+        description="Mesures passives anti-falsification (obligatoires pour les clients à jour)",
+    )
 
 
 # =====================================================================
@@ -282,6 +318,71 @@ class AuthenticateResponse(BaseModel):
     reason: Optional[str] = Field(None, description="Raison en cas de refus (compatibilité backend)")
     raison_refus: Optional[str] = Field(None, description="Raison en cas de refus (compatibilité frontend)")
     message: str = Field(..., description="Message informatif")
+
+
+# =====================================================================
+# Administration des sites partenaires (backoffice)
+# =====================================================================
+class PartnerUpsertRequest(BaseModel):
+    identifiant: str = Field(..., description="Identifiant du site (audience JWT, paramètre ?service=)")
+    nom: str = Field(..., min_length=1, max_length=100)
+    origines: List[str] = Field(default_factory=list)
+    actif: bool = Field(True, description="Un partenaire inactif ne peut plus s'authentifier")
+
+    @field_validator("identifiant")
+    @classmethod
+    def check_identifiant(cls, v: str) -> str:
+        return validate_partenaire_id(v)
+
+    @field_validator("nom")
+    @classmethod
+    def check_partner_nom(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Le nom du partenaire est obligatoire.")
+        return cleaned
+
+
+class PartnerInfo(BaseModel):
+    identifiant: str
+    nom: str
+    origines: List[str] = Field(default_factory=list)
+    actif: bool = True
+    date_creation: Optional[datetime] = None
+
+
+class PartnerListResponse(BaseModel):
+    partenaires: List[PartnerInfo] = Field(default_factory=list)
+
+
+# =====================================================================
+# Vérification de jeton côté service partenaire
+# =====================================================================
+class VerifyTokenRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=4096, description="Jeton JWT FaceIN reçu du client")
+    service_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        description="Identifiant du service qui a demandé l'authentification (audience JWT)",
+    )
+
+    @field_validator("service_id")
+    @classmethod
+    def check_service_id(cls, v: str) -> str:
+        return validate_partenaire_id(v)
+
+
+class VerifyTokenResponse(BaseModel):
+    valid: bool = Field(..., description="True si le jeton est valide pour ce service")
+    user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur authentifié")
+    email: Optional[str] = Field(
+        None,
+        description="Adresse e-mail vérifiée du compte FaceIN (si renseignée par l'utilisateur)",
+    )
+    service_id: Optional[str] = Field(None, description="Service/audience validé")
+    expires_at: Optional[int] = Field(None, description="Expiration Unix du jeton")
+    reason: Optional[str] = Field(None, description="Raison du refus, si invalide")
 
 
 # =====================================================================

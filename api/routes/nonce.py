@@ -2,8 +2,9 @@
 Route de génération de nonce anti-rejeu éphémère.
 
 Le nonce est UNIQUEMENT généré par le réseau de nœuds gRPC (autorité unique).
-L'API ne stocke PAS le nonce localement : seul le nœud gère son cycle de vie
-(émission, durée 60 s, consommation atomique lors de VerifierPreuve).
+L'API ne stocke jamais le nonce brut : elle conserve uniquement son condensat
+SHA-256 pour les compteurs d'exploitation du backoffice. Seul le nœud gère son
+cycle de vie cryptographique (émission, durée 60 s, consommation atomique).
 
 Fournit au client un défi cryptographique aléatoire de 32 octets (64 caractères
 hexadécimaux) valide pendant 60 secondes pour la construction de la preuve ZKP,
@@ -21,6 +22,7 @@ la pop-up.
   produite ne peut pas ouvrir une session sur un autre site.
 """
 
+import hashlib
 import logging
 from typing import Optional
 
@@ -32,6 +34,7 @@ try:
     from services.liveness import preparer_defis
     from services.partenaires import PartenaireInconnu, resoudre_service
     from services.rate_limiter import enforce_rate_limit
+    from services.store import save_admin_nonce_metric
     from services.webauthn_service import challenge_authentification_b64, rp_id
 except ImportError:
     from api.models import NonceResponse, validate_user_id_format
@@ -39,6 +42,7 @@ except ImportError:
     from api.services.liveness import preparer_defis
     from api.services.partenaires import PartenaireInconnu, resoudre_service
     from api.services.rate_limiter import enforce_rate_limit
+    from api.services.store import save_admin_nonce_metric
     from api.services.webauthn_service import challenge_authentification_b64, rp_id
 
 logger = logging.getLogger("facein.routes.nonce")
@@ -105,6 +109,16 @@ def get_nonce(
                 "Veuillez réessayer dans quelques instants."
             ),
         )
+
+    try:
+        nonce_digest = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+        save_admin_nonce_metric(nonce_digest, user_id_clean, int(expires_at))
+    except Exception as exc:
+        logger.exception("Impossible de conserver les métriques du nonce.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le suivi du défi est temporairement indisponible.",
+        ) from exc
 
     logger.info(
         "Nonce anti-rejeu 256 bits délivré par le réseau gRPC pour '%s' (expiration à %s)",
