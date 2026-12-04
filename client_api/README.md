@@ -8,11 +8,13 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 > site partenaire.
 
 ### Intégration avec l'API et les sites partenaires
-- La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
-  Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
+- La pop-up est servie par NGINX sur `/popup/` et provisoirement à la racine.
+  Elle utilise la même origine HTTPS que l'API ; configurez cette origine dans
+  `WEBAUTHN_ORIGINS`. `CORS_ALLOWED_ORIGINS` n'est nécessaire que si l'API est
+  appelée depuis une autre origine.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
 - Le site partenaire ouvre la pop-up avec son identifiant : `?service=<identifiant>`
-  (ex. `http://localhost:3000/?service=novapay-demo&mode=login`). La pop-up lit son nom et ses
+  (ex. `https://localhost/popup/?service=novapay-demo&mode=login`). La pop-up lit son nom et ses
   origines autorisées via `GET /api/partenaires/<identifiant>` ; un site non déclaré est refusé.
 - Le nonce, les défis de vie, le challenge de passkey et le jeton sont alors **liés à ce site** :
   le jeton (audience = identifiant du site) n'est valable que pour lui.
@@ -215,7 +217,8 @@ npx serve client_api -p 3000
 
 ### 4. Ouvrir dans le navigateur
 
-1. Rendez-vous sur [http://localhost:3000](http://localhost:3000).
+1. Démarrez NGINX avec les certificats décrits dans [nginx/README.md](../nginx/README.md), puis ouvrez
+   `https://localhost/popup/` (ou `https://localhost/` provisoirement).
 2. Saisissez les informations requises et acceptez l’analyse avant le démarrage de la caméra.
    L’animation du visage indique que le scanner attend le clic sur **Créer un compte** ou
    **Se connecter**.
@@ -265,7 +268,7 @@ puis cliquez sur **Réessayer la caméra**.
    - Le vecteur est sauvegardé localement dans `IndexedDB` sous la base `FaceInDB` (clé `alice_92`).
    - Le descripteur est mis à l'échelle ($\times 10\,000$) et condensé via un arbre Poseidon (8×Poseidon(16) → 2×Poseidon(4) → 1×Poseidon(2)).
    - L'identifiant, l'e-mail et l'engagement Poseidon sont transmis à l'API Gateway via
-     `POST http://localhost:8000/api/register` avec `{ user_id, email, commitment }`.
+     `POST /api/register` avec `{ user_id, email, commitment }`.
 
 ### Connexion (Tab "Connexion")
 1. Saisissez l'adresse e-mail utilisée à l'inscription sur ce même appareil.
@@ -273,7 +276,7 @@ puis cliquez sur **Réessayer la caméra**.
    - L'adresse e-mail permet de retrouver localement l'identifiant public et le vecteur
      de référence dans IndexedDB. L'e-mail a déjà été envoyé et enregistré côté serveur
      lors de l'inscription ; il n'est pas renvoyé pendant la connexion.
-   - Le client réclame un nonce anti-rejeu frais via `GET http://localhost:8000/api/nonce/{userId}`.
+   - Le client réclame un nonce anti-rejeu frais via `GET /api/nonce/{userId}`.
      La réponse contient aussi les **défis de vie** (dérivés du nonce par le serveur), leur
      jeton `defis_jeton` et les paramètres `webauthn` de la session.
    - **Trois défis distincts** sont tirés au sort parmi `blink`, `turn_left`, `turn_right`,
@@ -292,7 +295,7 @@ puis cliquez sur **Réessayer la caméra**.
      2. Le haché Poseidon du vecteur de référence correspond exactement à l'engagement public.
      3. La preuve est liée au nonce de session (`nonceHi`, `nonceLo`).
    - La preuve, les signaux publics, le rapport de défis (avec `anti_spoof`) et l'éventuelle
-     assertion passkey sont envoyés via `POST http://localhost:8000/api/authenticate`.
+     assertion passkey sont envoyés via `POST /api/authenticate`.
    - Le réseau valide la preuve sans jamais avoir eu accès au visage ni aux vecteurs.
 3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une passkey
    au compte (le JWT de la session est exigé par l'API). Elle devient ensuite obligatoire à

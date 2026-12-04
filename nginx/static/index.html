@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080d18" />
+    <meta
+      name="description"
+      content="FaceIN, prototype d'identité numérique respectueux de la vie privée."
+    />
+    <title>FaceIN — Votre identité, sous votre contrôle</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+          sans-serif;
+        background: #080d18;
+        color: #f4f7fb;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 75% 15%, #19385a 0, transparent 34rem),
+          radial-gradient(ellipse at 12% 80%, #172443 0, transparent 30rem),
+          #080d18;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .shell {
+        width: min(1080px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 88px;
+        border-bottom: 1px solid #ffffff1a;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        color: #f4f7fb;
+        font-size: 1.2rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-decoration: none;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border: 1px solid #77e7db88;
+        border-radius: 12px;
+        color: #83f0df;
+        background: #58dfd014;
+      }
+
+      .label {
+        padding: 8px 12px;
+        border: 1px solid #ffffff20;
+        border-radius: 999px;
+        color: #bdc9d9;
+        font-size: 0.78rem;
+      }
+
+      main {
+        padding: clamp(72px, 12vw, 144px) 0 96px;
+      }
+
+      .eyebrow {
+        color: #83f0df;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        max-width: 780px;
+        margin: 22px 0;
+        font-size: clamp(2.8rem, 8vw, 5.7rem);
+        letter-spacing: -0.065em;
+        line-height: 0.99;
+      }
+
+      h1 span {
+        color: #83f0df;
+      }
+
+      .intro {
+        max-width: 600px;
+        color: #b7c3d4;
+        font-size: clamp(1rem, 2vw, 1.2rem);
+        line-height: 1.75;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 18px;
+        margin-top: 34px;
+      }
+
+      .button {
+        display: inline-flex;
+        min-height: 52px;
+        align-items: center;
+        justify-content: center;
+        padding: 0 22px;
+        border-radius: 12px;
+        color: #071411;
+        background: #83f0df;
+        font-weight: 700;
+        text-decoration: none;
+        transition: background-color 160ms ease, transform 160ms ease;
+      }
+
+      .button:hover {
+        transform: translateY(-2px);
+        background: #a4f8eb;
+      }
+
+      .text-link {
+        color: #c8d3e2;
+        font-size: 0.95rem;
+        text-decoration-color: #83f0df88;
+        text-underline-offset: 4px;
+      }
+
+      .principles {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 88px;
+      }
+
+      .principle {
+        padding: 22px;
+        border: 1px solid #ffffff1a;
+        border-radius: 16px;
+        background: #ffffff08;
+      }
+
+      .principle h2 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+      }
+
+      .principle p {
+        margin: 0;
+        color: #aab8ca;
+        font-size: 0.9rem;
+        line-height: 1.65;
+      }
+
+      footer {
+        padding: 22px 0 32px;
+        border-top: 1px solid #ffffff1a;
+        color: #8998ad;
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 680px) {
+        .shell {
+          width: min(100% - 32px, 520px);
+        }
+
+        header {
+          min-height: 72px;
+        }
+
+        .label {
+          font-size: 0.7rem;
+        }
+
+        .principles {
+          grid-template-columns: 1fr;
+          margin-top: 64px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a class="brand" href="/" aria-label="FaceIN, accueil">
+          <span class="brand-mark" aria-hidden="true">F</span>
+          <span>FaceIN</span>
+        </a>
+        <span class="label">Prototype étudiant</span>
+      </header>
+
+      <main>
+        <p class="eyebrow">Identité numérique · Vie privée</p>
+        <h1>Votre identité,<br /><span>sous votre contrôle.</span></h1>
+        <p class="intro">
+          FaceIN explore une autre façon de vérifier une identité : le
+          traitement biométrique s'effectue dans le navigateur et la preuve
+          transmise au service évite l'envoi de l'image du visage.
+        </p>
+        <div class="actions">
+          <a class="button" href="/popup/">Découvrir la démonstration</a>
+          <a class="text-link" href="/api/health">Vérifier l'API</a>
+        </div>
+
+        <section class="principles" aria-label="Principes de FaceIN">
+          <article class="principle">
+            <h2>Biométrie locale</h2>
+            <p>La capture et l'analyse du visage se déroulent dans le navigateur.</p>
+          </article>
+          <article class="principle">
+            <h2>Preuve, pas image</h2>
+            <p>Le prototype transmet une preuve cryptographique à vérifier.</p>
+          </article>
+          <article class="principle">
+            <h2>Une démonstration</h2>
+            <p>Essayez le parcours d'inscription ou de connexion FaceIN.</p>
+          </article>
+        </section>
+      </main>
+
+      <footer>
+        FaceIN est un prototype en cours de développement.
+      </footer>
+    </div>
+  </body>
+</html>

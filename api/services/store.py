@@ -85,14 +85,17 @@ def _ligne_racine(row) -> Dict[str, Any]:
         "nb_feuilles": int(row[3]),
         "calculee_le": row[4],
     }
-# Site partenaire de démonstration (partner-demo/) : servi par son propre backend
-# (server.py, port 3001) ou par l'API (port 8000).
+# Site partenaire de démonstration (partner-demo/) : servi par NGINX sur
+# https://localhost/demo/, par son propre backend (server.py, port 3001) ou par
+# une API lancée seule (port 8000).
 # Même valeur que l'insertion initiale de database/01_schema.sql.
 PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
     "novapay-demo": {
         "identifiant": "novapay-demo",
         "nom": "NovaPay (démonstration)",
         "origines": [
+            "https://localhost",
+            "https://127.0.0.1",
             "http://localhost:3001",
             "http://127.0.0.1:3001",
             "http://localhost:8000",

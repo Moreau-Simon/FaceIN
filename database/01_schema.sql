@@ -221,12 +221,14 @@ CREATE TABLE IF NOT EXISTS partenaires (
     date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Site de démonstration (partner-demo/ : backend server.py sur le port 3001,
--- ou servi par l'API sur le port 8000). À retirer en production.
+-- Site de démonstration (partner-demo/), servi par NGINX sur
+-- https://localhost/demo/ ; les origines http:// servent à server.py (port
+-- 3001) ou à une API lancée seule (port 8000). À retirer en production.
 -- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
 INSERT INTO partenaires (identifiant, nom, origines)
 VALUES ('novapay-demo', 'NovaPay (démonstration)',
-        ARRAY['http://localhost:3001', 'http://127.0.0.1:3001',
+        ARRAY['https://localhost', 'https://127.0.0.1',
+              'http://localhost:3001', 'http://127.0.0.1:3001',
               'http://localhost:8000', 'http://127.0.0.1:8000'])
 ON CONFLICT (identifiant) DO NOTHING;
 

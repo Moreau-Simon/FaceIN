@@ -27,11 +27,17 @@ le réseau reçoit une preuve, pas l’image du visage ni son vecteur biométriq
    docker compose up --build
    ```
 
+Seul NGINX est publié (HTTPS sur `localhost`) ; ses certificats doivent être
+créés au préalable (voir [`nginx/README.md`](nginx/README.md)). `.env` doit
+définir au moins `POSTGRES_PASSWORD` et `FACEIN_CHALLENGE_SECRET`, sans quoi
+Docker Compose refuse de démarrer.
+
 Accès locaux :
 
-- Client : <http://localhost:3000/>
-- Documentation API : <http://localhost:8000/docs>
-- Backoffice : <http://localhost:8000/backoffice/>
+- Pop-up FaceIN : <https://localhost/popup/>
+- Site partenaire de démonstration (NovaPay) : <https://localhost/demo/>
+- Backoffice : <https://localhost/backoffice/>
+- API : <https://localhost/api/health>
 
 Le backoffice demande le `BACKOFFICE_ADMIN_TOKEN` configuré pour l’API. Sans ce
 jeton, ses routes administratives restent désactivées. Docker Compose configure
@@ -47,3 +53,12 @@ PostgreSQL ; hors Compose, le stockage mémoire est volatile par défaut.
 Les défis de vie et l’analyse anti-photo côté navigateur renforcent la détection
 des attaques simples, mais ne constituent pas une preuve matérielle de présence
 physique. Leurs limites et celles des passkeys sont décrites dans le guide client.
+
+## Base de données et point d'entrée HTTPS
+
+Le déploiement PostgreSQL HA (Patroni, etcd et HAProxy) est documenté dans
+[database/README.md](./database/README.md). Il nécessite un fichier `.env`
+local créé depuis `.env.example`.
+
+Le point d'entrée HTTPS NGINX, le routage de l'API et l'installation des
+certificats sont documentés dans [nginx/README.md](./nginx/README.md).

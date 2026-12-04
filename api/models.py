@@ -441,6 +441,13 @@ class HealthResponse(BaseModel):
     stockage: str = Field(..., description="Type de backend de persistance actif (memory ou postgres)")
     stockage_ok: bool = Field(True, description="Disponibilité du backend de stockage")
     zkp_ok: bool = Field(True, description="Disponibilité du vérificateur ZKP (clé et moteur)")
+    zkp_simulation: bool = Field(
+        False,
+        description=(
+            "True si la vérification ZKP est simulée (MOCK_ZKP_VERIFICATION, hors production) : "
+            "zkp_ok ne garantit alors aucune vérification cryptographique."
+        ),
+    )
     noeuds_configures: int = Field(..., description="Nombre de noeuds de vérification configurés")
     noeuds_disponibles: int = Field(0, description="Nombre de noeuds joignables")
     quorum_atteint: bool = Field(False, description="Indique si le quorum minimal (2/3) est disponible")

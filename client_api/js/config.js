@@ -8,7 +8,7 @@ const CONFIG = {
   BUILD: "2026.12.04-02",
 
   // URL de base de l'API Gateway FaceIn
-  API_BASE_URL: "http://localhost:8000/api",
+  API_BASE_URL: "/api",
 
   // Site partenaire : il n'est pas fixé ici. La pop-up le lit dans l'URL
   // (?service=<identifiant>) et le fait confirmer par l'API ; sans ce

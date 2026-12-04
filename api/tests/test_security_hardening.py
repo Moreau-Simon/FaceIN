@@ -155,9 +155,12 @@ class TestProductionAntiMockGuards(unittest.TestCase):
         self.assertIn("JWT_ENV=production", content)
         self.assertIn("MOCK_ZKP_VERIFICATION=false", content)
         self.assertNotIn("MOCK_ZKP_VERIFICATION=true", content)
-        # API + 3 nœuds en mode production (refus de toute simulation)
-        self.assertEqual(content.count("- FACEIN_ENV=production"), 4)
-        self.assertIn("ports: !reset []", content)
+        # 2 instances de l'API (api, api-2) + 3 nœuds en mode production (refus de toute simulation)
+        self.assertEqual(content.count("- FACEIN_ENV=production"), 5)
+        # PostgreSQL n'est joignable que via HAProxy : ports redéfinis, aucun port de base publié
+        self.assertIn("ports: !override", content)
+        self.assertNotIn("5432:", content)
+        self.assertNotIn("5000:5000", content)
         self.assertIn("no-new-privileges:true", content)
 
 
