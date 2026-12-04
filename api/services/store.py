@@ -190,6 +190,14 @@ class MemoryStore:
             return True
         return False
 
+    def restore_engagement(self, user_id: str) -> bool:
+        """Annule une révocation locale (compensation si la propagation échoue)."""
+        e = self.engagements.get(user_id)
+        if e and e.get("statut") == "revoque":
+            e["statut"] = "actif"
+            return True
+        return False
+
     # --- Nonces ---
     def save_nonce(self, nonce: str, user_id: str, expires_at: float) -> None:
         self.nonces[nonce] = {
@@ -655,6 +663,22 @@ class PostgresStore:
                 WHERE ec.utilisateur_id = u.id
                   AND u.nom = %s
                   AND ec.statut = 'actif';
+                """,
+                (user_id,),
+            )
+            return cur.rowcount > 0
+
+    def restore_engagement(self, user_id: str) -> bool:
+        """Annule une révocation locale (compensation si la propagation échoue)."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                UPDATE engagements_cryptographiques ec
+                SET statut = 'actif', date_revocation = NULL
+                FROM utilisateurs u
+                WHERE ec.utilisateur_id = u.id
+                  AND u.nom = %s
+                  AND ec.statut = 'revoque';
                 """,
                 (user_id,),
             )

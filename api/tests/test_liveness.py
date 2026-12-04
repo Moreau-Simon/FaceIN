@@ -358,9 +358,16 @@ class TestRoutesLiveness(BaseLiveness):
         with patch.object(route, "verify_proof") as verify, patch.object(route, "verify_on_nodes") as nodes:
             res = route.authenticate(req)
         self.assertFalse(res.authenticated)
-        self.assertIn("liveness", res.raison_refus)
+        self.assertEqual(res.raison_refus, route.REFUS_PRESENCE)
         verify.assert_not_called()
         nodes.assert_not_called()
+
+    def test_service_cible_hors_allowlist_refusee(self):
+        from routes import authenticate as route
+
+        with patch.dict(os.environ, {"SERVICE_CIBLES_AUTORISEES": "facein-web"}):
+            self.assertTrue(route._service_cible_autorise("facein-web"))
+            self.assertFalse(route._service_cible_autorise("facein-mobile"))
 
     def test_authentification_rapport_d_une_autre_session_refusee(self):
         from routes import authenticate as route

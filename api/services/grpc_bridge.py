@@ -1,8 +1,9 @@
 """
 Client pont gRPC pour communiquer avec le réseau de noeuds P2P FaceIn.
 
-Interroge les 3 noeuds de vérification en parallèle avec un timeout de 3 secondes
-et calcule le consensus selon la règle de la majorité qualifiée (seuil de 2/3).
+Interroge un noeud coordinateur avec un timeout de 3 secondes, bascule sur le
+noeud suivant en cas d'indisponibilité, et récupère le consensus calculé par le
+réseau selon la règle de la majorité qualifiée (seuil de 2/3).
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed

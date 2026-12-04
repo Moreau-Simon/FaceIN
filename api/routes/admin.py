@@ -1,17 +1,22 @@
 """Routes de données et de maintenance réservées au backoffice."""
 
 import hmac
+import logging
 import os
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 try:
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
+    from services.rate_limiter import enforce_rate_limit
     from services.store import get_store
 except ImportError:
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
+    from api.services.rate_limiter import enforce_rate_limit
     from api.services.store import get_store
+
+logger = logging.getLogger("facein.routes.admin")
 
 
 def exiger_jeton_admin(authorization: Optional[str] = Header(None)) -> None:
@@ -38,7 +43,27 @@ def exiger_jeton_admin(authorization: Optional[str] = Header(None)) -> None:
         )
 
 
-router = APIRouter(dependencies=[Depends(exiger_jeton_admin)])
+def _limiter_admin(request: Request) -> None:
+    """Limite les tentatives sur le backoffice, avant même la vérification du jeton."""
+    enforce_rate_limit(
+        request,
+        endpoint_name="admin",
+        default_max_requests=120,
+    )
+
+
+router = APIRouter(dependencies=[Depends(_limiter_admin), Depends(exiger_jeton_admin)])
+
+
+def _restaurer_engagement(store, user_id: str) -> None:
+    """Compense une révocation locale lorsque le réseau ne la confirme pas."""
+    try:
+        store.restore_engagement(user_id)
+    except Exception:
+        logger.exception(
+            "Impossible de restaurer l'engagement local de '%s' après échec de propagation.",
+            user_id,
+        )
 
 
 def _motif_categorie(reason: str) -> str:
@@ -99,26 +124,10 @@ def revoke_engagement(user_id: str) -> dict:
             detail="Aucun engagement actif à révoquer.",
         )
 
-    try:
-        propagation = propagate_revocation_to_nodes(
-            user_id,
-            raison="Révocation administrative depuis le backoffice",
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="La révocation n'a pas pu être propagée au réseau de vérification.",
-        ) from exc
-
-    if not propagation.get("quorum"):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "Le quorum de révocation n'est pas atteint "
-                f"({propagation.get('majority', '0/3')})."
-            ),
-        )
-
+    # La base locale est révoquée en premier : l'API refuse immédiatement toute
+    # authentification, même si la propagation réseau échoue. Si le réseau ne
+    # confirme pas le quorum, la révocation locale est compensée pour éviter une
+    # divergence durable entre le store et les nœuds.
     if not store.revoke_engagement(
         user_id,
         reason="Révocation administrative depuis le backoffice",
@@ -126,6 +135,28 @@ def revoke_engagement(user_id: str) -> dict:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="L'engagement a changé pendant la révocation; actualisez les données.",
+        )
+
+    try:
+        propagation = propagate_revocation_to_nodes(
+            user_id,
+            raison="Révocation administrative depuis le backoffice",
+        )
+    except Exception as exc:
+        _restaurer_engagement(store, user_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="La révocation n'a pas pu être propagée au réseau de vérification.",
+        ) from exc
+
+    if not propagation.get("quorum"):
+        _restaurer_engagement(store, user_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Le quorum de révocation n'est pas atteint "
+                f"({propagation.get('majority', '0/3')})."
+            ),
         )
 
     return {

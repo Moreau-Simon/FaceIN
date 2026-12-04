@@ -243,9 +243,11 @@
     </div>
   </div>
 
-  <script src="js/camera.js"></script>
-  <script src="js/face-tracking.js"></script>
-  <script src="js/liveness-guide.js"></script>
+  <script>
+    window.FACEIN_SERVICE_ID = "novapay-demo";
+    window.FACEIN_CLIENT_URL = "http://localhost:3000";
+    window.PARTNER_API_URL = "/api/partner";
+  </script>
   <script src="js/app.js"></script>
 
 </body>

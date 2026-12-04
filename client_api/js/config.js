@@ -5,10 +5,15 @@
 const CONFIG = {
   // Version du client : elle est journalisée au démarrage pour distinguer
   // une ancienne copie mise en cache d'une version à jour (Safari notamment).
-  BUILD: "2026.12.03-12",
+  BUILD: "2026.12.03-14",
 
   // URL de base de l'API Gateway FaceIn
   API_BASE_URL: "http://localhost:8000/api",
+
+  // Service destinataire du jeton JWT (claim "aud"). Doit figurer dans
+  // SERVICE_CIBLES_AUTORISEES côté API et être autorisé pour l'utilisateur
+  // lorsque STRICT_SERVICE_AUTH=true.
+  SERVICE_CIBLE: "facein-web",
 
   // Facteur d'échelle pour convertir les descripteurs flottants face-api.js (-1..1) en entiers Circom
   SCALE_FACTOR: 10000,
@@ -47,7 +52,7 @@ const CONFIG = {
 
   // Origines des sites partenaires autorisés à recevoir le jeton de session
   // quand ils ouvrent FaceIN en popup. Aucune autre origine ne le reçoit.
-  ORIGINES_PARTENAIRES: ["http://localhost:8000", "http://127.0.0.1:8000"],
+  ORIGINES_PARTENAIRES: ["http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:8000", "http://127.0.0.1:8000"],
 };
 
 // Exposition sur l'objet global window pour les autres modules

@@ -52,7 +52,7 @@ class StorageManager {
      * Enregistre le vecteur de référence pour un utilisateur sous forme de Float64Array
      * @param {string} userId - Identifiant pseudo de l'utilisateur
      * @param {Float32Array|Float64Array|number[]} vector - Vecteur 128D de référence
-     * @param {{email?: string}} [profil] - Données de contact locales (jamais envoyées)
+     * @param {{email?: string}} [profil] - Données de contact locales ; l'e-mail est aussi transmis à l'API à l'inscription, le vecteur reste local
      * @returns {Promise<boolean>} Résout à true si la sauvegarde a réussi
      */
     async saveVector(userId, vector, profil = {}) {

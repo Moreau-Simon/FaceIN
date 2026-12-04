@@ -279,7 +279,7 @@ class TestAuthentificationPasskey(BaseWebAuthn):
         """Un client modifié qui forge le rapport de défis mais n'a pas la passkey est refusé."""
         res, noeuds = self.authentifier(self.requete("alice", NONCE_1, assertion=None))
         self.assertFalse(res.authenticated)
-        self.assertIn("passkey requise", res.raison_refus)
+        self.assertEqual(res.raison_refus, route_auth.REFUS_PRESENCE)
         noeuds.assert_not_called()
 
     def test_compte_sans_passkey_reste_en_zkp_seul(self):
@@ -304,7 +304,7 @@ class TestAuthentificationPasskey(BaseWebAuthn):
         assertion = auth_bob.signer(self.challenge())
         res, _ = self.authentifier(self.requete("alice", NONCE_1, assertion))
         self.assertFalse(res.authenticated)
-        self.assertIn("non associée", res.raison_refus)
+        self.assertEqual(res.raison_refus, route_auth.REFUS_PRESENCE)
 
     def test_signature_par_une_autre_cle_refusee(self):
         imposteur = AuthentificateurLogiciel()

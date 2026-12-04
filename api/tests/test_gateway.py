@@ -817,6 +817,7 @@ class TestAuthenticateLogic(unittest.TestCase):
                     proof=self.VALID_PROOF,
                     public_signals=self._signals_for(commitment),
                     nonce=self.valid_nonce,
+                    service_cible="facein-web",
                     liveness=self._liveness_for(user_id),
                 )
                 res = authenticate(req)
@@ -825,6 +826,9 @@ class TestAuthenticateLogic(unittest.TestCase):
                 self.assertEqual(res.token, "eyJheader.payload.signature")
                 self.assertIsNone(res.reason)
                 self.assertEqual(res.message, "Authentification réussie")
+                self.assertEqual(
+                    mock_jwt.encode.call_args.args[0]["aud"], "facein-web"
+                )
         finally:
             jwt_manager.jwt = original_jwt
             os.environ.pop("MOCK_ZKP_VERIFICATION", None)
@@ -845,6 +849,35 @@ class TestAuthenticateLogic(unittest.TestCase):
         self.assertIsNotNone(res.message)
         self.assertIn("success", res.model_dump())
         self.assertIn("authenticated", res.model_dump())
+
+
+    def test_requete_pydantic_invalide_est_auditee(self):
+        from fastapi.exceptions import RequestValidationError
+        from starlette.requests import Request
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/authenticate",
+                "client": ("127.0.0.1", 1234),
+                "headers": [],
+            }
+        )
+        exc = RequestValidationError(
+            [{"loc": ("body", "nonce"), "msg": "valeur invalide", "type": "value_error"}],
+            body={"user_id": "alice"},
+        )
+
+        response = asyncio.run(
+            api_main.validation_exception_handler(request, exc)
+        )
+
+        self.assertEqual(response.status_code, 422)
+        event = self.storage.list_authentication_events(limit=1)[0]
+        self.assertEqual(event["user_id"], "alice")
+        self.assertEqual(event["result"], "refuse")
+        self.assertIn("Requête invalide", event["reason"])
 
 
 class TestRegisterAndNonceRoutes(unittest.TestCase):
@@ -1078,6 +1111,39 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
         allowed, retry_after = limiter.check_rate_limit("client-1", max_requests=3, window_seconds=60)
         self.assertFalse(allowed)
         self.assertGreater(retry_after, 0)
+
+    def test_x_forwarded_for_ignored_without_trusted_proxy(self):
+        from starlette.requests import Request
+
+        scope = {
+            "type": "http",
+            "client": ("203.0.113.7", 1234),
+            "headers": [(b"x-forwarded-for", b"198.51.100.9")],
+        }
+        request = Request(scope)
+        with patch.dict(
+            os.environ,
+            {"TRUST_PROXY_HEADERS": "false", "TRUSTED_PROXY_IPS": ""},
+        ):
+            self.assertEqual(rate_limiter.get_client_ip(request), "203.0.113.7")
+
+    def test_x_forwarded_for_uses_trusted_proxy_chain(self):
+        from starlette.requests import Request
+
+        scope = {
+            "type": "http",
+            "client": ("10.0.0.5", 1234),
+            "headers": [(b"x-forwarded-for", b"198.51.100.9, 10.0.0.5")],
+        }
+        request = Request(scope)
+        with patch.dict(
+            os.environ,
+            {
+                "TRUST_PROXY_HEADERS": "true",
+                "TRUSTED_PROXY_IPS": "10.0.0.5",
+            },
+        ):
+            self.assertEqual(rate_limiter.get_client_ip(request), "198.51.100.9")
 
     def test_cors_configuration(self):
         # Vérifie que le middleware CORS est bien configuré sur l'application FastAPI

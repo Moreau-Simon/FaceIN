@@ -27,7 +27,9 @@ try:
     from routes.account import router as account_router  # noqa: E402
     from routes.authenticate import router as authenticate_router  # noqa: E402
     from routes.nonce import router as nonce_router  # noqa: E402
+    from routes.partners import router as partners_router  # noqa: E402
     from routes.register import router as register_router  # noqa: E402
+    from routes.verify import router as verify_router  # noqa: E402
     from routes.webauthn import router as webauthn_router  # noqa: E402
     from services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
@@ -45,7 +47,9 @@ except ImportError:
     from api.routes.account import router as account_router  # noqa: E402
     from api.routes.authenticate import router as authenticate_router  # noqa: E402
     from api.routes.nonce import router as nonce_router  # noqa: E402
+    from api.routes.partners import router as partners_router  # noqa: E402
     from api.routes.register import router as register_router  # noqa: E402
+    from api.routes.verify import router as verify_router  # noqa: E402
     from api.routes.webauthn import router as webauthn_router  # noqa: E402
     from api.services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from api.services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
@@ -119,7 +123,7 @@ app = FastAPI(
 # Configuration CORS dynamique et sécurisée par variable d'environnement
 raw_origins = os.getenv(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000",
+    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000,http://localhost:3001,http://127.0.0.1:3001",
 )
 cors_origins = [orig.strip() for orig in raw_origins.split(",") if orig.strip()]
 allow_credentials = "*" not in cors_origins
@@ -157,10 +161,56 @@ async def limit_request_size(request: Request, call_next):
 
 
 # --- Gestionnaires centralisés d'exceptions ---
+def _auditer_requete_invalide(
+    request: Request,
+    exc: RequestValidationError,
+    message: str,
+) -> None:
+    """Journalise les rejets Pydantic de /api/authenticate (hors décorateur de route)."""
+    try:
+        from services.rate_limiter import check_rate_limit_key, get_client_ip
+    except ImportError:
+        from api.services.rate_limiter import check_rate_limit_key, get_client_ip
+
+    client_ip = get_client_ip(request)
+    autorise, _ = check_rate_limit_key(
+        f"auth_invalid:{client_ip}",
+        max_requests=30,
+        window_seconds=60,
+    )
+    if not autorise:
+        logger.warning(
+            "Audit des requêtes d'authentification invalides limité pour %s.", client_ip
+        )
+        return
+
+    user_id = "<inconnu>"
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        raw = body.get("user_id")
+        if isinstance(raw, str) and raw.strip():
+            user_id = raw.strip()[:64]
+
+    try:
+        get_store().record_authentication_event(
+            user_id=user_id,
+            result="refuse",
+            reason=f"Requête invalide : {message}",
+            node="gateway",
+            node_votes={},
+        )
+    except Exception:
+        logger.exception(
+            "Impossible de journaliser la requête d'authentification invalide."
+        )
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
     first_err = errors[0]["msg"] if errors else "Paramètres de requête invalides."
+    if request.url.path.rstrip("/") == "/api/authenticate":
+        _auditer_requete_invalide(request, exc, first_err)
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
@@ -206,6 +256,8 @@ app.include_router(authenticate_router, prefix="/api", tags=["Authentification"]
 app.include_router(admin_router, prefix="/api/admin", tags=["Administration"])
 app.include_router(webauthn_router, prefix="/api", tags=["Passkeys"])
 app.include_router(account_router, prefix="/api", tags=["Compte"])
+app.include_router(partners_router, prefix="/api", tags=["Partenaires"])
+app.include_router(verify_router, prefix="/api", tags=["Partenaires"])
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["Statut"])

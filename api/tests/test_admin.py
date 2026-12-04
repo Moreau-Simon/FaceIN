@@ -114,6 +114,18 @@ class TestBackofficeAdmin(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertIsNone(self.store.get_engagement("alice"))
 
+    def test_revoke_restores_store_when_propagation_raises(self):
+        self.store.create_user_with_engagement("bob", "poseidon-commitment")
+        with patch(
+            "routes.admin.propagate_revocation_to_nodes",
+            side_effect=RuntimeError("réseau indisponible"),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                admin.revoke_engagement("bob")
+
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertIsNotNone(self.store.get_engagement("bob"))
+
     def test_nonce_cleanup_removes_only_expired_metadata(self):
         self.store.save_nonce("expired-digest", "alice", time.time() - 5)
         self.store.save_nonce("active-digest", "alice", time.time() + 60)

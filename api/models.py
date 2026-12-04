@@ -15,6 +15,7 @@ BN254_FIELD_ORDER = (
 
 USER_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$")
+SERVICE_CIBLE_REGEX = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 
 
 def validate_user_id_format(value: str) -> str:
@@ -170,6 +171,11 @@ class AuthenticateRequest(BaseModel):
         description="Signaux publics du circuit : [0]=engagement, [1]=seuil (optionnel)",
     )
     nonce: str = Field(..., description="Nonce cryptographique reçu lors de l'étape de défi")
+    service_cible: Optional[str] = Field(
+        None,
+        max_length=128,
+        description="Service partenaire destinataire du jeton (claim JWT 'aud')",
+    )
     liveness: Optional[LivenessReport] = Field(
         None,
         description="Rapport d'exécution des défis de vie (obligatoire, refus explicite s'il manque)",
@@ -190,6 +196,21 @@ class AuthenticateRequest(BaseModel):
         cleaned = v.strip()
         if not re.match(r"^[0-9a-fA-F]{32,64}$", cleaned):
             raise ValueError("Le nonce doit être une chaîne hexadécimale valide de 32 à 64 caractères.")
+        return cleaned
+
+    @field_validator("service_cible")
+    @classmethod
+    def check_service_cible(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
+            raise ValueError(
+                "Le service cible ne peut contenir que des lettres, chiffres, "
+                "tirets, underscores, points ou deux-points (1 à 128 caractères)."
+            )
         return cleaned
 
     @field_validator("proof")
@@ -219,6 +240,44 @@ class AuthenticateResponse(BaseModel):
     reason: Optional[str] = Field(None, description="Raison en cas de refus (compatibilité backend)")
     raison_refus: Optional[str] = Field(None, description="Raison en cas de refus (compatibilité frontend)")
     message: str = Field(..., description="Message informatif")
+
+
+# =====================================================================
+# Configuration publique du pont partenaire
+# =====================================================================
+class PartnerConfigResponse(BaseModel):
+    service_cible_defaut: str = Field(..., description="Service cible par défaut")
+    service_cibles_autorisees: List[str] = Field(default_factory=list)
+    origines_partenaires: List[str] = Field(default_factory=list)
+
+
+# =====================================================================
+# Vérification de jeton côté service partenaire
+# =====================================================================
+class VerifyTokenRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=4096, description="Jeton JWT FaceIN reçu du client")
+    service_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        description="Identifiant du service qui a demandé l'authentification (audience JWT)",
+    )
+
+    @field_validator("service_id")
+    @classmethod
+    def check_service_id(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
+            raise ValueError("service_id contient des caractères non autorisés.")
+        return cleaned
+
+
+class VerifyTokenResponse(BaseModel):
+    valid: bool = Field(..., description="True si le jeton est valide pour ce service")
+    user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur authentifié")
+    service_id: Optional[str] = Field(None, description="Service/audience validé")
+    expires_at: Optional[int] = Field(None, description="Expiration Unix du jeton")
+    reason: Optional[str] = Field(None, description="Raison du refus, si invalide")
 
 
 # =====================================================================

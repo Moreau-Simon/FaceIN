@@ -11,9 +11,20 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 - La pop-up est servie sur `http://localhost:3000` (service `client_api` de `docker-compose.yml`).
   Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
+- Le site partenaire ouvre la popup avec `?service_id=<service>` (ou `?service_cible=`).
+  Ce service doit figurer dans `SERVICE_CIBLES_AUTORISEES` côté API ; il devient l’audience `aud`
+  du JWT.
+- La popup récupère `GET /api/partners/config` pour connaître les origines partenaires autorisées
+  (`PARTNER_ORIGINS`) et les services acceptés. Si l’API est momentanément indisponible, elle
+  retombe sur `ORIGINES_PARTENAIRES` / `SERVICE_CIBLE` de `js/config.js`.
 - Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
-  (`window.opener.postMessage`), **uniquement** si son origine figure dans `ORIGINES_PARTENAIRES`
-  (`js/config.js`) ; aucune autre origine ne le reçoit.
+  (`window.opener.postMessage`) avec `{ type: "FACEIN_AUTH_SUCCESS", token, user_id, service_id }`.
+  L’origine de `window.opener` est comparée à la liste autorisée ; un seul `postMessage` est envoyé,
+  avec un `targetOrigin` explicite. Jamais `"*"`.
+- Le backend partenaire doit vérifier le jeton via `POST /api/verify-token` (ou le SDK
+  `facein_verify.py` à la racine du dépôt). La vérification contrôle signature, audience,
+  expiration, révocation et autorisation du service. Le guide exécutable est dans
+  `frontend/src/pages/IntegrationPage.tsx`.
 
 L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D du circuit ZKP.

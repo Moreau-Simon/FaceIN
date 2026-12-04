@@ -724,6 +724,94 @@ class FaceInCore {
     }
 
     /**
+     * Configuration publique du pont, mise en cache pour la session.
+     * Fournit les origines partenaires autorisées et les services acceptés.
+     */
+    async obtenirConfigPartenaire() {
+      if (this._configPartenaire) return this._configPartenaire;
+      const url = `${window.CONFIG.API_BASE_URL}/partners/config`;
+      try {
+        const reponse = await fetch(url);
+        if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+        this._configPartenaire = await reponse.json();
+      } catch (e) {
+        console.warn("[FaceIN] Config partenaire indisponible, repli sur CONFIG local.", e);
+        this._configPartenaire = {
+          service_cible_defaut: window.CONFIG.SERVICE_CIBLE,
+          service_cibles_autorisees: [window.CONFIG.SERVICE_CIBLE],
+          origines_partenaires: window.CONFIG.ORIGINES_PARTENAIRES || [],
+        };
+      }
+      return this._configPartenaire;
+    }
+
+    /**
+     * Le site partenaire indique le service attendu dans l'URL de la popup
+     * (`?service_cible=...`, alias `service_id`). Une valeur non déclarée par
+     * l'API est refusée avant toute capture biométrique.
+     */
+    async resoudreServiceCible() {
+      const params = new URLSearchParams(window.location.search);
+      const demande = (
+        params.get("service_cible") ||
+        params.get("service_id") ||
+        window.CONFIG.SERVICE_CIBLE ||
+        ""
+      ).trim();
+      const config = await this.obtenirConfigPartenaire();
+      const autorises = Array.isArray(config.service_cibles_autorisees)
+        ? config.service_cibles_autorisees
+        : [];
+      if (!demande || (autorises.length > 0 && !autorises.includes(demande))) {
+        throw new Error(`Service '${demande || "inconnu"}' non autorisé par l'API FaceIN.`);
+      }
+      this.serviceCible = demande;
+      this.log(`[Connexion] Service destinataire : ${demande}.`);
+      return demande;
+    }
+
+    /**
+     * Envoie le résultat à la fenêtre qui a ouvert la popup, uniquement si son
+     * origine figure dans la configuration de l'API. `location.origin` est
+     * lisible depuis une fenêtre cross-origin ; le referrer sert de repli.
+     */
+    async notifierPartenaire(message) {
+      if (!window.opener || window.opener.closed) return;
+      let origine = null;
+      try {
+        origine = window.opener.location && window.opener.location.origin;
+      } catch (e) {
+        origine = null;
+      }
+      if (!origine || origine === "null") {
+        try {
+          origine = new URL(document.referrer).origin;
+        } catch (e) {
+          origine = null;
+        }
+      }
+
+      try {
+        const config = await this.obtenirConfigPartenaire();
+        const autorises = Array.isArray(config.origines_partenaires)
+          ? config.origines_partenaires
+          : [];
+        if (!origine || !autorises.includes(origine)) {
+          this.log(
+            `[Connexion] Origine partenaire '${origine || "inconnue"}' non autorisée : résultat non transmis.`,
+            "error",
+          );
+          return;
+        }
+        window.opener.postMessage(message, origine);
+        this.log(`[Connexion] Résultat transmis à ${origine}.`, "success");
+        window.setTimeout(() => window.close(), 1500);
+      } catch (erreur) {
+        console.warn("[Connexion] Notification du partenaire impossible :", erreur);
+      }
+    }
+
+    /**
     * Processus d'authentification biométrique Zero-Knowledge
     * 1. Récupération du vecteur de référence depuis IndexedDB
     * 2. Demande du nonce anti-rejeu et des défis de vie au serveur
@@ -747,6 +835,8 @@ class FaceInCore {
         this.setProcessing(true, 'auth');
 
         try {
+          // Étape 0 : validation du service partenaire avant toute capture.
+          await this.resoudreServiceCible();
           // Étape 1 : Résolution du compte et du vecteur, conservés sur cet appareil.
           this.updateStatus(
             "Recherche du compte sur cet appareil...",
@@ -902,6 +992,7 @@ class FaceInCore {
               proof: proof,
               public_signals: publicSignals,
               nonce: nonce,
+              service_cible: this.serviceCible || window.CONFIG.SERVICE_CIBLE,
               liveness: rapportLiveness,
               webauthn: assertionWebauthn,
             }),
@@ -944,31 +1035,16 @@ class FaceInCore {
             this.proposerSuppression(userId, authResult.token);
 
             // Transmission du jeton au site partenaire qui a ouvert la popup.
-            // targetOrigin explicite : le navigateur ne livre le message que si
-            // la fenêtre parente est réellement sur une origine autorisée
-            // (jamais "*", qui donnerait le jeton à n'importe quel site).
+            // L'origine de la fenêtre ouvrante est lue puis vérifiée contre la
+            // liste configurée : un seul postMessage, avec un targetOrigin
+            // explicite. Jamais "*" (qui livrerait le jeton à n'importe quel site).
             if (token && window.opener && !window.opener.closed) {
-              try {
-                this.log(
-                  "[Connexion] Transmission du jeton à la fenêtre parente (origines autorisées)...",
-                );
-                for (const origine of window.CONFIG.ORIGINES_PARTENAIRES || []) {
-                  window.opener.postMessage(
-                    {
-                      type: "FACEIN_AUTH_SUCCESS",
-                      token: token,
-                      user_id: userId,
-                    },
-                    origine,
-                  );
-                }
-                setTimeout(() => window.close(), 1500);
-              } catch (openerErr) {
-                console.warn(
-                  "[Connexion] Impossible de notifier window.opener:",
-                  openerErr,
-                );
-              }
+              this.notifierPartenaire({
+                type: "FACEIN_AUTH_SUCCESS",
+                token: token,
+                user_id: userId,
+                service_id: this.serviceCible || window.CONFIG.SERVICE_CIBLE,
+              });
             }
           } else {
             const raison =

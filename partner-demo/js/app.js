@@ -1,129 +1,133 @@
 /**
- * app.js - Orchestration : ouverture/fermeture de la modale et machine à états
- * États : IDLE -> STARTING -> SCANNING -> SUCCESS -> CLOSING -> IDLE   (ERROR depuis STARTING)
+ * app.js - Pont FaceIN côté site partenaire (NovaPay).
+ *
+ * Flux réel :
+ * 1. Le bouton ouvre la popup client FaceIN (onglet Connexion) avec
+ *    ?service_id=... pour lier le jeton à ce service.
+ * 2. La popup réalise le ZKP/liveness puis renvoie un message postMessage :
+ *    { type: "FACEIN_AUTH_SUCCESS", token, user_id, service_id }.
+ * 3. Ce code vérifie l'origine puis appelle le backend partenaire
+ *    /api/partner/verify-token. Le backend transmet le jeton à l'API FaceIN
+ *    (/api/verify-token), qui valide signature, audience, révocation et droits.
+ *
+ * Aucun secret n'est mis dans le navigateur : la validation finale est serveur.
  */
 document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
-  const btnOpen = $('btn-open-facein'), modal = $('facein-modal');
-  const box = modal.querySelector('.fi-modal'), backdrop = modal.querySelector('.fi-backdrop');
-  const video = $('webcam-video'), canvas = $('lidar-canvas');
-  const skeleton = $('camera-skeleton'), errorEl = $('camera-error'), errorDetail = $('camera-error-detail');
-  const status = $('modal-status-text');
+  const btnOpen = $('btn-open-facein');
+  const statusEl = $('modal-status-text');
+  const titleEl = $('fi-title');
+  const modal = $('facein-modal');
+  const box = modal.querySelector('.fi-modal');
+  const backdrop = modal.querySelector('.fi-backdrop');
+  const errorEl = $('camera-error');
+  const errorDetail = $('camera-error-detail');
+  const skeleton = $('camera-skeleton');
 
-  const camera = new CameraManager(video);
-  const tracker = new FaceTracker(canvas, video);
-  const guide = new LivenessGuide({
-    stage: $('fi-stage'), glyph: $('fi-glyph'), pill: $('fi-pill'), pillSlot: $('fi-pill-slot'),
-    pillLabel: $('fi-pill-label'), video, canvas, wave: $('fi-wave'),
-    ringBase: $('fi-ring-base'), ringLit: $('fi-ring-lit'),
-    counterEl: $('liveness-step-counter'), titleEl: $('liveness-instruction-text'),
-    onStepReached: () => serverValidation(true)
-  });
+  const SERVICE_ID = window.FACEIN_SERVICE_ID || 'novapay-demo';
+  const FACEIN_CLIENT_URL = window.FACEIN_CLIENT_URL || 'http://localhost:3000';
+  const PARTNER_API = window.PARTNER_API_URL || 'http://localhost:8000/api/partner';
+  const faceinOrigin = new URL(FACEIN_CLIENT_URL).origin;
+  let popup = null;
+  let watchPopup = null;
 
-  let state = 'IDLE';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-  /** Réponse du serveur : `true` valide l'étape courante (bouton de simulation ou détection locale). */
-  async function serverValidation(ok) {
-    if (state !== 'SCANNING' || ok !== true) return;
-    if (!guide.validateStep()) return;
-
-    state = 'SUCCESS';
-    status.textContent = 'Consensus 2/3 atteint • Signature ZKP';
-    await guide.playSuccess();
-    await sleep(600);
-    closeModal();
-    document.dispatchEvent(new CustomEvent('facein:authenticated', { detail: { user_id: 'demo_partner_user' } }));
+  function setUi(text, detail) {
+    if (statusEl) statusEl.textContent = text;
+    if (detail && errorDetail) {
+      errorEl.classList.remove('hidden');
+      skeleton.classList.add('hidden');
+      errorDetail.textContent = detail;
+    }
   }
 
   function openModal() {
-    if (state !== 'IDLE') return;
-    state = 'STARTING';
     modal.classList.add('active');
     modal.setAttribute('aria-hidden', 'false');
     skeleton.classList.remove('hidden');
     errorEl.classList.add('hidden');
-    video.classList.remove('active');
-    status.textContent = 'Initialisation de la caméra…';
-
-    gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.3 });
-    gsap.fromTo(box, { scale: 0.92, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.55, ease: 'back.out(1.4)' });
-
-    guide.reset();
-    tracker.start();   // le maillage simulé s'affiche dès l'ouverture, sans attendre la caméra
-    camera.start();
+    gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.25 });
+    gsap.fromTo(box, { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'power2.out' });
     $('btn-close-modal').focus();
   }
 
   function closeModal() {
-    if (state === 'IDLE' || state === 'CLOSING') return;
-    state = 'CLOSING';
-    guide.stop();
-    tracker.stop();
-    camera.stop();   // libère les tracks vidéo immédiatement
-    video.classList.remove('active');
-
-    gsap.to(box, { scale: 0.96, opacity: 0, duration: 0.25, ease: 'power2.in' });
+    if (watchPopup) { clearInterval(watchPopup); watchPopup = null; }
+    if (popup && !popup.closed) popup.close();
+    gsap.to(box, { scale: 0.96, opacity: 0, duration: 0.2, ease: 'power2.in' });
     gsap.to(backdrop, {
-      opacity: 0, duration: 0.25,
+      opacity: 0, duration: 0.2,
       onComplete: () => {
         modal.classList.remove('active');
         modal.setAttribute('aria-hidden', 'true');
-        state = 'IDLE';
         btnOpen.focus();
       }
     });
   }
 
-  camera.on('ready', () => {
-    if (state !== 'STARTING') return;
-    state = 'SCANNING';
-    skeleton.classList.add('hidden');
-    video.classList.add('active');
-    status.textContent = 'Capteur actif • Analyse LiDAR en cours';
-    guide.start();
-  });
-
-  const CAMERA_MESSAGES = {
-    InsecureContext: "La webcam exige HTTPS ou http://localhost. Lancez la page via un serveur local (ex. « python -m http.server ») et non en file://.",
-    NotAllowedError: "Accès à la caméra bloqué. Cliquez sur l'icône à gauche de la barre d'adresse, autorisez la caméra, puis cliquez sur Réessayer.",
-    NotFoundError: "Aucune webcam détectée sur cet appareil.",
-    NotReadableError: "La caméra est utilisée par une autre application (Teams, Zoom, OBS…) ou bloquée par le système. Fermez-la puis réessayez.",
-    NotSupportedError: "Ce navigateur ne prend pas en charge l'accès à la webcam."
-  };
-
-  camera.on('waiting', () => {
-    if (state === 'STARTING') status.textContent = "En attente de votre autorisation — cliquez sur « Autoriser » dans la fenêtre du navigateur";
-  });
-
-  camera.on('error', err => {
-    if (state !== 'STARTING') return;
-    state = 'ERROR';
-    tracker.stop();
-    skeleton.classList.add('hidden');
-    errorEl.classList.remove('hidden');
-    status.textContent = 'Erreur de périphérique';
-    errorDetail.textContent = CAMERA_MESSAGES[err.name] || err.message || "Impossible d'accéder à la webcam.";
-  });
-
-  // L'utilisateur vient de débloquer la caméra dans la barre d'adresse : on relance seul
-  camera.on('granted', () => { if (state === 'ERROR') retryCamera(); });
-
-  function retryCamera() {
-    state = 'STARTING';
-    skeleton.classList.remove('hidden');
-    errorEl.classList.add('hidden');
-    status.textContent = 'Initialisation de la caméra…';
-    tracker.start();
-    camera.start();
+  async function verifierJeton(token) {
+    setUi('Jeton reçu • vérification serveur…');
+    const response = await fetch(`${PARTNER_API}/verify-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, service_id: SERVICE_ID })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.valid) {
+      throw new Error(data.reason || data.detail || `Vérification refusée (HTTP ${response.status}).`);
+    }
+    return data;
   }
 
-  tracker.onMetrics = m => { if (state === 'SCANNING') guide.processMetrics(m); };
+  async function onFaceInMessage(event) {
+    if (event.origin !== faceinOrigin) return;
+    if (event.source !== popup) return;
+    const data = event.data || {};
+    if (data.type !== 'FACEIN_AUTH_SUCCESS' || !data.token) return;
 
-  btnOpen.addEventListener('click', openModal);
+    try {
+      const result = await verifierJeton(data.token);
+      setUi(`Connecté en tant que ${result.user_id} • jeton vérifié`, '');
+      titleEl.textContent = 'Connexion FaceIN confirmée';
+      document.dispatchEvent(new CustomEvent('facein:authenticated', { detail: result }));
+      window.setTimeout(closeModal, 1200);
+    } catch (err) {
+      setUi('Échec de vérification du jeton', err.message || String(err));
+    }
+  }
+
+  function openPopup() {
+    const url = new URL(FACEIN_CLIENT_URL);
+    url.searchParams.set('service_id', SERVICE_ID);
+
+    openModal();
+    setUi('Ouverture de la popup FaceIN…');
+
+    popup = window.open(url.toString(), 'facein-auth', 'popup=yes,width=520,height=760');
+    if (!popup) {
+      setUi('Popup bloquée', 'Autorisez les popups pour ce site, puis réessayez.');
+      return;
+    }
+
+    setUi('En attente de la validation FaceIN…');
+    if (watchPopup) clearInterval(watchPopup);
+    watchPopup = setInterval(() => {
+      if (popup && popup.closed) {
+        clearInterval(watchPopup);
+        watchPopup = null;
+        if (statusEl && statusEl.textContent.startsWith('En attente')) {
+          setUi('Fenêtre FaceIN fermée avant la fin.');
+        }
+      }
+    }, 500);
+  }
+
+  window.addEventListener('message', onFaceInMessage);
+  btnOpen.addEventListener('click', openPopup);
   $('btn-close-modal').addEventListener('click', closeModal);
   backdrop.addEventListener('click', closeModal);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-  $('btn-simulate-step').addEventListener('click', () => serverValidation(true));
-  $('btn-retry-camera').addEventListener('click', retryCamera);
+  const sim = $('btn-simulate-step');
+  if (sim) sim.style.display = 'none';
+  const retry = $('btn-retry-camera');
+  if (retry) retry.style.display = 'none';
 });

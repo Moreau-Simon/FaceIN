@@ -26,6 +26,7 @@ import json
 from functools import wraps
 import hashlib
 import logging
+import os
 from typing import Any, Callable, Optional
 from fastapi import APIRouter, HTTPException, Request, status
 
@@ -76,6 +77,20 @@ router = APIRouter()
 
 # Longueur attendue d'un nonce 256 bits encodé en hexadécimal
 NONCE_HEX_LENGTH = 64
+
+# Raison unique exposée au client pour tous les échecs de présence : distinguer
+# « défis de vie » et « passkey » donnerait un oracle à un client modifié.
+REFUS_PRESENCE = "Échec de la vérification de présence"
+
+
+def _service_cible_autorise(service: str) -> bool:
+    """Le client ne peut demander qu'un service explicitement autorisé par l'API."""
+    autorises = {
+        item.strip()
+        for item in os.getenv("SERVICE_CIBLES_AUTORISEES", "facein-web,novapay-demo").split(",")
+        if item.strip()
+    }
+    return service in autorises
 
 
 def _refus(raison: str, message: str) -> AuthenticateResponse:
@@ -157,15 +172,18 @@ def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -
     ok_liveness, err_liveness = verifier_rapport(user_id, nonce, payload.liveness)
     if not ok_liveness:
         logger.warning("[%s] Échec auth - Défis de vie : %s", user_id, err_liveness)
-        return _refus(err_liveness, "Échec de l'authentification : test de vie non conforme.")
+        return _refus(
+            REFUS_PRESENCE,
+            "Échec de l'authentification : vérification de présence refusée.",
+        )
 
     try:
         credentials = get_webauthn_credentials(user_id)
     except Exception as exc:
         logger.error("[%s] Erreur d'accès aux passkeys : %s", user_id, type(exc).__name__)
         return _refus(
-            "Service de vérification des passkeys indisponible",
-            "Échec de l'authentification : erreur interne de vérification.",
+            REFUS_PRESENCE,
+            "Échec de l'authentification : vérification de présence impossible.",
         )
 
     if not credentials:
@@ -177,7 +195,10 @@ def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -
         )
     except ErreurWebAuthn as exc:
         logger.warning("[%s] Échec auth - Passkey : %s", user_id, exc)
-        return _refus(str(exc), "Échec de l'authentification : vérification de l'appareil refusée.")
+        return _refus(
+            REFUS_PRESENCE,
+            "Échec de l'authentification : vérification de présence refusée.",
+        )
 
     try:
         compteur_ok = update_webauthn_sign_count(credential_id, ancien, nouveau)
@@ -187,8 +208,8 @@ def _verifier_presence(user_id: str, nonce: str, payload: AuthenticateRequest) -
     if not compteur_ok:
         logger.warning("[%s] Échec auth - Passkey utilisée simultanément ou compteur incohérent.", user_id)
         return _refus(
-            "Vérification par passkey invalide",
-            "Échec de l'authentification : vérification de l'appareil refusée.",
+            REFUS_PRESENCE,
+            "Échec de l'authentification : vérification de présence refusée.",
         )
     return None
 
@@ -326,7 +347,21 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
         )
 
     # Étape 5 : Vérification d'autorisation de service et génération du jeton JWT
-    service_cible = getattr(payload, "service_cible", None) or None
+    service_cible = payload.service_cible
+    if service_cible and not _service_cible_autorise(service_cible):
+        logger.warning(
+            "[%s] Échec auth : service cible '%s' absent de SERVICE_CIBLES_AUTORISEES.",
+            user_id,
+            service_cible,
+        )
+        return AuthenticateResponse(
+            success=False,
+            authenticated=False,
+            reason="Service cible non autorisé",
+            raison_refus="Service cible non autorisé",
+            message="Échec de l'authentification : service cible non autorisé.",
+        )
+
     if service_cible and not is_service_authorized(user_id, service_cible):
         logger.warning("[%s] Échec auth : accès au service '%s' non autorisé.", user_id, service_cible)
         return AuthenticateResponse(
