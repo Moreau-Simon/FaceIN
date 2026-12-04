@@ -68,7 +68,7 @@ def _demander_nonce_puis_verifier(host, port, utilisateur_id):
     with grpc.insecure_channel(f"{host}:{port}") as channel:
         stub = verification_pb2_grpc.VerificationServiceStub(channel)
         reponse_nonce = stub.DemanderNonce(
-            verification_pb2.DemandeNonce(utilisateur_id=utilisateur_id),
+            verification_pb2.DemandeNonce(utilisateur_id=utilisateur_id, service_cible="service-1"),
             timeout=1,
         )
         return stub.VerifierPreuve(

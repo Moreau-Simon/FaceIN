@@ -135,6 +135,7 @@ export function ConnectionPage() {
     setStage("form");
     setScanner({ kind: "off" });
     setProgress(0);
+    setConsent(false);
     setFormError("");
     setFlowError("");
     setNotice("");
@@ -148,8 +149,8 @@ export function ConnectionPage() {
       setFormError(problem);
       return;
     }
-    if (mode === "register" && !consent) {
-      setFormError("Acceptez les conditions pour continuer.");
+    if (!consent) {
+      setFormError("Votre consentement est nécessaire avant toute capture du visage.");
       return;
     }
     setFormError("");
@@ -203,7 +204,7 @@ export function ConnectionPage() {
 
     try {
       if (mode === "register") {
-        await registerFlow(id, video, handlers);
+        await registerFlow(id, video, handlers, consent);
         setProgress(100);
         setScanner({ kind: "success", label: "Votre visage est enregistré" });
         window.setTimeout(() => {
@@ -213,12 +214,12 @@ export function ConnectionPage() {
         return;
       }
 
-      const token = await authenticateFlow(id, video, handlers);
+      const token = await authenticateFlow(id, video, handlers, consent);
       const session = createSession(id, token);
       recordConnection({
         userId: id,
         partnerName: partner.name,
-        partnerOrigin: partner.origin,
+        partnerOrigin: partner.origin || window.location.origin,
         startedAt: Date.now(),
         expiresAt: session.expiresAt,
       });
@@ -226,9 +227,15 @@ export function ConnectionPage() {
       setScanner({ kind: "success", label: "Identité vérifiée" });
 
       if (window.opener && !window.opener.closed && fromPartner) {
-        window.opener.postMessage({ type: "FACEIN_AUTH_SUCCESS", token, user_id: id }, partner.origin.startsWith("http") ? partner.origin : "*");
-        setNotice(`Connexion transmise à ${partner.name}. Cette fenêtre va se fermer.`);
-        window.setTimeout(() => window.close(), 1500);
+        // Jeton transmis uniquement à une origine http(s) explicite du partenaire :
+        // jamais "*", qui le livrerait à n'importe quel site ayant ouvert la fenêtre.
+        if (/^https?:\/\//.test(partner.origin)) {
+          window.opener.postMessage({ type: "FACEIN_AUTH_SUCCESS", token, user_id: id }, partner.origin);
+          setNotice(`Connexion transmise à ${partner.name}. Cette fenêtre va se fermer.`);
+          window.setTimeout(() => window.close(), 1500);
+        } else {
+          setNotice(`Origine de ${partner.name} invalide : le jeton n'a pas été transmis.`);
+        }
       } else {
         window.setTimeout(() => window.location.assign(pageFiles.espace), reduce ? 300 : 1600);
       }
@@ -243,7 +250,7 @@ export function ConnectionPage() {
         recordConnection({
           userId: id,
           partnerName: partner.name,
-          partnerOrigin: partner.origin,
+          partnerOrigin: partner.origin || window.location.origin,
           startedAt: Date.now(),
           expiresAt: Date.now(),
           refused: true,
@@ -275,13 +282,13 @@ export function ConnectionPage() {
           <h1>{mode === "register" ? "Créez votre identité FaceIN." : "Découvrez le parcours de connexion FaceIN."}</h1>
           <p className="auth-intro__lead">
             {mode === "register"
-              ? "Le prototype présente un parcours d’inscription biométrique, dont les modules de traitement doivent encore être fournis."
-              : "Le parcours cloud est conservé, mais il n’est pas exécutable sans ses modules FaceIN locaux."}
+              ? "Créez une identité FaceIN. Le traitement du visage et le coffre de référence restent sur cet appareil."
+              : "Vérifiez votre identité localement et transmettez une preuve cryptographique au réseau FaceIN."}
           </p>
           <ul className="auth-assurances">
-            <li><b>Caméra</b><span>capture et traitement prévus dans le navigateur, à valider</span></li>
-            <li><b>Coffre</b><span>stockage local prévu, dépendant des modules manquants</span></li>
-            <li><b>Réseau</b><span>vérification serveur non testable dans cet état du dépôt</span></li>
+            <li><b>Caméra</b><span>capture et analyse dans le navigateur</span></li>
+            <li><b>Coffre</b><span>descripteur conservé dans le stockage local</span></li>
+            <li><b>Réseau</b><span>seule la preuve ZKP est transmise pour vérification</span></li>
           </ul>
         </section>
 
@@ -346,12 +353,15 @@ export function ConnectionPage() {
                   />
                   <small id="username-help">3 à 24 caractères : lettres, chiffres, tiret ou tiret bas.</small>
                 </label>
-                {mode === "register" && (
-                  <label className="checkbox">
-                    <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-                    <span>J’accepte les <a href={pageFiles.terms}>conditions générales</a> et la <a href={pageFiles.privacy}>politique de confidentialité</a>.</span>
-                  </label>
-                )}
+                <label className="checkbox">
+                  <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                  <span>
+                    {mode === "register"
+                      ? <>Je consens à l’analyse de mon visage sur cet appareil et j’accepte les <a href={pageFiles.terms}>conditions générales</a>.</>
+                      : "Je consens à l’analyse de mon visage sur cet appareil pour vérifier mon identité."}
+                    {" "}Consultez la <a href={pageFiles.privacy}>politique de confidentialité</a>.
+                  </span>
+                </label>
                 {formError && <p className="form-error" role="alert">{formError}</p>}
                 <button className="button button-primary button-full" type="submit">
                   Continuer <span className="button-arrow" aria-hidden="true" />
@@ -387,8 +397,8 @@ export function ConnectionPage() {
                 />
                 <p className="auth-scan__privacy">
                   {mode === "register"
-                    ? "Bonne lumière, visage dégagé. Le traitement local prévu reste à valider avec les modules FaceIN."
-                    : "Les défis de présence et la vérification réseau ne sont pas validables sans les modules FaceIN."}
+                    ? "Bonne lumière, visage dégagé. Le descripteur est conservé dans le coffre local de cet appareil."
+                    : "Les défis de présence sont analysés localement. Aucune image ni aucun descripteur brut n’est envoyé au serveur."}
                 </p>
                 {flowError && (
                   <div className="callout callout--error" role="alert">

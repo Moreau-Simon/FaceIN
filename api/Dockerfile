@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 
 # 3. Copie du code source de l'API Gateway
 COPY api/ /app
+COPY backoffice/ /app/backoffice/
 
 # 4. Copie des fichiers proto et génération du code gRPC
 COPY nodes/shared/proto/ /app/proto/
@@ -39,6 +40,10 @@ RUN python -m grpc_tools.protoc \
 # 5. Copie de la clé de vérification du circuit ZKP
 RUN mkdir -p /app/circuits/build
 COPY nodes/shared/verification_key.json /app/circuits/build/verification_key.json
+
+# 5 bis. Site partenaire de démonstration (servi sur / par main.py, qui le
+# cherche dans le dossier parent de /app). Lecture seule pour l'API.
+COPY partner-demo/ /partner-demo/
 
 # 6. Utilisateur système non privilégié
 RUN groupadd --gid 10001 facein \

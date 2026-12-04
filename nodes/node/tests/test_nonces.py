@@ -32,6 +32,27 @@ def test_nonce_est_refuse_et_consomme_pour_un_mauvais_utilisateur():
     assert store.consommer("user-1", nonce) is False
 
 
+def test_nonce_emis_sans_service_refuse_pour_un_service():
+    store = NonceStore()
+    nonce, _ = store.emettre("user-1")
+
+    assert store.consommer("user-1", nonce, "site-client") is False
+
+
+def test_nonce_emis_pour_un_service_refuse_sans_service():
+    store = NonceStore()
+    nonce, _ = store.emettre("user-1", "site-client")
+
+    assert store.consommer("user-1", nonce) is False
+
+
+def test_nonce_emis_pour_un_service_accepte_pour_ce_service():
+    store = NonceStore()
+    nonce, _ = store.emettre("user-1", "site-client")
+
+    assert store.consommer("user-1", nonce, "site-client") is True
+
+
 def test_nonce_inconnu_est_refuse():
     store = NonceStore()
 

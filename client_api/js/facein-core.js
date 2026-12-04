@@ -3,21 +3,177 @@
  * Coordonne la capture biométrique, la persistance locale IndexedDB,
  * la génération de preuve ZKP et la communication avec l'API Gateway.
  */
+
+// Mêmes règles que l'API (USER_ID_REGEX dans api/models.py) : la validation
+// locale peut donc annoncer l'erreur avant l'appel réseau.
+const REGEX_IDENTIFIANT = /^[A-Za-z0-9_-]{3,64}$/;
+const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+
+/**
+ * Valide un identifiant public et renvoie un message actionnable.
+ * @param {string} valeur
+ * @returns {{ok: boolean, message: string}}
+ */
+function validerIdentifiant(valeur) {
+    const identifiant = String(valeur ?? '').trim();
+    if (!identifiant) {
+        return { ok: false, message: 'Choisissez un identifiant (3 à 64 caractères).' };
+    }
+    if (identifiant.length < 3) {
+        return { ok: false, message: 'Identifiant trop court : 3 caractères minimum.' };
+    }
+    if (identifiant.length > 64) {
+        return { ok: false, message: 'Identifiant trop long : 64 caractères maximum.' };
+    }
+    if (!REGEX_IDENTIFIANT.test(identifiant)) {
+        return {
+            ok: false,
+            message: 'Identifiant invalide : lettres, chiffres, tirets et underscores uniquement.',
+        };
+    }
+    return { ok: true, message: '' };
+}
+
+/**
+ * Valide une adresse e-mail obligatoire.
+ * @param {string} valeur
+ * @returns {{ok: boolean, message: string}}
+ */
+function validerEmail(valeur) {
+    const email = String(valeur ?? '').trim();
+    if (!email) {
+        return { ok: false, message: 'Adresse e-mail requise pour identifier votre compte sur cet appareil.' };
+    }
+    if (email.length > 254) {
+        return { ok: false, message: 'Adresse e-mail trop longue (254 caractères maximum).' };
+    }
+    if (!REGEX_EMAIL.test(email)) {
+        return {
+            ok: false,
+            message: 'Adresse e-mail invalide : utilisez le format nom@domaine.fr.',
+        };
+    }
+    return { ok: true, message: '' };
+}
+
 class FaceInCore {
     constructor() {
         this.currentTab = 'register'; // 'register' ou 'auth'
         this.isProcessing = false;
+        this.cameraRetryEnCours = false;
+        // Minuteur de la démonstration du geste (centre → pastille).
+        this.glyphTimer = null;
+        // Site partenaire qui a ouvert la pop-up (?service=<identifiant>), ou null
+        // pour une connexion à l'espace FaceIN. Renseigné par chargerPartenaire().
+        this.partenaire = null;
+        this.partenaireInvalide = false;
+    }
+
+    /**
+     * Vérifie que tous les modules de cette version sont réellement chargés.
+     *
+     * Safari peut mélanger un `facein-core.js` récent avec un `liveness.js`
+     * resté en cache (même URL, aucun en-tête de cache). Sans ce contrôle, le
+     * premier clic échoue sur un `TypeError` opaque au lieu d'afficher les
+     * défis. On détecte le mélange avant toute utilisation.
+     * @returns {boolean}
+     */
+    modulesClientComplets() {
+        return (
+            typeof window.LivenessModule?.tirerDefisLocaux === 'function' &&
+            typeof window.LivenessModule?.LIBELLES === 'object' &&
+            typeof window.FaceGlyph?.montrer === 'function' &&
+            typeof window.FaceGlyph?.placer === 'function' &&
+            typeof window.FaceMesh?.init === 'function' &&
+            typeof window.FaceOverlay?.dessiner === 'function' &&
+            typeof window.AntiSpoof?.verifier === 'function' &&
+            typeof window.FaceCapture?.captureDescriptor === 'function' &&
+            window.FaceCapture?.supporteLiveness === true &&
+            typeof window.StorageManager?.getUserIdByEmail === 'function'
+        );
+    }
+
+    /**
+     * Recharge une seule fois avec une URL neuve si des modules manquent.
+     * Le paramètre `client` sert de garde anti-boucle : au second essai, on
+     * affiche une consigne manuelle au lieu de recharger indéfiniment.
+     * @returns {boolean} true si une navigation a été déclenchée
+     */
+    rechargerClientSiIncomplet() {
+        if (this.modulesClientComplets()) return false;
+
+        const version = window.CONFIG?.BUILD || 'inconnue';
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('client') === version) {
+            const message =
+                "Client incomplet : une ancienne version reste en cache. " +
+                "Rechargez la page (Cmd+Maj+R) ou videz le cache du site.";
+            this.updateStatus(message, true);
+            this.log(message, 'error');
+            return false;
+        }
+
+        url.searchParams.set('client', version);
+        console.warn(
+            '[FaceInCore] Modules client incomplets, rechargement avec une URL neuve…',
+        );
+        window.location.replace(url.toString());
+        return true;
+    }
+
+    /**
+     * Lit ?service=<identifiant> et récupère auprès de l'API le nom et les
+     * origines autorisées du site partenaire. Un site inconnu bloque la connexion.
+     */
+    async chargerPartenaire() {
+        const identifiant = new URLSearchParams(window.location.search).get('service');
+        if (!identifiant) return;
+
+        try {
+            const reponse = await fetch(
+                `${window.CONFIG.API_BASE_URL}/partenaires/${encodeURIComponent(identifiant)}`,
+            );
+            if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+            this.partenaire = await reponse.json();
+            this.log(`[Partenaire] Connexion demandée par ${this.partenaire.nom}.`, 'success');
+            const bandeau = document.getElementById('partenaire-info');
+            if (bandeau) {
+                bandeau.textContent = `${this.partenaire.nom} vous demande de vous identifier avec FaceIN.`;
+                bandeau.hidden = false;
+            }
+        } catch (err) {
+            this.partenaireInvalide = true;
+            this.log(`[Partenaire] Site '${identifiant}' non reconnu : ${err.message}`, 'error');
+            // Affiché tout de suite, puis de nouveau par init() une fois la caméra prête
+            this.signalerPartenaireInvalide();
+        }
+    }
+
+    /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
+    signalerPartenaireInvalide() {
+        this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
     }
 
     /**
      * Initialise les composants matériels, cryptographiques et l'interface utilisateur
      */
     async init() {
-        this.log("Initialisation de l'application FaceIn...", "info");
+        // Un cache navigateur peut servir un ancien module avec le nouveau
+        // orchestrateur : on recharge avant de toucher à la caméra. Si le
+        // rechargement a déjà eu lieu (garde `client`), on s'arrête pour
+        // afficher la consigne manuelle au lieu de continuer à moitié.
+        if (!this.modulesClientComplets()) {
+            this.rechargerClientSiIncomplet();
+            return;
+        }
+
+        this.log(`Client FaceIn ${window.CONFIG?.BUILD || 'inconnu'} · initialisation...`, "info");
 
         // 1. Liaison des écouteurs d'événements de l'interface
         this.setupTabs();
         this.setupButtons();
+        this.setupValidationChamps();
+        await this.chargerPartenaire();
 
         // 2. Initialisation de la base IndexedDB locale
         try {
@@ -37,25 +193,121 @@ class FaceInCore {
             this.log(`Attention lors de l'initialisation ZKP: ${err.message}`, "warn");
         }
 
-        // 4. Initialisation de la webcam sur le flux de l'onglet actif
+        // 4. La caméra ne démarre qu'après validation des informations et du consentement.
+        const urlParams = new URLSearchParams(window.location.search);
+        const mode = urlParams.get('mode');
+        if (mode === 'login' || mode === 'auth') {
+            this.switchTab('auth');
+        }
+        const attente = this.currentTab === 'auth'
+            ? "Saisissez l'adresse e-mail enregistrée sur cet appareil pour commencer."
+            : "Saisissez identifiant et e-mail, acceptez l’analyse, puis créez le compte.";
+        this.updateStatus(attente, false, this.currentTab);
+        this.log("La caméra attend la validation du formulaire et du consentement.");
+    }
+
+    /**
+     * Demande l'accès à la caméra et charge les modèles pour l'onglet actif.
+     * En cas d'échec, affiche une consigne courte et le bouton de relance.
+     */
+    async demarrerCamera() {
+        const video = document.getElementById(
+            this.currentTab === 'auth' ? 'video-auth' : 'video-register',
+        );
+        if (!video) return false;
+
         try {
-            const urlParams = new URLSearchParams(window.location.search);
-            const mode = urlParams.get('mode');
-            const targetTab = (mode === 'login' || mode === 'auth') ? 'auth' : 'register';
-
-            if (targetTab === 'auth') {
-                this.switchTab('auth');
-            }
-
-            const initialVideo = document.getElementById(targetTab === 'auth' ? 'video-auth' : 'video-register');
-            if (initialVideo) {
-                await window.FaceCapture.init(initialVideo);
-                this.log("Webcam et modèles d'IA faciale prêts.", "success");
-                this.updateStatus("Caméra et modèles IA prêts. Entrez un identifiant pour commencer.", false);
-            }
+            await window.FaceCapture.init(video);
+            this.masquerRelanceCamera();
+            this.log("Webcam et modèles d'IA faciale prêts.", "success");
+            this.updateStatus(
+                "Caméra prête. La vérification du visage va commencer.",
+                false,
+            );
+            return true;
         } catch (err) {
             this.log(`Erreur d'initialisation caméra/IA: ${err.message}`, "error");
-            this.updateStatus(`Erreur caméra/IA: ${err.message}`, true);
+            this.afficherRelanceCamera();
+            this.updateStatus(err.message || "Caméra indisponible.", true);
+            return false;
+        }
+    }
+
+    /**
+     * Affiche le bouton de relance et fige le scanner sur une consigne claire.
+     * L'erreur détaillée reste dans la zone de statut, le scanner garde une
+     * instruction actionnable au lieu de recopier le message technique.
+     */
+    afficherRelanceCamera() {
+        this._annulerGlyphe();
+        for (const section of ['register', 'auth']) {
+            const bouton = document.getElementById(`btn-retry-camera-${section}`);
+            if (bouton) {
+                bouton.hidden = false;
+                bouton.disabled = false;
+                bouton.classList.remove('loading');
+                bouton.removeAttribute('aria-busy');
+            }
+
+            const compteur = document.getElementById(`counter-${section}`);
+            if (compteur) compteur.textContent = 'Caméra inactive';
+
+            const titre = document.getElementById(`instruction-${section}`);
+            if (titre) titre.textContent = 'Autorisez l’accès puis réessayez';
+
+            const scanner = document.getElementById(`scanner-${section}`);
+            if (scanner) {
+                scanner.classList.remove('is-scanning');
+                scanner.classList.add('is-error');
+            }
+            window.FaceGlyph?.cacher(this._glyphe(section));
+        }
+    }
+
+    /** Masque les boutons de relance après un accès caméra réussi. */
+    masquerRelanceCamera() {
+        for (const section of ['register', 'auth']) {
+            const bouton = document.getElementById(`btn-retry-camera-${section}`);
+            if (!bouton) continue;
+            bouton.hidden = true;
+            bouton.disabled = false;
+            bouton.classList.remove('loading');
+            bouton.removeAttribute('aria-busy');
+        }
+    }
+
+    /**
+     * Relance une demande getUserMedia quand l'utilisateur a refusé la
+     * caméra par erreur ou l'a autorisée entre-temps dans son navigateur.
+     */
+    async relancerCamera() {
+        if (this.cameraRetryEnCours) return;
+        this.cameraRetryEnCours = true;
+
+        const boutons = ['register', 'auth']
+            .map((section) => document.getElementById(`btn-retry-camera-${section}`))
+            .filter(Boolean);
+        for (const bouton of boutons) {
+            bouton.disabled = true;
+            bouton.classList.add('loading');
+            bouton.setAttribute('aria-busy', 'true');
+        }
+
+        this.updateStatus("Nouvelle demande d’accès à la caméra…", false);
+        try {
+            await this.demarrerCamera();
+        } finally {
+            this.cameraRetryEnCours = false;
+            for (const bouton of boutons) {
+                bouton.disabled = false;
+                bouton.classList.remove('loading');
+                bouton.removeAttribute('aria-busy');
+            }
+        }
+
+        // Le message « caméra prête » ne doit pas masquer un site partenaire refusé
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
         }
     }
 
@@ -65,9 +317,22 @@ class FaceInCore {
     setupTabs() {
         const tabBtns = document.querySelectorAll('.tab-button');
         tabBtns.forEach(btn => {
+            const actif = btn.classList.contains('active');
+            btn.tabIndex = actif ? 0 : -1;
+            btn.setAttribute('aria-selected', actif ? 'true' : 'false');
+
             btn.addEventListener('click', (e) => {
                 const targetTab = e.currentTarget.getAttribute('data-tab');
                 this.switchTab(targetTab);
+            });
+
+            // Navigation clavier standard des onglets (flèches gauche/droite).
+            btn.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const suivant = e.key === 'ArrowRight' ? 'auth' : 'register';
+                this.switchTab(suivant);
+                document.getElementById(`tab-btn-${suivant}`)?.focus();
             });
         });
     }
@@ -81,7 +346,10 @@ class FaceInCore {
         this.currentTab = tab;
 
         document.querySelectorAll('.tab-button').forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
+            const actif = btn.getAttribute('data-tab') === tab;
+            btn.classList.toggle('active', actif);
+            btn.setAttribute('aria-selected', actif ? 'true' : 'false');
+            btn.tabIndex = actif ? 0 : -1;
         });
 
         document.querySelectorAll('.tab-content').forEach(section => {
@@ -94,14 +362,21 @@ class FaceInCore {
             window.FaceCapture.attachTo(activeVideo);
         }
 
-        // Copie éventuelle du pseudo saisi pour faciliter les tests
-        const srcId = tab === 'register' ? 'user-id-auth' : 'user-id-register';
-        const dstId = tab === 'register' ? 'user-id-register' : 'user-id-auth';
-        const srcVal = document.getElementById(srcId)?.value;
-        const dstEl = document.getElementById(dstId);
-        if (srcVal && dstEl && !dstEl.value) {
-            dstEl.value = srcVal;
+        // Reprend l'e-mail saisi dans l'autre onglet, s'il est déjà disponible.
+        const emailSource = document.getElementById(
+            tab === 'register' ? 'email-auth' : 'email-register',
+        );
+        const emailTarget = document.getElementById(
+            tab === 'register' ? 'email-register' : 'email-auth',
+        );
+        if (emailSource?.value && emailTarget && !emailTarget.value) {
+            emailTarget.value = emailSource.value;
         }
+
+        // Le glyphe d'un défi en cours n'a pas de sens sur l'autre onglet.
+        this._annulerGlyphe();
+        window.FaceGlyph?.cacher(this._glyphe(tab === 'register' ? 'auth' : 'register'));
+        window.FaceOverlay?.effacerTout();
 
         this.log(`Basculement vers l'onglet : ${tab === 'register' ? 'Inscription' : 'Connexion'}`);
     }
@@ -121,8 +396,8 @@ class FaceInCore {
         const btnAuth = document.getElementById('btn-auth');
         if (btnAuth) {
             btnAuth.addEventListener('click', async () => {
-                const userId = document.getElementById('user-id-auth')?.value?.trim();
-                await this.authenticate(userId);
+                const email = document.getElementById('email-auth')?.value?.trim();
+                await this.authenticate(email);
             });
         }
 
@@ -131,23 +406,248 @@ class FaceInCore {
             btnClear.addEventListener('click', () => {
                 const container = document.getElementById('debug-logs');
                 if (container) container.innerHTML = '';
+                this.majCompteurLogs();
+            });
+        }
+
+        // Relance manuelle de la demande d'accès caméra après un refus.
+        for (const section of ['register', 'auth']) {
+            const btnRetry = document.getElementById(`btn-retry-camera-${section}`);
+            if (btnRetry) {
+                btnRetry.addEventListener('click', () => this.relancerCamera());
+            }
+        }
+    }
+
+    /**
+     * Branche la validation immédiate des champs : dès la saisie et au blur,
+     * le message d'aide devient l'erreur exacte, sans attendre l'appel réseau.
+     */
+    setupValidationChamps() {
+        const champs = [
+            {
+                inputId: 'user-id-register',
+                hintId: 'user-id-register-hint',
+                valider: validerIdentifiant,
+            },
+            {
+                inputId: 'email-auth',
+                hintId: 'email-auth-hint',
+                valider: validerEmail,
+            },
+            {
+                inputId: 'email-register',
+                hintId: 'email-register-hint',
+                valider: validerEmail,
+            },
+        ];
+
+        for (const champ of champs) {
+            const input = document.getElementById(champ.inputId);
+            const hint = document.getElementById(champ.hintId);
+            if (!input) continue;
+            if (hint && !hint.dataset.normal) {
+                hint.dataset.normal = hint.textContent;
+            }
+            input.addEventListener('input', () => {
+                this._validerChamp(champ.inputId, champ.hintId, champ.valider, false);
+            });
+            input.addEventListener('blur', () => {
+                this._validerChamp(champ.inputId, champ.hintId, champ.valider, true);
             });
         }
     }
 
     /**
+     * Applique le résultat d'une validation à un champ et à son message d'aide.
+     * @param {string} inputId
+     * @param {string} hintId
+     * @param {(valeur: string) => {ok: boolean, message: string}} valider
+     * @param {boolean} afficherVide - true au blur : un champ vide est signalé
+     * @returns {{ok: boolean, valeur: string}}
+     */
+    _validerChamp(inputId, hintId, valider, afficherVide = false) {
+        const input = document.getElementById(inputId);
+        if (!input) return { ok: false, valeur: '' };
+        const hint = document.getElementById(hintId);
+        const valeur = input.value;
+        const resultat = valider(valeur);
+        const vide = !String(valeur).trim();
+        const erreur = !resultat.ok && (afficherVide || !vide);
+
+        input.classList.toggle('is-error', erreur);
+        input.classList.toggle('is-success', resultat.ok && !vide);
+        input.setAttribute('aria-invalid', erreur ? 'true' : 'false');
+
+        if (hint) {
+            hint.classList.toggle('is-error', erreur);
+            hint.classList.toggle('is-success', resultat.ok && !vide);
+            hint.textContent = erreur
+                ? resultat.message
+                : (hint.dataset.normal || hint.textContent);
+        }
+
+        return { ok: resultat.ok, valeur: String(valeur).trim() };
+    }
+
+    /**
+     * Valide l'identifiant public et l'e-mail requis avant l'inscription.
+     * @returns {{userId: string, email: string}|null} null si un champ est invalide
+     */
+    validerInscription() {
+        const identifiant = this._validerChamp(
+            'user-id-register',
+            'user-id-register-hint',
+            validerIdentifiant,
+            true,
+        );
+        if (!identifiant.ok) {
+            document.getElementById('user-id-register')?.focus();
+            return null;
+        }
+        const email = this._validerChamp(
+            'email-register',
+            'email-register-hint',
+            validerEmail,
+            true,
+        );
+        if (!email.ok) {
+            document.getElementById('email-register')?.focus();
+            return null;
+        }
+        return { userId: identifiant.valeur, email: email.valeur };
+    }
+
+    /**
+     * Valide l'e-mail de connexion et le normalise.
+     * @returns {string|null} adresse normalisée, ou null si invalide
+     */
+    validerConnexion() {
+        const identifiant = this._validerChamp(
+            'email-auth',
+            'email-auth-hint',
+            validerEmail,
+            true,
+        );
+        if (!identifiant.ok) {
+            document.getElementById('email-auth')?.focus();
+            return null;
+        }
+        return identifiant.valeur;
+    }
+
+    /** Met à jour le compteur d'événements du journal technique. */
+    majCompteurLogs() {
+        const container = document.getElementById('debug-logs');
+        const compteur = document.getElementById('log-count');
+        if (!container || !compteur) return;
+        compteur.textContent = String(container.querySelectorAll('.log-entry').length);
+    }
+
+    /**
+     * Si l'échec vient de la caméra, affiche la consigne courte et le bouton
+     * de relance, puis indique à l'appelant qu'il n'y a rien d'autre à faire.
+     * @param {Error} error
+     * @returns {boolean}
+     */
+    gererErreurCamera(error) {
+        if (!error || error.camera !== true) return false;
+        this.log(`[Caméra] ${error.message}`, 'error');
+        this.afficherRelanceCamera();
+        this.updateStatus(error.message, true);
+        return true;
+    }
+
+    /** Récupère le glyphe animé d'un onglet. */
+    _glyphe(section) {
+        return document.getElementById(`glyph-${section}`);
+    }
+
+    /** Annule la démonstration centrée en cours (changement d'étape). */
+    _annulerGlyphe() {
+        if (this.glyphTimer) {
+            clearTimeout(this.glyphTimer);
+            this.glyphTimer = null;
+        }
+    }
+
+    /**
+     * Affiche la calibration dans le scanner et le glyphe de repos.
+     * @param {'register'|'auth'} section
+     */
+    afficherCalibrage(section) {
+        const scanner = document.getElementById(`scanner-${section}`);
+        const compteur = document.getElementById(`counter-${section}`);
+        const titre = document.getElementById(`instruction-${section}`);
+        if (!scanner || !compteur || !titre) return;
+
+        this._annulerGlyphe();
+        scanner.classList.remove('is-success', 'is-error');
+        scanner.classList.add('is-scanning');
+        compteur.textContent = 'Calibrage';
+        titre.textContent = 'Regardez la caméra, yeux ouverts';
+        // Pendant la calibration, le visage doit rester visible : pastille.
+        window.FaceGlyph?.montrer(this._glyphe(section), 'idle', { placement: 'dock' });
+    }
+
+    /**
+     * Affiche l'étape « Défi n sur N » avec le geste animé correspondant.
+     * Le geste est d'abord montré en grand au centre de la caméra, puis rejoint
+     * la pastille en bas à gauche pour laisser voir le visage à exécuter.
+     * @param {'register'|'auth'} section
+     * @param {string} cle - Clé du défi (blink, turn_left, …)
+     * @param {number} index - Index courant (0-based)
+     * @param {number} total - Nombre total de défis
+     */
+    afficherDefi(section, cle, index, total) {
+        const scanner = document.getElementById(`scanner-${section}`);
+        const compteur = document.getElementById(`counter-${section}`);
+        const titre = document.getElementById(`instruction-${section}`);
+        if (!scanner || !compteur || !titre) return;
+
+        const libelle = window.LivenessModule?.LIBELLES?.[cle];
+        const glyphe = this._glyphe(section);
+        scanner.classList.remove('is-success', 'is-error');
+        scanner.classList.add('is-scanning');
+        compteur.textContent = `Défi ${index + 1} sur ${total}`;
+        titre.textContent = libelle?.titre || 'Suivez la consigne';
+        window.FaceGlyph?.montrer(glyphe, cle, { placement: 'center' });
+
+        // Chaque défi repart du centre, puis le glyphe se range en bas à gauche.
+        this._annulerGlyphe();
+        const duree = Number(window.CONFIG?.GLYPH_DEMO_MS ?? 1800);
+        this.glyphTimer = setTimeout(() => {
+            window.FaceGlyph?.placer(glyphe, 'dock');
+            this.glyphTimer = null;
+        }, duree);
+    }
+
+    /**
      * Processus d'inscription d'un nouvel utilisateur
-     * 1. Capture du descripteur facial 128D
-     * 2. Stockage local dans IndexedDB
-     * 3. Calcul de l'engagement Poseidon
-     * 4. Envoi de l'engagement au serveur
+     * 1. Test de vie local (3 défis, aucune image transmise)
+     * 2. Capture du descripteur facial 128D
+     * 3. Stockage local dans IndexedDB
+     * 4. Calcul de l'engagement Poseidon
+     * 5. Envoi de l'engagement au serveur
+     *
+     * Le test anti-photo local complique les présentations statiques, sans
+     * garantir le rejet d'un rejeu vidéo ni vérifier l'identité. Le serveur
+     * reçoit l'identifiant, l'e-mail et l'engagement, pas le rapport d'inscription.
      * @param {string} userId - Identifiant / pseudo de l'utilisateur
      */
     async register(userId) {
         if (this.isProcessing) return;
 
-        if (!userId) {
-            this.updateStatus("❌ Veuillez renseigner un identifiant (pseudo).", true, 'register');
+        // Si l'appelant fournit un identifiant (test, intégration), on aligne
+        // le champ pour que la validation visuelle porte sur la même valeur.
+        const champId = document.getElementById('user-id-register');
+        if (champId && userId && champId.value !== userId) {
+            champId.value = userId;
+        }
+
+        const saisie = this.validerInscription();
+        if (!saisie) {
+            this.updateStatus("❌ Corrigez les champs signalés en rouge.", true, 'register');
             return;
         }
 
@@ -157,30 +657,79 @@ class FaceInCore {
             return;
         }
 
+        const email = saisie.email;
+        userId = saisie.userId;
+
         this.setProcessing(true, 'register');
 
+        let cameraPromise;
         try {
-            // Étape 1 : Capture du visage
-            this.updateStatus("Capture du visage...", false, 'register');
+            // Lance getUserMedia depuis le clic utilisateur, avant les accès asynchrones.
+            cameraPromise = this.demarrerCamera();
+            const compteExistant = await window.StorageManager.getUserIdByEmail(email);
+            if (compteExistant) {
+                if (await cameraPromise) window.FaceCapture.stop();
+                this.updateStatus(
+                    "Cette adresse est déjà liée à un compte sur cet appareil. Utilisez l’onglet Connexion.",
+                    true,
+                    'register',
+                );
+                return;
+            }
+            if (!(await cameraPromise)) return;
+
+            // Étape 1 : Test de vie local (mêmes défis que la connexion)
+            if (
+                window.CONFIG?.LIVENESS_ON_REGISTER !== false &&
+                typeof window.LivenessModule?.tirerDefisLocaux !== "function"
+            ) {
+                // Filet de sécurité si le contrôle de démarrage n'a pas pu
+                // recharger : message actionnable au lieu d'un TypeError.
+                throw new Error(
+                    "Module anti-photo non chargé. Rechargez la page (Cmd+Maj+R).",
+                );
+            }
+            const defis = window.CONFIG?.LIVENESS_ON_REGISTER === false
+                ? []
+                : window.LivenessModule.tirerDefisLocaux();
+            if (defis.length > 0) {
+                this.log(`[Inscription] Test de vie local : ${defis.join(', ')}`);
+                this.updateStatus("Test anti-photo : préparation...", false, 'register', { scanner: false });
+                this.afficherCalibrage('register');
+            }
+
+            // Étape 2 : Capture du visage après le test de vie
+            this.updateStatus("Capture du visage...", false, 'register', { scanner: false });
             this.log(`[Inscription] Capture faciale pour l'utilisateur '${userId}'...`);
-            const descriptor = await window.FaceCapture.captureDescriptor();
+            const descriptor = await window.FaceCapture.captureDescriptor({
+                defis,
+                // Pendant les défis, le scanner est piloté par les callbacks
+                // structurés. Seul le verdict final réactive le scanner pour
+                // afficher la coche de réussite.
+                onStatus: (msg) => this.updateStatus(msg, false, 'register', {
+                    scanner: /^Test anti-photo réussi/i.test(msg),
+                }),
+                onErreur: (msg) => this.log(`[Liveness] ${msg}`, 'warn'),
+                onCalibrating: () => this.afficherCalibrage('register'),
+                onChallenge: (cle, index, total) => this.afficherDefi('register', cle, index, total),
+            });
             this.log(`[Inscription] Descripteur 128D extrait avec succès.`);
 
-            // Étape 2 : Sauvegarde locale du vecteur dans IndexedDB
+            // Étape 3 : Sauvegarde locale du vecteur dans IndexedDB
             this.updateStatus("Sauvegarde locale du vecteur...", false, 'register');
-            await window.StorageManager.saveVector(userId, descriptor);
+            await window.StorageManager.saveVector(userId, descriptor, { email });
             this.log(`[Inscription] Vecteur stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
 
-            // Étape 3 : Calcul de l'engagement cryptographique Poseidon
+            // Étape 4 : Calcul de l'engagement cryptographique Poseidon
             this.updateStatus("Calcul de l'engagement cryptographique...", false, 'register');
             const scaledVector = window.ZkpEngine.scaleVector(descriptor);
             const commitment = await window.ZkpEngine.computeCommitment(scaledVector);
             this.log(`[Inscription] Engagement calculé: ${commitment}`);
 
-            // Étape 4 : Envoi de l'engagement au serveur
-            this.updateStatus("Envoi de l'engagement au serveur...", false, 'register');
+            // Étape 5 : Enregistrement du compte et de son engagement
+            this.updateStatus("Enregistrement du compte sur FaceIN...", false, 'register');
             const apiUrl = `${window.CONFIG.API_BASE_URL}/register`;
-            this.log(`[Inscription] POST ${apiUrl} avec identifiant et engagement.`);
+            this.log(`[Inscription] POST ${apiUrl} avec identifiant, e-mail et engagement.`);
 
             const response = await fetch(apiUrl, {
                 method: 'POST',
@@ -189,6 +738,7 @@ class FaceInCore {
                 },
                 body: JSON.stringify({
                     user_id: userId,
+                    email: email,
                     commitment: commitment
                 })
             });
@@ -210,9 +760,14 @@ class FaceInCore {
             this.updateStatus("✅ Inscription réussie !", false, 'register');
 
         } catch (error) {
+            cameraPromise?.then((cameraReady) => {
+                if (cameraReady) window.FaceCapture.stop();
+            });
             console.error("[Inscription] Erreur:", error);
             this.log(`[Inscription] Erreur: ${error.message}`, "error");
-            this.updateStatus(`❌ Erreur: ${error.message}`, true, 'register');
+            if (!this.gererErreurCamera(error)) {
+                this.updateStatus(`❌ Erreur: ${error.message}`, true, 'register');
+            }
         } finally {
             this.setProcessing(false, 'register');
         }
@@ -226,25 +781,40 @@ class FaceInCore {
     * 4. Calcul de l'engagement de référence
     * 5. Génération de la preuve ZPK
     * 6. Envoi de la preuve au serveur pour vérification
-     * @param {string} userId - Identifiant de l'utilisateur
+     * @param {string} email - Adresse de connexion enregistrée localement
      */
-    async authenticate(userId) {
+    async authenticate(email) {
         if (this.isProcessing) return;
 
-        if (!userId) {
-            this.updateStatus("❌ Veuillez renseigner votre identifiant.", true, 'auth');
+        if (this.partenaireInvalide) {
+            this.signalerPartenaireInvalide();
             return;
         }
+
+        const emailValide = this.validerConnexion();
+        if (!emailValide) {
+            this.updateStatus("❌ Adresse e-mail invalide : corrigez le champ signalé.", true, 'auth');
+            return;
+        }
+        email = emailValide;
+        let userId;
 
         this.setProcessing(true, 'auth');
 
         try {
-          // Étape 1 : Récupération du vecteur d'inscription
+          // Étape 1 : Résolution du compte et du vecteur, conservés sur cet appareil.
           this.updateStatus(
-            "Récupération du vecteur d'inscription...",
+            "Recherche du compte sur cet appareil...",
             false,
             "auth",
           );
+          userId = await window.StorageManager.getUserIdByEmail(email);
+          if (!userId) {
+            const msg = "Aucun compte associé à cette adresse sur cet appareil. Inscrivez-vous d’abord ici.";
+            this.log(`[Connexion] ${msg}`, "warn");
+            this.updateStatus(`❌ ${msg}`, true, "auth");
+            return;
+          }
           this.log(
             `[Connexion] Recherche du vecteur local pour '${userId}'...`,
           );
@@ -258,12 +828,18 @@ class FaceInCore {
             return;
           }
           this.log(`[Connexion] Vecteur original récupéré depuis IndexedDB.`);
+          if (!(await this.demarrerCamera())) return;
 
           // Étape 2 : Demande du nonce anti-rejeu + défis de vie auprès du serveur
           // (AVANT la capture : les défis doivent être imposés par le serveur,
-          //  aléatoires et frais — le nonce vit 60 s, le test de vie ~18 s max)
+          //  aléatoires et frais — le nonce vit 60 s, et le test de vie, la preuve
+          //  et l'appel /authenticate doivent tenir dans cette fenêtre)
           this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
-          const nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
+          if (this.partenaire) {
+            // Nonce, défis et passkey liés au site partenaire
+            nonceUrl += `?service=${encodeURIComponent(this.partenaire.identifiant)}`;
+          }
           this.log(`[Connexion] GET ${nonceUrl}`);
 
           const nonceResp = await fetch(nonceUrl);
@@ -279,6 +855,12 @@ class FaceInCore {
           const nonceData = await nonceResp.json();
           const nonce = nonceData.nonce || nonceData;
           const defis = Array.isArray(nonceData.defis) ? nonceData.defis : [];
+          if (defis.length === 0) {
+            // Sans défis imposés par le serveur, aucun test de vie ne peut être
+            // rapporté : on refuse avant la capture au lieu de laisser une
+            // authentification sans présence réussir.
+            throw new Error("Le serveur n'a fourni aucun défi de vie. Mettez à jour l'API FaceIN puis réessayez.");
+          }
           this.log(`[Connexion] Nonce anti-rejeu obtenu: ${nonce}`);
           this.log(
             `[Connexion] Défis de vie imposés par le serveur : ${defis.join(", ") || "aucun"}`,
@@ -289,18 +871,26 @@ class FaceInCore {
             "Capture du visage (suivez les instructions)...",
             false,
             "auth",
+            { scanner: false },
           );
           this.log(`[Connexion] Capture du visage actuel avec test de vie...`);
           const currentVector = await window.FaceCapture.captureDescriptor({
             defis: defis,
-            onStatus: (msg) => this.updateStatus(msg, false, "auth"),
+            // Le scanner est piloté par les callbacks structurés ci-dessous :
+            // le message de statut ne doit pas écraser « Défi 2 sur 3 ».
+            onStatus: (msg) => this.updateStatus(msg, false, "auth", {
+              scanner: /^Test anti-photo réussi/i.test(msg),
+            }),
             onErreur: (msg) => this.log(`[Liveness] ${msg}`, "warn"),
+            onCalibrating: () => this.afficherCalibrage("auth"),
+            onChallenge: (cle, index, total) => this.afficherDefi("auth", cle, index, total),
           });
           this.log(`[Connexion] Vecteur actuel extrait (test de vie réussi).`);
           const rapportLiveness = {
             expires_at: nonceData.expires_at,
             jeton: nonceData.defis_jeton,
             defis: window.FaceCapture.dernierRapportLiveness || [],
+            anti_spoof: window.LivenessModule.dernierRapportAntiSpoof || null,
           };
 
           // Étape 4 : Calcul de l'engagement de référence
@@ -336,7 +926,7 @@ class FaceInCore {
           }
           const floatDist = Math.sqrt(floatDistSq);
           this.log(
-            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : 0.6000)`,
+            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : ${(Math.sqrt(window.CONFIG.DISTANCE_THRESHOLD) / window.CONFIG.SCALE_FACTOR).toFixed(4)})`,
           );
           this.log(`[Connexion] Preuve générée avec succès.`);
 
@@ -373,6 +963,7 @@ class FaceInCore {
               nonce: nonce,
               liveness: rapportLiveness,
               webauthn: assertionWebauthn,
+              service_cible: this.partenaire ? this.partenaire.identifiant : null,
             }),
           });
 
@@ -393,8 +984,9 @@ class FaceInCore {
           }
 
           const authResult = await authResp.json();
+          // Le jeton n'est jamais journalisé : seul le résultat l'est.
           this.log(
-            `[Connexion] Réponse d'authentification: ${JSON.stringify(authResult)}`,
+            `[Connexion] Réponse d'authentification : authentifié=${authResult.authenticated === true}`,
           );
 
           if (
@@ -409,24 +1001,29 @@ class FaceInCore {
               `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
             );
-            this.proposerPasskey(userId, authResult.token);
-            this.proposerSuppression(userId, authResult.token);
+            if (!this.partenaire) {
+              // Espace FaceIN : gestion du compte (passkey, suppression).
+              // Un jeton émis pour un site partenaire n'y donne pas accès.
+              this.proposerPasskey(userId, authResult.token);
+              this.proposerSuppression(userId, authResult.token);
+            }
 
-            // Transmission du jeton au site partenaire qui a ouvert la popup.
+            // Transmission du jeton au site partenaire qui a ouvert la pop-up.
             // targetOrigin explicite : le navigateur ne livre le message que si
-            // la fenêtre parente est réellement sur une origine autorisée
-            // (jamais "*", qui donnerait le jeton à n'importe quel site).
-            if (token && window.opener && !window.opener.closed) {
+            // la fenêtre parente est réellement sur une origine déclarée par ce
+            // site auprès de FaceIN (jamais "*").
+            if (token && this.partenaire && window.opener && !window.opener.closed) {
               try {
                 this.log(
-                  "[Connexion] Transmission du jeton à la fenêtre parente (origines autorisées)...",
+                  `[Connexion] Transmission du jeton à ${this.partenaire.nom} (origines déclarées)...`,
                 );
-                for (const origine of window.CONFIG.ORIGINES_PARTENAIRES || []) {
+                for (const origine of this.partenaire.origines) {
                   window.opener.postMessage(
                     {
                       type: "FACEIN_AUTH_SUCCESS",
                       token: token,
                       user_id: userId,
+                      service: this.partenaire.identifiant,
                     },
                     origine,
                   );
@@ -449,6 +1046,7 @@ class FaceInCore {
           }
         } catch (error) {
             console.error("[Connexion] Erreur:", error);
+            if (this.gererErreurCamera(error)) return;
             let displayMsg = error.message;
             if (error.message && error.message.includes("FaceInVerifier_230 line: 145")) {
                 displayMsg = "Visage non reconnu (distance biométrique supérieure au seuil autorisé). Veuillez bien vous positionner face à la webcam avec un bon éclairage.";
@@ -550,21 +1148,127 @@ class FaceInCore {
      * @param {string} message - Message à afficher
      * @param {boolean} isError - Indique s'il s'agit d'une erreur
      * @param {'register'|'auth'|'all'} [section='all'] - Section cible
+     * @param {{scanner?: boolean}} [options] - `scanner: false` garde le scanner
+     *        sur l'étape en cours (utile pendant les défis de vie)
      */
-    updateStatus(message, isError = false, section = 'all') {
+    updateStatus(message, isError = false, section = 'all', options = {}) {
+        const brut = String(message ?? '');
+        // Les callouts du design system n'ont pas besoin des emojis d'état.
+        const texte = brut.replace(/^[✅❌]\s*/u, '').trim();
+        // Seuls les messages explicitement marqués ✅ sont des succès finaux :
+        // « Test anti-photo réussi » reste une étape en cours avant l'extraction.
+        const succes = !isError && brut.includes('✅');
+        const type = isError ? 'status-error' : succes ? 'status-success' : 'status-info';
+
         const updateElem = (id) => {
             const el = document.getElementById(id);
             if (!el) return;
-            el.textContent = message;
-            el.className = 'status-box ' + (isError ? 'status-error' : (message.includes('✅') ? 'status-success' : 'status-info'));
+            el.textContent = texte;
+            el.className = `status-box ${type}`;
+            // Un échec doit être annoncé immédiatement aux lecteurs d'écran.
+            el.setAttribute('role', isError ? 'alert' : 'status');
         };
 
+        const majScanner = options.scanner !== false;
         if (section === 'register' || section === 'all') {
             updateElem('status-register');
+            if (majScanner) this.updateScanner('register', texte, succes, isError);
         }
         if (section === 'auth' || section === 'all') {
             updateElem('status-auth');
+            if (majScanner) this.updateScanner('auth', texte, succes, isError);
         }
+    }
+
+    /**
+     * Reflète l'état du test de vie dans le scanner de l'onglet concerné :
+     * compte à rebours / consigne / succès / échec.
+     */
+    updateScanner(section, message, succes = false, erreur = false) {
+        const scanner = document.getElementById(`scanner-${section}`);
+        const compteur = document.getElementById(`counter-${section}`);
+        const titre = document.getElementById(`instruction-${section}`);
+        const glyphe = this._glyphe(section);
+        if (!scanner || !compteur || !titre) return;
+
+        this._annulerGlyphe();
+        scanner.classList.toggle('is-success', Boolean(succes));
+        scanner.classList.toggle('is-error', Boolean(erreur));
+        scanner.classList.toggle('is-scanning', false);
+
+        if (succes) {
+            compteur.textContent = 'Terminé';
+            titre.textContent = 'Visage vérifié';
+            window.FaceGlyph?.montrer(glyphe, 'success');
+            return;
+        }
+        if (erreur) {
+            // L'erreur détaillée vit dans la zone de statut : la consigne du
+            // scanner reste une instruction, jamais un message dupliqué.
+            if (/aucun compte associé/i.test(message)) {
+                compteur.textContent = 'Compte introuvable';
+                titre.textContent = 'Vérifiez votre adresse e-mail';
+            }
+            window.FaceGlyph?.cacher(glyphe);
+            return;
+        }
+
+        // Message intermédiaire après les défis : le descripteur n'est pas encore
+        // extrait, le scanner doit rester actif (pas encore de succès final).
+        if (/^Test anti-photo réussi/i.test(message)) {
+            scanner.classList.add('is-scanning');
+            compteur.textContent = 'Présence détectée';
+            titre.textContent = 'Replacez-vous de face devant la caméra…';
+            window.FaceGlyph?.montrer(glyphe, 'success');
+            return;
+        }
+
+        const testVie = message.match(/^Test (?:de vie|anti-photo)\s*:\s*(.+)$/i);
+        if (/demande.*caméra/i.test(message)) {
+            scanner.classList.add('is-scanning');
+            compteur.textContent = 'Préparation';
+            titre.textContent = message;
+            return;
+        }
+        if (testVie) {
+            const instruction = testVie[1];
+            scanner.classList.add('is-scanning');
+            if (/chargement/i.test(instruction)) {
+                compteur.textContent = 'Préparation';
+            } else if (/placez-vous de face/i.test(instruction)) {
+                compteur.textContent = 'Calibrage';
+            } else {
+                compteur.textContent = 'Test anti-photo';
+            }
+
+            titre.textContent = instruction;
+            return;
+        }
+
+        if (/^(renseignez votre identifiant|saisissez (?:identifiant|l'adresse e-mail))/i.test(message)) {
+            compteur.textContent = 'En attente';
+            titre.textContent = message;
+            window.FaceGlyph?.cacher(glyphe);
+            return;
+        }
+
+        if (/capture|extraction|vérification|preuve|passkey|signature/i.test(message)) {
+            scanner.classList.add('is-scanning');
+            compteur.textContent = 'Vérification';
+            titre.textContent = message;
+            return;
+        }
+
+        if (/nonce|sauvegarde|engagement|connexion|compte/i.test(message)) {
+            scanner.classList.add('is-scanning');
+            compteur.textContent = 'Préparation';
+            titre.textContent = message;
+            return;
+        }
+
+        compteur.textContent = 'Caméra prête';
+        titre.textContent = 'Regardez la caméra, de face';
+        window.FaceGlyph?.cacher(glyphe);
     }
 
     /**
@@ -598,6 +1302,7 @@ class FaceInCore {
             entry.textContent = `[${timestamp}] ${message}`;
             container.appendChild(entry);
             container.scrollTop = container.scrollHeight;
+            this.majCompteurLogs();
         }
     }
 }

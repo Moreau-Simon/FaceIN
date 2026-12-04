@@ -678,3 +678,24 @@ body {
   .fi-modal { padding: 1.1rem 1rem 1rem; border-radius: 28px; }
   .fi-encryption { display: none; }
 }
+
+/* Résultat de la connexion FaceIN (js/facein-connect.js) */
+.facein-statut {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stripe-border);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  background: var(--bg-primary);
+}
+
+.facein-statut[data-etat="succes"] {
+  color: #05603A;
+  border-color: var(--success);
+}
+
+.facein-statut[data-etat="erreur"] {
+  color: #B42318;
+  border-color: #F04438;
+}

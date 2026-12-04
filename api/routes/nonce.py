@@ -2,8 +2,9 @@
 Route de génération de nonce anti-rejeu éphémère.
 
 Le nonce est UNIQUEMENT généré par le réseau de nœuds gRPC (autorité unique).
-L'API ne stocke PAS le nonce localement : seul le nœud gère son cycle de vie
-(émission, durée 60 s, consommation atomique lors de VerifierPreuve).
+L'API ne stocke jamais le nonce brut : elle conserve uniquement son condensat
+SHA-256 pour les compteurs d'exploitation du backoffice. Seul le nœud gère son
+cycle de vie cryptographique (émission, durée 60 s, consommation atomique).
 
 Fournit au client un défi cryptographique aléatoire de 32 octets (64 caractères
 hexadécimaux) valide pendant 60 secondes pour la construction de la preuve ZKP,
@@ -12,22 +13,36 @@ accompagné :
 - des paramètres d'assertion WebAuthn dont le challenge est dérivé du nonce
   (services/webauthn_service.py). Ils sont renvoyés pour tous les comptes afin de ne
   pas révéler si un compte possède une passkey.
+
+Paramètre ``service`` (optionnel) : identifiant du site partenaire qui a ouvert
+la pop-up.
+- absent → connexion à l'espace FaceIN (SERVICE_CIBLE) ;
+- présent → le site doit être déclaré et actif (sinon 404). Le nonce (côté nœud),
+  les défis de vie et le challenge WebAuthn sont liés à ce site : la preuve
+  produite ne peut pas ouvrir une session sur un autre site.
 """
 
+import hashlib
 import logging
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
     from models import NonceResponse, validate_user_id_format
     from services.grpc_bridge import request_nonce_from_node
-    from services.liveness import SERVICE_CIBLE, preparer_defis
+    from services.liveness import preparer_defis
+    from services.partenaires import PartenaireInconnu, resoudre_service
     from services.rate_limiter import enforce_rate_limit
+    from services.store import save_admin_nonce_metric
     from services.webauthn_service import challenge_authentification_b64, rp_id
 except ImportError:
     from api.models import NonceResponse, validate_user_id_format
     from api.services.grpc_bridge import request_nonce_from_node
-    from api.services.liveness import SERVICE_CIBLE, preparer_defis
+    from api.services.liveness import preparer_defis
+    from api.services.partenaires import PartenaireInconnu, resoudre_service
     from api.services.rate_limiter import enforce_rate_limit
+    from api.services.store import save_admin_nonce_metric
     from api.services.webauthn_service import challenge_authentification_b64, rp_id
 
 logger = logging.getLogger("facein.routes.nonce")
@@ -48,13 +63,23 @@ WEBAUTHN_TIMEOUT_MS = 60_000
         "de vie que le client doit exécuter devant la caméra."
     ),
 )
-def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
+def get_nonce(
+    user_id: str,
+    request: Request = None,
+    service: Optional[str] = None,
+) -> NonceResponse:
     try:
         user_id_clean = validate_user_id_format(user_id)
+        service = resoudre_service(service)
     except ValueError as val_err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(val_err),
+        )
+    except PartenaireInconnu:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site partenaire inconnu ou désactivé.",
         )
 
     if request is not None:
@@ -67,7 +92,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
 
     # Obtention du nonce auprès du réseau de nœuds gRPC (source unique d'autorité).
     # Le nonce est stocké et géré UNIQUEMENT par le nœud : l'API ne stocke rien.
-    nonce, expires_at = request_nonce_from_node(user_id=user_id_clean)
+    nonce, expires_at = request_nonce_from_node(user_id=user_id_clean, service_cible=service)
 
     if not nonce or not expires_at:
         # Les nœuds gRPC sont indisponibles. On refuse explicitement :
@@ -85,6 +110,16 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
             ),
         )
 
+    try:
+        nonce_digest = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+        save_admin_nonce_metric(nonce_digest, user_id_clean, int(expires_at))
+    except Exception as exc:
+        logger.exception("Impossible de conserver les métriques du nonce.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le suivi du défi est temporairement indisponible.",
+        ) from exc
+
     logger.info(
         "Nonce anti-rejeu 256 bits délivré par le réseau gRPC pour '%s' (expiration à %s)",
         user_id_clean,
@@ -92,7 +127,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
     )
 
     # --- Défis de vie dérivés du nonce (HMAC) et liés à la session ---
-    defis, defis_jeton = preparer_defis(user_id_clean, nonce, int(expires_at))
+    defis, defis_jeton = preparer_defis(user_id_clean, nonce, int(expires_at), service)
     logger.info("Défis de vie imposés à '%s' : %s", user_id_clean, ", ".join(defis))
 
     return NonceResponse(
@@ -102,7 +137,7 @@ def get_nonce(user_id: str, request: Request = None) -> NonceResponse:
         defis=defis,
         defis_jeton=defis_jeton,
         webauthn={
-            "challenge": challenge_authentification_b64(user_id_clean, nonce, SERVICE_CIBLE),
+            "challenge": challenge_authentification_b64(user_id_clean, nonce, service),
             "rpId": rp_id(),
             "timeout": WEBAUTHN_TIMEOUT_MS,
             "userVerification": "required",

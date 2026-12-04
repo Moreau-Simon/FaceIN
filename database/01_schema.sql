@@ -11,10 +11,15 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TABLE IF NOT EXISTS utilisateurs (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nom              VARCHAR(100) NOT NULL UNIQUE,
+    email            VARCHAR(254),
     date_inscription TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS email VARCHAR(254);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_utilisateurs_nom ON utilisateurs(nom);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_utilisateurs_email_ci
+    ON utilisateurs (lower(email)) WHERE email IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS engagements_cryptographiques (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -49,6 +54,22 @@ CREATE TABLE IF NOT EXISTS journal_audit (
 
 CREATE INDEX IF NOT EXISTS idx_journal_utilisateur ON journal_audit(utilisateur_id);
 CREATE INDEX IF NOT EXISTS idx_journal_timestamp ON journal_audit(timestamp);
+
+-- Événements opérationnels des demandes d'authentification (sans preuve ni nonce brut)
+CREATE TABLE IF NOT EXISTS evenements_authentification (
+    id              BIGSERIAL PRIMARY KEY,
+    utilisateur_id  VARCHAR(64),
+    horodatage      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resultat        VARCHAR(10) NOT NULL CHECK (resultat IN ('accepte', 'refuse')),
+    motif           TEXT NOT NULL DEFAULT '',
+    noeud           VARCHAR(50) NOT NULL DEFAULT 'gateway',
+    votes           JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS idx_evenements_auth_horodatage
+    ON evenements_authentification(horodatage DESC);
+CREATE INDEX IF NOT EXISTS idx_evenements_auth_utilisateur
+    ON evenements_authentification(utilisateur_id);
 
 -- ------------------------------------------------------------
 -- BLOC D : Réseau Distribué et Résilience
@@ -157,7 +178,8 @@ CREATE INDEX IF NOT EXISTS idx_tokens_expiration
     ON tokens_par_service(date_expiration);
 
 -- ------------------------------------------------------------
--- Sécurité ZKP : Table des Nonces anti-rejeu (Gateway API)
+-- Index de métriques : l'API y conserve uniquement le SHA-256 du nonce brut,
+-- dont l'autorité et le cycle de vie restent sur le nœud gRPC.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS nonces (
     nonce      VARCHAR(255) PRIMARY KEY,
@@ -185,6 +207,30 @@ CREATE INDEX IF NOT EXISTS idx_cles_webauthn_utilisateur
     ON cles_webauthn(utilisateur_id) WHERE statut = 'actif';
 
 -- ------------------------------------------------------------
+-- BLOC F : Sites partenaires (intégration de la pop-up FaceIN)
+-- Un site déclaré ici peut ouvrir la pop-up ; le jeton n'est transmis qu'à
+-- ses origines, il est émis pour lui seul (audience = identifiant) et il le
+-- vérifie par POST /api/jetons/verifier.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS partenaires (
+    identifiant   VARCHAR(63) PRIMARY KEY
+                  CHECK (identifiant ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+    nom           VARCHAR(100) NOT NULL,
+    origines      TEXT[] NOT NULL DEFAULT '{}',
+    actif         BOOLEAN NOT NULL DEFAULT true,
+    date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Site de démonstration (partner-demo/ : backend server.py sur le port 3001,
+-- ou servi par l'API sur le port 8000). À retirer en production.
+-- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
+INSERT INTO partenaires (identifiant, nom, origines)
+VALUES ('novapay-demo', 'NovaPay (démonstration)',
+        ARRAY['http://localhost:3001', 'http://127.0.0.1:3001',
+              'http://localhost:8000', 'http://127.0.0.1:8000'])
+ON CONFLICT (identifiant) DO NOTHING;
+
+-- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -199,4 +245,16 @@ ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
 VALUES ('002_cles_webauthn', 'Passkeys WebAuthn (attestation matérielle, chantier 11)')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('003_partenaires', 'Sites partenaires : origines autorisées et audience des jetons')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('004_utilisateur_email', 'Adresse e-mail unique et normalisée pour les nouveaux comptes')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('005_backoffice_auth_events', 'Journal opérationnel des authentifications pour le backoffice')
 ON CONFLICT (version) DO NOTHING;

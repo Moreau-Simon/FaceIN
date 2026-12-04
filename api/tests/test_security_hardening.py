@@ -181,7 +181,11 @@ class TestBackendConcurrency(unittest.TestCase):
         lock = threading.Lock()
 
         def do_register(idx: int):
-            req = RegisterRequest(user_id=f"conc_user_{idx}", commitment=str(100000 + idx))
+            req = RegisterRequest(
+                user_id=f"conc_user_{idx}",
+                email=f"conc_user_{idx}@example.fr",
+                commitment=str(100000 + idx),
+            )
             with patch("routes.register.propagate_commitment_to_nodes", return_value={"propagated": 3, "total": 3}):
                 res = register(req)
             with lock:
@@ -212,7 +216,11 @@ class TestBackendConcurrency(unittest.TestCase):
             return resultat
 
         def do_register(idx: int):
-            req = RegisterRequest(user_id="same_user", commitment=str(700000 + idx))
+            req = RegisterRequest(
+                user_id="same_user",
+                email="same_user@example.fr",
+                commitment=str(700000 + idx),
+            )
             try:
                 register_module.register(req)
                 return ("ok", str(700000 + idx))

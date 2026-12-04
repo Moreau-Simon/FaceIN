@@ -120,7 +120,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   tracker.onMetrics = m => { if (state === 'SCANNING') guide.processMetrics(m); };
 
-  btnOpen.addEventListener('click', openModal);
+  // Le bouton ouvre la vraie pop-up FaceIN (js/facein-connect.js). La modale
+  // animée ci-dessus n'était qu'une simulation sans vérification : elle n'est
+  // plus déclenchée par ce bouton.
+  btnOpen.addEventListener('click', () => window.FaceInConnect.ouvrir());
   $('btn-close-modal').addEventListener('click', closeModal);
   backdrop.addEventListener('click', closeModal);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });

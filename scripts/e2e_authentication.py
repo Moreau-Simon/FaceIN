@@ -8,6 +8,8 @@ Parcours vérifié :
   3. /api/nonce : nonce émis par un nœud + défis de vie
   4. Preuve Groth16 réelle liée au nonce (snarkjs + WASM/zkey du circuit)
   5. /api/authenticate : consensus des nœuds et émission d'un JWT
+  6. Site partenaire : nonce, défis et jeton liés au site, vérification du jeton
+     par le site (POST /api/jetons/verifier)
 Puis les refus attendus :
   - même requête rejouée (nonce déjà consommé)
   - ancienne preuve présentée avec un nouveau nonce
@@ -45,6 +47,8 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GENERATEUR = os.path.join(ROOT_DIR, "circuits", "test", "generate_test_input.js")
 SNARKJS_LOCAL = os.path.join(ROOT_DIR, "circuits", "node_modules", ".bin")
 SEUIL_MAX = os.getenv("DISTANCE_THRESHOLD", "16000000")
+# Site partenaire de démonstration déclaré par database/01_schema.sql
+PARTENAIRE = "novapay-demo"
 
 # Contexte TLS des appels HTTPS (option --cafile : certificat de test de NGINX).
 # None = vérification par les autorités du système.
@@ -127,6 +131,11 @@ def rapport_defis(reponse_nonce: dict) -> dict:
             {"type": d, "debut_ms": debut + 2500 * i, "fin_ms": debut + 2500 * i + 1200}
             for i, d in enumerate(reponse_nonce["defis"])
         ],
+        # Mesures anti-falsification d'un visage réel, exigées par l'API
+        "anti_spoof": {
+            "score": 0.82, "texture": 0.74, "profondeur": 0.68, "mouvement": 0.85,
+            "ecran": 0.08, "frames": 48, "alertes": [],
+        },
     }
 
 
@@ -174,11 +183,14 @@ def main() -> int:
         code, rep = appel("GET", f"{api}/nonce/{utilisateur}")
         verifier(code == 200, "nonce de préparation", f"HTTP {code}")
         entrees = generer_entrees(s1, rep["nonce"])  # crée aussi vecteurs.json
-        code, rep = appel("POST", f"{api}/register",
-                          {"user_id": utilisateur, "commitment": entrees["engagementAttendu"]})
+        inscription = {
+            "user_id": utilisateur,
+            "email": f"{utilisateur}@example.com",
+            "commitment": entrees["engagementAttendu"],
+        }
+        code, rep = appel("POST", f"{api}/register", inscription)
         verifier(code == 200 and rep.get("success") is True, "inscription acceptée", f"HTTP {code} {rep}")
-        code, _ = appel("POST", f"{api}/register",
-                        {"user_id": utilisateur, "commitment": entrees["engagementAttendu"]})
+        code, _ = appel("POST", f"{api}/register", inscription)
         verifier(code == 409, "seconde inscription refusée (409)", f"HTTP {code}")
 
         print("3. Authentification réelle")
@@ -193,6 +205,7 @@ def main() -> int:
         code, rep = appel("POST", f"{api}/authenticate", requete1)
         verifier(code == 200 and rep.get("authenticated") is True and bool(rep.get("token")),
                  "authentification acceptée et JWT émis", f"HTTP {code} {rep.get('raison_refus')}")
+        jeton_facein = rep.get("token") or ""
 
         print("4. Refus attendus")
         code, rep = appel("POST", f"{api}/authenticate", requete1)
@@ -209,8 +222,42 @@ def main() -> int:
         code, rep = appel("POST", f"{api}/authenticate", {
             "user_id": utilisateur, "proof": preuve3, "public_signals": signaux3, "nonce": nonce3["nonce"],
         })
-        verifier(rep.get("authenticated") is False and "liveness" in str(rep.get("raison_refus", "")),
+        # Refus générique : l'API ne révèle pas quel contrôle de présence a échoué
+        verifier(rep.get("authenticated") is False
+                 and "présence" in str(rep.get("raison_refus", "")),
                  "authentification sans rapport de défis refusée", str(rep))
+
+        print("5. Connexion pour un site partenaire")
+        s3 = os.path.join(tmp, "s3")
+        os.makedirs(s3)
+        code, rep = appel("GET", f"{api}/partenaires/{PARTENAIRE}")
+        verifier(code == 200 and rep.get("identifiant") == PARTENAIRE, "site partenaire déclaré", f"HTTP {code}")
+        code, _ = appel("GET", f"{api}/nonce/{utilisateur}?service=site-inconnu")
+        verifier(code == 404, "nonce refusé pour un site inconnu (404)", f"HTTP {code}")
+
+        code, nonce4 = appel("GET", f"{api}/nonce/{utilisateur}?service={PARTENAIRE}")
+        verifier(code == 200, "nonce émis pour le site partenaire", f"HTTP {code}")
+        generer_entrees(s3, nonce4["nonce"], os.path.join(s1, "vecteurs.json"))
+        preuve4, signaux4 = prouver(s3, args.wasm, args.zkey)
+        requete4 = {
+            "user_id": utilisateur, "proof": preuve4, "public_signals": signaux4,
+            "nonce": nonce4["nonce"], "liveness": rapport_defis(nonce4),
+        }
+        code, rep = appel("POST", f"{api}/authenticate", requete4)
+        verifier(rep.get("authenticated") is False,
+                 "session du site présentée sans le site refusée", str(rep.get("raison_refus")))
+        code, rep = appel("POST", f"{api}/authenticate", dict(requete4, service_cible=PARTENAIRE))
+        verifier(code == 200 and rep.get("authenticated") is True and bool(rep.get("token")),
+                 "authentification acceptée pour le site (nonce lié au site par les nœuds)",
+                 f"HTTP {code} {rep.get('raison_refus')}")
+        jeton_site = rep.get("token") or ""
+
+        code, rep = appel("POST", f"{api}/jetons/verifier", {"token": jeton_site, "service": PARTENAIRE})
+        verifier(code == 200 and rep.get("valide") is True and rep.get("user_id") == utilisateur,
+                 "jeton vérifié par le site partenaire", f"HTTP {code} {rep}")
+        code, rep = appel("POST", f"{api}/jetons/verifier", {"token": jeton_facein, "service": PARTENAIRE})
+        verifier(code == 200 and rep.get("valide") is False,
+                 "jeton de l'espace FaceIN refusé par le site partenaire", f"HTTP {code} {rep}")
 
     print("=" * 60)
     if echecs:
