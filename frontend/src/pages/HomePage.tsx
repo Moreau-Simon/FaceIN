@@ -142,7 +142,7 @@ export function HomePage() {
               <h2>Les limites font partie de la conception.</h2>
               <h3>Pour vous : une biométrie qui ne devient pas un identifiant permanent</h3>
               <p>La biométrie brute ne doit pas être transmise aux nœuds. Les données dérivées et auxiliaires devront elles aussi être étudiées et sécurisées.</p>
-              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.demo, "utilisateur")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
             </div>
             <div className="accordion-list">
               {benefits.map((item, index) => (
@@ -210,7 +210,7 @@ export function HomePage() {
             <h2>FaceIN est un prototype en développement.</h2>
             <p>Les parcours de cette page illustrent la cible du projet. Aucune authentification réelle n’est encore connectée.</p>
             <div className="button-row">
-              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.demo, "utilisateur")}>Voir le parcours de démonstration <span className="button-arrow" aria-hidden="true" /></a>
             </div>
           </div>
           <div className="closing-links">

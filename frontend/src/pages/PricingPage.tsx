@@ -123,7 +123,7 @@ export function PricingPage() {
                 <h2>{offer.name}</h2>
                 <p>{offer.description}</p>
                 <div className="pricing-price"><strong>{offer.price}</strong><span>{offer.cadence}</span></div>
-                <a className={`button ${offer.featured ? "button-primary" : "button-outline"} button-full`} href={offer.name === "Enterprise" ? pageUrl(pageFiles.home, "contact") : pageUrl(pageFiles.connection, "demo")}>{offer.action}</a>
+                <a className={`button ${offer.featured ? "button-primary" : "button-outline"} button-full`} href={offer.name === "Enterprise" ? pageUrl(pageFiles.home, "contact") : pageUrl(pageFiles.demo, "partenaire")}>{offer.action}</a>
                 <ul>{offer.features.map((feature) => <li key={feature}><span aria-hidden="true">✓</span>{feature}</li>)}</ul>
                 <a className="text-link pricing-card__compare" href="#comparatif" onClick={() => setActive(offer.name)}>Comparer cette offre <span className="button-arrow" aria-hidden="true" /></a>
               </div>

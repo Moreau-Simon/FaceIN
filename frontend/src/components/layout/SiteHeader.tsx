@@ -63,7 +63,7 @@ export function SiteHeader() {
             </div>
             <div className="site-nav__actions">
               {/* Deux entrées honnêtes : une démo illustrative et l'espace connexion (fonctions indisponibles signalées sur la page). */}
-              <a className="button button-outline button-small" href={pageUrl(pageFiles.connection, "demo")} onClick={() => setMenuOpen(false)}>
+              <a className="button button-outline button-small" href={pageFiles.demo} onClick={() => setMenuOpen(false)}>
                 Voir la démo
               </a>
               <a className="button button-primary button-small" href={pageUrl(pageFiles.connection, "register")} onClick={() => setMenuOpen(false)}>

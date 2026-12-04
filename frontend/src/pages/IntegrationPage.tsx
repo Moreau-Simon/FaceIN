@@ -116,9 +116,9 @@ export function IntegrationPage() {
             ))}
             <Reveal className="docs-next-step" id="resources">
               <span className="lead-label">Étape suivante</span>
-              <h2>Suivre le parcours de démonstration</h2>
-              <p>Consultez les écrans prévus ; aucune vérification réelle n’est effectuée ici.</p>
-              <a className="button button-primary" href={pageUrl(pageFiles.connection, "demo")}>Ouvrir la démo <span className="button-arrow" aria-hidden="true" /></a>
+              <h2>Essayer la démo partenaire</h2>
+              <p>Configurez votre bouton et parcourez la console de pilotage ; aucune vérification réelle n’est effectuée ici.</p>
+              <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Ouvrir la démo <span className="button-arrow" aria-hidden="true" /></a>
               <p className="note">Aucun SDK téléchargeable n’est fourni dans ce dépôt.</p>
               <div className="resource-grid">
                 <a href="#script"><b>HTML</b><span>Ajouter le script</span></a>

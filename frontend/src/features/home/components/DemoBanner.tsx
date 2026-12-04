@@ -27,7 +27,7 @@ export function DemoBanner() {
           <a className="button button-light" href={pageFiles.howItWorks}>
             Découvrir le parcours <span className="button-arrow" aria-hidden="true" />
           </a>
-          <a className="button demo-banner__ghost" href={pageUrl(pageFiles.connection, "demo")}>
+          <a className="button demo-banner__ghost" href={pageUrl(pageFiles.demo, "utilisateur")}>
             Voir la démo pas à pas
           </a>
         </div>
