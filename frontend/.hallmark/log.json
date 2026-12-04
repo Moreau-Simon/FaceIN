@@ -1,0 +1,16 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "polish",
+  "scope": "page",
+  "target": "demo.html",
+  "genre": "modern-minimal",
+  "theme": "project system (kept)",
+  "prompt": "FaceIN demo page: user space with a simulated login and live exchange inspector, partner space with button configurator and dashboard",
+  "waived": [
+   "39b",
+   "49b"
+  ],
+  "date": "2026-12-04"
+ }
+]

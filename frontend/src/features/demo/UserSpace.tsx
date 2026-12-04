@@ -5,6 +5,7 @@ import type { GlyphMode } from "../../components/auth/FaceGlyph";
 import { BrandMark } from "../../components/ui/BrandMark";
 import { recordActivity } from "./activity";
 import { Inspector } from "./Inspector";
+import { DemoIcon } from "./ui";
 import {
   CHALLENGE_LABELS, DemoFailure, PlaybackGate, SCENARIOS, isAbort,
   simulateLogin, simulatePartnerRedirect, simulateRegister,
@@ -62,15 +63,13 @@ function phaseFor(screen: Screen) {
 
 /* ---------- Éléments de maquette ---------- */
 
+/** L'écran simulé, avec l'adresse de la page affichée en légende (et non une barre de navigateur dessinée). */
 function BrowserFrame({ url, children }: { url: string; children: ReactNode }) {
   return (
-    <div className="mock-browser">
-      <div className="mock-browser__bar" aria-hidden="true">
-        <span className="mock-browser__dots"><i /><i /><i /></span>
-        <span className="mock-browser__url"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3" /></svg>{url}</span>
-      </div>
+    <figure className="mock-browser">
+      <figcaption className="mock-browser__location">Page affichée <b>{url}</b></figcaption>
       <div className="mock-browser__page">{children}</div>
-    </div>
+    </figure>
   );
 }
 
@@ -89,8 +88,10 @@ function PartnerPage({ children, popup }: { children: ReactNode; popup?: ReactNo
       {popup && (
         <div className="mock-popup-layer">
           <div className="mock-popup" role="dialog" aria-label="Fenêtre FaceIN">
-            <div className="mock-popup__bar" aria-hidden="true"><span className="mock-browser__dots"><i /><i /><i /></span>verify.facein.fr</div>
-            <div className="mock-popup__body">{popup}</div>
+            <div className="mock-popup__body">
+              <p className="mock-popup__origin">verify.facein.fr</p>
+              {popup}
+            </div>
           </div>
         </div>
       )}
@@ -139,9 +140,12 @@ function ScenarioPicker({ active, onPick }: { active: LoginScenario | null; onPi
           aria-pressed={active === scenario.id}
           onClick={() => onPick(scenario.id)}
         >
-          <span className="scenario-card__icon" aria-hidden="true">{scenario.id === "success" ? "✓" : "✕"}</span>
+          <DemoIcon name={scenario.id === "success" ? "check" : "cross"} className="scenario-card__icon" />
           <span className="scenario-card__text"><b>{scenario.label}</b><small>{scenario.story}</small></span>
-          <span className="scenario-card__cta" aria-hidden="true">{active === scenario.id ? "Rejouer ↺" : "Lancer ▶"}</span>
+          <span className="scenario-card__cta" aria-hidden="true">
+            <DemoIcon name={active === scenario.id ? "replay" : "play"} />
+            {active === scenario.id ? "Rejouer" : "Lancer"}
+          </span>
         </button>
       ))}
       </div>
@@ -306,7 +310,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
     go("login-working", fromUser);
     try {
       const outcome = await simulateLogin(userId, scenario ?? "success", redirectStateRef.current, h);
-      recordActivity({ user: userId, accepted: true, reason: "—", durationMs: outcome.durationMs });
+      recordActivity({ user: userId, accepted: true, reason: "aucun", durationMs: outcome.durationMs });
       go("login-success", fromUser);
     } catch (error) {
       if (isAbort(error)) return;
@@ -341,7 +345,6 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
   /* ----- Écrans ----- */
 
   const userId = identity ?? DEMO_IDENTITY;
-  const otherScenario = SCENARIOS.find((item) => item.id !== scenario) ?? SCENARIOS[0];
 
   function renderScreen(): ReactNode {
     switch (screen) {
@@ -349,9 +352,8 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
         return (
           <div className="mock-facein mock-facein--center">
             <FaceinBrand />
-            <h3 tabIndex={-1}>Choisissez un scénario</h3>
+            <h3 tabIndex={-1}>Aucun scénario en cours</h3>
             <p>Cliquez sur « Connexion réussie » ou « Visage non reconnu » : la démonstration se joue toute seule et chaque message échangé s’affiche dans l’inspecteur.</p>
-            <p className="mock-intro__hint" aria-hidden="true">↑ Les scénarios sont juste au-dessus</p>
           </div>
         );
 
@@ -365,7 +367,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
               <input id="demo-pseudo" value={pseudo} autoComplete="off" onChange={(event) => setPseudo(event.target.value)} aria-invalid={Boolean(pseudoError)} aria-describedby="demo-pseudo-help" />
               <small id="demo-pseudo-help" className={pseudoError ? "field__error" : undefined}>{pseudoError ?? "Ni e-mail, ni mot de passe : juste un pseudo."}</small>
             </div>
-            <button type="submit" className="button button-primary button-full" data-next>Continuer <span className="button-arrow" aria-hidden="true" /></button>
+            <button type="submit" className="button button-primary button-full" data-next>Continuer</button>
           </form>
         );
 
@@ -395,7 +397,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
             <FaceGlyph mode="success" className="mock-success-glyph" />
             <h3 tabIndex={-1}>Identité créée</h3>
             <p>FaceIN ne connaît que votre pseudo « {userId} » et un engagement mathématique. Votre visage et son descripteur restent sur cet appareil.</p>
-            <button type="button" className="button button-primary" data-next onClick={() => go("partner-login", true)}>Aller sur Atelier Lune pour me connecter <span className="button-arrow" aria-hidden="true" /></button>
+            <button type="button" className="button button-primary" data-next onClick={() => go("partner-login", true)}>Me connecter sur Atelier Lune</button>
           </div>
         );
 
@@ -410,8 +412,8 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
                 <div className="is-never"><b>Ce qu’il ne reçoit jamais</b><ul><li>votre image</li><li>votre descripteur biométrique</li><li>la preuve elle-même</li></ul></div>
               </div>
               <div className="mock-actions">
-                <button type="button" className="button button-primary" onClick={onShowPartner}>Voir le côté partenaire <span className="button-arrow" aria-hidden="true" /></button>
-                <button type="button" className="button button-outline" onClick={() => start(otherScenario.id)}>Voir « {otherScenario.label} »</button>
+                <button type="button" className="button button-primary" onClick={onShowPartner}>Voir le côté partenaire</button>
+                <button type="button" className="button button-outline" onClick={() => start("face-mismatch")}>Voir un visage non reconnu</button>
               </div>
             </div>
           </PartnerPage>
@@ -457,7 +459,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
             <CameraView
               mode={challenge.state === "running" ? challenge.name : "idle"}
               tone={challenge.state === "done" ? "success" : "neutral"}
-              caption={`${CHALLENGE_LABELS[challenge.name].title} · défi ${challenge.index + 1}/${challenge.total}${challenge.state === "done" ? " ✓" : ""}`}
+              caption={`${CHALLENGE_LABELS[challenge.name].title} (défi ${challenge.index + 1} sur ${challenge.total}${challenge.state === "done" ? ", validé" : ""})`}
             />
           ) : (
             <CameraView mode="idle" scanning caption={caption} />
@@ -469,7 +471,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
     if (screen === "login-failed") {
       return (
         <div className="mock-failure">
-          <span className="mock-failure__icon" aria-hidden="true">!</span>
+          <DemoIcon name="alert" className="mock-failure__icon" />
           <h3 tabIndex={-1}>Visage non reconnu</h3>
           <p>Le test de vivacité est passé : c’est bien une personne réelle. Mais ce visage ne correspond pas à celui de {userId}, alors le circuit refuse de produire une preuve. La vérification s’arrête sur l’appareil.</p>
           <p className="mock-failure__received"><b>Ce que le site a reçu :</b> aucun résultat, aucune preuve. FaceIN a seulement délivré un nonce, qui expirera sans servir.</p>
@@ -492,12 +494,12 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
           <p className="demo-player__status" aria-live="polite">
             <span className={`demo-player__dot is-${play}`} aria-hidden="true" />
             <b>{play === "playing" ? "Lecture" : play === "paused" ? "En pause" : "Terminé"}</b>
-            <span>{activeScenario.label} · {phaseFor(screen)}</span>
+            <span className="demo-player__meta"><span>{activeScenario.label}</span><span>{phaseFor(screen)}</span></span>
           </p>
           <div className="demo-player__actions">
-            {play === "playing" && <button type="button" className="button button-secondary button-small" onClick={pause}>❚❚ Pause</button>}
-            {play === "paused" && <button type="button" className="button button-secondary button-small" onClick={resume}>▶ Reprendre</button>}
-            <button type="button" className="button button-secondary button-small" onClick={() => start(activeScenario.id)}>↺ Rejouer</button>
+            {play === "playing" && <button type="button" className="button button-secondary button-small" onClick={pause}><DemoIcon name="pause" />Pause</button>}
+            {play === "paused" && <button type="button" className="button button-secondary button-small" onClick={resume}><DemoIcon name="play" />Reprendre</button>}
+            <button type="button" className="button button-secondary button-small" onClick={() => start(activeScenario.id)}><DemoIcon name="replay" />Rejouer</button>
           </div>
         </div>
       )}
@@ -510,7 +512,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
           {play === "paused" && (
             <div className="mock-paused">
               <button type="button" className="mock-paused__button" onClick={resume}>
-                <span aria-hidden="true">▶</span> Reprendre la démonstration
+                <DemoIcon name="play" />Reprendre la démonstration
               </button>
             </div>
           )}

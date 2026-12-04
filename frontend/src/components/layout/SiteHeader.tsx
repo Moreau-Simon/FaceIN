@@ -63,11 +63,16 @@ export function SiteHeader() {
             </div>
             <div className="site-nav__actions">
               {/* Deux entrées honnêtes : une démo illustrative et l'espace connexion (fonctions indisponibles signalées sur la page). */}
-              <a className="button button-outline button-small" href={pageFiles.demo} onClick={() => setMenuOpen(false)}>
+              <a
+                className="button button-outline button-small"
+                href={pageFiles.demo}
+                aria-current={currentPage === pageFiles.demo ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
                 Voir la démo
               </a>
               <a className="button button-primary button-small" href={pageUrl(pageFiles.connection, "register")} onClick={() => setMenuOpen(false)}>
-                Créer un compte <span className="button-arrow" aria-hidden="true" />
+                Créer un compte
               </a>
             </div>
           </nav>

@@ -134,12 +134,12 @@ const loadedAt = Date.now();
 const minutesAgo = (minutes: number) => clock(new Date(loadedAt - minutes * 60_000));
 
 const SAMPLE_ROWS: Row[] = [
-  { key: "s1", time: minutesAgo(3), user: "lea_m", accepted: true, reason: "—", duration: "2,1 s" },
-  { key: "s2", time: minutesAgo(6), user: "tom-92", accepted: true, reason: "—", duration: "2,6 s" },
+  { key: "s1", time: minutesAgo(3), user: "lea_m", accepted: true, reason: "aucun", duration: "2,1 s" },
+  { key: "s2", time: minutesAgo(6), user: "tom-92", accepted: true, reason: "aucun", duration: "2,6 s" },
   { key: "s3", time: minutesAgo(14), user: "nora", accepted: false, reason: "Nonce expiré", duration: "0,4 s" },
-  { key: "s4", time: minutesAgo(17), user: "sacha77", accepted: true, reason: "—", duration: "3,4 s" },
+  { key: "s4", time: minutesAgo(17), user: "sacha77", accepted: true, reason: "aucun", duration: "3,4 s" },
   { key: "s5", time: minutesAgo(30), user: "k_ben", accepted: false, reason: "Preuve invalide", duration: "2,9 s" },
-  { key: "s6", time: minutesAgo(37), user: "jules", accepted: true, reason: "—", duration: "1,9 s" },
+  { key: "s6", time: minutesAgo(37), user: "jules", accepted: true, reason: "aucun", duration: "1,9 s" },
 ];
 
 function Journal() {
@@ -170,7 +170,7 @@ function Journal() {
               <tr key={row.key} className={row.demo ? "is-demo" : undefined}>
                 <td>{row.time}</td>
                 <td>{row.user}{row.demo && <em className="tag tag--violet">votre démo</em>}</td>
-                <td><span className={`tag ${row.accepted ? "tag--ok" : "tag--error"}`}>{row.accepted ? "✓ acceptée" : "✕ refusée"}</span></td>
+                <td><span className={`tag ${row.accepted ? "tag--ok" : "tag--error"}`}>{row.accepted ? "acceptée" : "refusée"}</span></td>
                 <td>{row.reason}</td>
                 <td>{row.duration}</td>
               </tr>
@@ -309,10 +309,6 @@ export function PartnerDashboard() {
 
   return (
     <div className="console">
-      <div className="console__bar" aria-hidden="true">
-        <span className="mock-browser__dots"><i /><i /><i /></span>
-        <span className="mock-browser__url">console.facein.fr/atelier-lune</span>
-      </div>
       <div className="console__body">
         <div className="console__nav" role="tablist" aria-label="Sections de la console" aria-orientation="vertical">
           <p className="console__service" aria-hidden="true"><span>AL</span>Atelier Lune</p>

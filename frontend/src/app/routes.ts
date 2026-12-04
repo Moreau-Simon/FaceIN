@@ -22,7 +22,7 @@ export type Route = {
 export const routes: readonly Route[] = [
   { fileName: pageFiles.home, title: "FaceIN — Prouver son identité sans exposer sa biométrie", component: HomePage },
   { fileName: pageFiles.connection, title: "Espace connexion (démonstration) — FaceIN", component: ConnectionPage, variant: "auth" },
-  { fileName: pageFiles.demo, title: "Démonstration — FaceIN", component: DemoPage },
+  { fileName: pageFiles.demo, title: "Démonstration de FaceIN", component: DemoPage },
   { fileName: pageFiles.espace, title: "Mon espace — FaceIN", component: EspaceUnavailablePage },
   { fileName: pageFiles.howItWorks, title: "Fonctionnement envisagé — FaceIN", component: CommentCaMarchePage },
   { fileName: pageFiles.integration, title: "Guide d’intégration — FaceIN", component: IntegrationPage },

@@ -155,7 +155,7 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
       </dl>
 
       {exchanges.length === 0 ? (
-        <p className="inspector__empty">Lancez un scénario : chaque calcul et chaque message échangé s’affichera ici, au moment où il se produit.</p>
+        <p className="inspector__empty">Chaque calcul et chaque message échangé s’affichera ici, au moment où il se produit.</p>
       ) : (
         <ol className="inspector__log" ref={listRef} aria-label="Messages échangés, du plus ancien au plus récent">
           {exchanges.map((exchange, index) => (
@@ -172,10 +172,10 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
                   <span className={`log-row__channel log-row__channel--${exchange.channel}`}>{channelLabels[exchange.channel]}</span>
                   <span className="log-row__body">
                     <b>{exchange.title}</b>
-                    <small>
-                      {exchange.channel === "local" ? localPlace[exchange.from] : `${actorLabel(exchange.from)} → ${actorLabel(exchange.to)}`}
-                      {exchange.request && <> · <code>{exchange.request}</code></>}
-                      {exchange.status && <> · <code>{exchange.status}</code></>}
+                    <small className="meta-row">
+                      <span>{exchange.channel === "local" ? localPlace[exchange.from] : `${actorLabel(exchange.from)} → ${actorLabel(exchange.to)}`}</span>
+                      {exchange.request && <code>{exchange.request}</code>}
+                      {exchange.status && <code>{exchange.status}</code>}
                     </small>
                   </span>
                   {exchange.planned && <em className="log-row__planned" title="Échange de la conception visée, pas encore codé">prévu</em>}
@@ -192,11 +192,15 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
             <h4>{selected.channel === "local" ? "Ce qui se passe sur place" : "Contenu du message"}</h4>
             {pinnedId !== null && <button type="button" className="inspector__follow" onClick={() => setPinnedId(null)}>Revenir au direct</button>}
           </div>
-          <p className="inspector__meta">
+          <p className="inspector__meta meta-row">
             {selected.channel === "local"
-              ? <>Calcul {localPlace[selected.from]} : <b>rien ne circule</b>.</>
-              : <>{actorLabel(selected.from)} → {actorLabel(selected.to)} · {channelLabels[selected.channel]} · {formatBytes(selected.bytes)}</>}
-            {selected.planned && <> · <em>conception visée, pas encore codée</em></>}
+              ? <span>Calcul {localPlace[selected.from]} : <b>rien ne circule</b>.</span>
+              : <>
+                  <span>{actorLabel(selected.from)} → {actorLabel(selected.to)}</span>
+                  <span>{channelLabels[selected.channel]}</span>
+                  <span>{formatBytes(selected.bytes)}</span>
+                </>}
+            {selected.planned && <em>conception visée, pas encore codée</em>}
           </p>
           {selected.channel === "local"
             ? <LocalFactsList facts={(selected.payload ?? {}) as LocalFacts} />

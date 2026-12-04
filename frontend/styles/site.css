@@ -6,7 +6,7 @@
 
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
+  html { overflow-x: clip; scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
   body, h1, h2, h3, h4, p, figure, ul, ol, dl, dd { margin: 0; }
   ul, ol { padding: 0; list-style: none; }
   button, input, textarea, select { font: inherit; color: inherit; }
@@ -20,7 +20,7 @@
     color-scheme: light;
     --ink: #0a2540;
     --slate: #425466;
-    --muted: #6b7c93;
+    --muted: #627389;
     --violet: #533afd;
     --violet-hover: #4330d6;
     --violet-2: #7a5cff;
@@ -55,7 +55,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
-  body { min-width: 320px; font-size: 16px; line-height: 1.6; background: var(--surface); }
+  body { min-width: 320px; overflow-x: clip; font-size: 16px; line-height: 1.6; background: var(--surface); }
   body.menu-open { overflow: hidden; }
   a { color: inherit; text-decoration: none; }
   button { cursor: pointer; background: none; border: 0; padding: 0; }
@@ -96,8 +96,11 @@
   .skip-link:focus { transform: none; }
 
   /* ---------- En-tête ---------- */
-  .site-header { position: sticky; z-index: 50; top: 0; border-bottom: 1px solid transparent; background: rgb(255 255 255 / 72%); backdrop-filter: saturate(180%) blur(16px); transition: border-color .2s ease, background .2s ease; }
-  .site-header.is-scrolled { border-bottom-color: var(--line); background: rgb(255 255 255 / 88%); }
+  .site-header { position: sticky; z-index: 50; top: 0; border-bottom: 1px solid transparent; transition: border-color .2s ease; }
+  /* Le flou est porté par un pseudo-élément : posé sur l'en-tête lui-même, backdrop-filter en ferait le repère du menu mobile (position: fixed), coupé à la hauteur de l'en-tête. */
+  .site-header::before { position: absolute; z-index: -1; inset: 0; background: rgb(255 255 255 / 72%); backdrop-filter: saturate(180%) blur(16px); content: ""; pointer-events: none; transition: background .2s ease; }
+  .site-header.is-scrolled { border-bottom-color: var(--line); }
+  .site-header.is-scrolled::before { background: rgb(255 255 255 / 88%); }
   .site-header__inner { display: flex; width: min(calc(var(--content) + 48px), calc(100% - 32px)); min-height: 68px; align-items: center; gap: 36px; margin-inline: auto; padding-inline: 12px; }
   .brand { display: inline-flex; flex: none; align-items: center; gap: 9px; color: var(--ink); font-size: 1.16rem; font-weight: 600; letter-spacing: -.03em; }
   .brand b { color: #3369f6; font-weight: 600; }
@@ -109,6 +112,7 @@
   .site-nav__links a:hover { background: rgb(10 37 64 / 5%); }
   .site-nav__links a[aria-current="page"] { color: var(--violet); }
   .site-nav__actions { display: flex; align-items: center; gap: 6px; }
+  .site-nav__actions .button-outline[aria-current="page"] { border-color: var(--violet); background: var(--violet-soft); }
   .nav-text-button { padding: 8px 14px; border-radius: 999px; color: var(--ink); font-size: .92rem; font-weight: 500; transition: background .18s ease; }
   .nav-text-button:hover { background: rgb(10 37 64 / 5%); }
   .menu-toggle { display: none; width: 44px; height: 44px; margin-left: auto; place-items: center; border-radius: 999px; }
@@ -276,6 +280,7 @@
   .footer-group a:hover { color: var(--violet); }
   .site-footer__bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 22px 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
   .site-footer__bottom p { color: var(--muted); }
+  .site-footer__bottom small { font-size: 1em; }
 }
 
 @layer pages {

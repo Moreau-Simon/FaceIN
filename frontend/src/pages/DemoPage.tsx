@@ -56,7 +56,6 @@ export function DemoPage() {
     <div className="demo-page">
       <section className="demo-hero grid-lines">
         <div className="container demo-hero__inner">
-          <p className="lead-label">Démonstration</p>
           <h1>FaceIN en action, <span>côté utilisateur et côté site partenaire.</span></h1>
           <p className="demo-hero__lead">Regardez une personne se connecter avec son visage et voyez passer chaque message. Ou mettez-vous à la place d’un site qui intègre FaceIN.</p>
           <div className="callout callout--info demo-hero__note" role="note">

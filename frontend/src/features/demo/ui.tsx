@@ -67,6 +67,26 @@ export function Segmented<T extends string>({ legend, name, value, options, onCh
   );
 }
 
+/** Petites icônes de la démo, dessinées au trait dans la couleur du texte. Toujours décoratives. */
+const ICON_PATHS = {
+  play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none" />,
+  pause: <path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none" />,
+  replay: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  cross: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  alert: <path d="M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 0 1 0-17zM12 7.5v5.5M12 16.2v.3" />,
+} as const;
+
+export type DemoIconName = keyof typeof ICON_PATHS;
+
+export function DemoIcon({ name, className }: { name: DemoIconName; className?: string }) {
+  return (
+    <svg className={`demo-icon${className ? ` ${className}` : ""}`} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {ICON_PATHS[name]}
+    </svg>
+  );
+}
+
 /** Bouton « Copier » compact avec retour annoncé. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [state, setState] = useState<"idle" | "ok" | "error">("idle");
