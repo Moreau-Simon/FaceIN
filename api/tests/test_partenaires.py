@@ -192,6 +192,11 @@ class TestAuthentificationPourUnSite(Base):
 
 
 class TestVerificationDuJeton(Base):
+    def setUp(self):
+        super().setUp()
+        # Un jeton n'est valide que pour un compte existant, à engagement actif.
+        store.register_new_commitment("alice", "commitment-alice")
+
     def verifier(self, token, service=PARTENAIRE):
         from routes.partenaires import verifier_jeton
 
@@ -221,6 +226,24 @@ class TestVerificationDuJeton(Base):
         self.assertFalse(self.verifier(f"{entete}.{contenu_altere}.{signature}").valide)
         self.assertTrue(self.verifier(jeton).valide)
         jwt_manager.revoquer_token(jeton, audience=PARTENAIRE)
+        self.assertFalse(self.verifier(jeton).valide)
+
+    def test_compte_supprime_ou_engagement_revoque(self):
+        # Jeton émis avant la suppression, pas encore expiré : il ne doit plus
+        # ouvrir de session chez le partenaire.
+        jeton = jwt_manager.generate_token("alice", audience=PARTENAIRE)
+        self.assertTrue(self.verifier(jeton).valide)
+        store.get_store().revoke_engagement("alice", "test")
+        self.assertFalse(self.verifier(jeton).valide)
+
+        store.register_new_commitment("bob", "commitment-bob")
+        jeton_bob = jwt_manager.generate_token("bob", audience=PARTENAIRE)
+        self.assertTrue(self.verifier(jeton_bob).valide)
+        store.delete_user("bob")
+        self.assertFalse(self.verifier(jeton_bob).valide)
+
+    def test_utilisateur_inconnu(self):
+        jeton = jwt_manager.generate_token("fantome", audience=PARTENAIRE)
         self.assertFalse(self.verifier(jeton).valide)
 
     def test_site_inconnu(self):

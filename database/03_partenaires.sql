@@ -18,6 +18,16 @@ CREATE TABLE IF NOT EXISTS partenaires (
     date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Partenaire de démonstration (partner-demo/), comme dans 01_schema.sql.
+-- DO NOTHING : une version modifiée depuis le backoffice est conservée.
+-- À retirer en production.
+INSERT INTO partenaires (identifiant, nom, origines)
+VALUES ('novapay-demo', 'NovaPay (démonstration)',
+        ARRAY['https://localhost', 'https://127.0.0.1',
+              'http://localhost:3001', 'http://127.0.0.1:3001',
+              'http://localhost:8000', 'http://127.0.0.1:8000'])
+ON CONFLICT (identifiant) DO NOTHING;
+
 INSERT INTO schema_migrations (version, description)
 VALUES ('003_partenaires', 'Sites partenaires : origines autorisées et audience des jetons')
 ON CONFLICT (version) DO NOTHING;

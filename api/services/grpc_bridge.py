@@ -6,7 +6,6 @@ noeud suivant en cas d'indisponibilité, et récupère le consensus calculé par
 réseau selon la règle de la majorité qualifiée (seuil de 2/3).
 """
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import os
 import json

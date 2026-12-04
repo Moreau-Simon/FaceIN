@@ -696,14 +696,37 @@ class PostgresStore:
 
         database/01_schema.sql n'est exécuté qu'à la création du volume : sans
         cela, une base existante renverrait une erreur au premier appel partenaire.
+
+        Les partenaires de démonstration (PARTENAIRES_PAR_DEFAUT) sont ajoutés
+        s'ils manquent : sur un volume antérieur, la démo NovaPay serait sinon
+        refusée (« site partenaire non reconnu »). ON CONFLICT DO NOTHING : une
+        modification faite depuis le backoffice n'est jamais écrasée.
+        Jamais en production (FACEIN_ENV=production) : le partenaire de
+        démonstration doit y être retiré, et il ne doit pas réapparaître au
+        redémarrage suivant.
         """
         if self._partner_schema_ready:
             return
+        en_production = os.getenv("FACEIN_ENV", "development").strip().lower() == "production"
         with self._partner_schema_lock:
             if self._partner_schema_ready:
                 return
             with self.get_cursor() as cur:
                 cur.execute(SQL_TABLE_PARTENAIRES)
+                for partenaire in ([] if en_production else PARTENAIRES_PAR_DEFAUT.values()):
+                    cur.execute(
+                        """
+                        INSERT INTO partenaires (identifiant, nom, origines, actif)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (identifiant) DO NOTHING;
+                        """,
+                        (
+                            partenaire["identifiant"],
+                            partenaire["nom"],
+                            list(partenaire["origines"]),
+                            bool(partenaire["actif"]),
+                        ),
+                    )
             self._partner_schema_ready = True
 
     def user_exists(self, user_id: str) -> bool:
@@ -1309,17 +1332,6 @@ class PostgresStore:
             if strict:
                 return bool(row and row[0] == "actif")
             return True
-
-
-    def _partner_row(row) -> Dict[str, Any]:
-        return {
-            "service_id": row[0],
-            "nom": row[1],
-            "origines": list(row[2] or []),
-            "actif": bool(row[3]),
-            "date_creation": row[4],
-            "date_mise_a_jour": row[5],
-        }
 
     # --- Passkeys WebAuthn ---
     def add_webauthn_credential(

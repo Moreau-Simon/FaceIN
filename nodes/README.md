@@ -244,6 +244,24 @@ La CA actuelle est destinée aux tests du projet. Sa clé privée ayant été pa
 
 Pour un environnement de production, il faudra créer une nouvelle CA dont la clé privée sera conservée dans un emplacement sécurisé et ne sera jamais partagée. Les certificats des composants devront alors être régénérés et signés par cette nouvelle CA.
 
+### 7. Autorisation par identité du certificat
+
+Le mTLS vérifie que le certificat client est signé par la CA. En plus, les
+méthodes qui modifient le magasin d'engagements n'acceptent que certaines
+identités (CN ou SAN DNS du certificat) :
+
+| Méthode | Variable | Identités par défaut |
+|---|---|---|
+| `EnregistrerEngagement`, `RevoquerEngagement` | `GRPC_CLIENTS_ENGAGEMENTS` | `api-gateway` |
+| `SynchroniserEngagements` | `GRPC_CLIENTS_SYNCHRONISATION` | `api-gateway,node-a,node-b,node-c` |
+
+Un autre client reçoit `PERMISSION_DENIED`. Les certificats produits par
+`scripts/creation_cert.sh` portent déjà le bon CN. Ce contrôle ne protège pas
+contre un détenteur de la clé privée de la CA, qui peut émettre un certificat
+« api-gateway » : d'où la nouvelle CA exigée en production. Sans TLS
+(`TLS_ENABLED=false`, tests uniquement), aucune identité n'est vérifiable et
+le contrôle est désactivé.
+
 
 ## Séparation Développement / Production & Gestion de la CA
 

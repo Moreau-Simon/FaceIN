@@ -5,7 +5,7 @@
 #
 # Exigences :
 # - Toutes les variables sensibles (POSTGRES_PASSWORD, REPLICATION_PASSWORD,
-#   JWT_SECRET_KEY, FACEIN_CHALLENGE_SECRET, MONITORING_DB_PASSWORD) et WebAuthn
+#   APP_DB_PASSWORD, JWT_SECRET_KEY, FACEIN_CHALLENGE_SECRET, MONITORING_DB_PASSWORD) et WebAuthn
 #   sont obligatoires.
 # - PostgreSQL n'est accessible que via HAProxy.
 # - Aucun mode mock ZKP n'est autorisé : FACEIN_ENV=production fait refuser le
@@ -47,6 +47,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true
 
@@ -57,6 +59,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true
 
@@ -67,6 +71,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true
 
@@ -111,12 +117,12 @@ services:
       - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:?WEBAUTHN_ORIGINS (https) requis en production}
       - MOCK_ZKP_VERIFICATION=false
       - TLS_ENABLED=true
-      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER requis}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
+      - DATABASE_URL=postgresql://${APP_DB_USER:-facein_app}:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
       - DB_HOST=haproxy
       - DB_PORT=5000
       - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
-      - DB_USER=${POSTGRES_USER:?POSTGRES_USER requis}
-      - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      - DB_USER=${APP_DB_USER:-facein_app}
+      - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}
     # security_opt no-new-privileges déjà défini dans docker-compose.yml
 
   api-2:
@@ -133,12 +139,12 @@ services:
       - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:?WEBAUTHN_ORIGINS (https) requis en production}
       - MOCK_ZKP_VERIFICATION=false
       - TLS_ENABLED=true
-      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER requis}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
+      - DATABASE_URL=postgresql://${APP_DB_USER:-facein_app}:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}@haproxy:5000/${POSTGRES_DB:?POSTGRES_DB requis}
       - DB_HOST=haproxy
       - DB_PORT=5000
       - DB_NAME=${POSTGRES_DB:?POSTGRES_DB requis}
-      - DB_USER=${POSTGRES_USER:?POSTGRES_USER requis}
-      - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      - DB_USER=${APP_DB_USER:-facein_app}
+      - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis}
     # security_opt no-new-privileges déjà défini dans docker-compose.yml
 
 networks:

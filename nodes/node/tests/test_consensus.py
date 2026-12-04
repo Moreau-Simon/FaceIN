@@ -11,13 +11,10 @@ Valide l'ensemble des scénarios de consensus :
 - Services gRPC de vérification et de consensus
 """
 
-import json
-import logging
 import os
 import sys
 import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -26,8 +23,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
 from consensus.validation import DetailVote, ResultatConsensus, VoteExecutor, decider
-from network.peer_client import demander_vote
-import network.server as server_module
 from network.server import ConsensusService, VerificationService
 from verification.nonces import NonceStore
 

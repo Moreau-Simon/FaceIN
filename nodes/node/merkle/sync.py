@@ -11,7 +11,7 @@ Toutes les ``intervalle_sec_merkle`` secondes :
 """
 
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from merkle.tree import MerkleTree
 from network.peer_client import echanger_racine, recuperer_branche

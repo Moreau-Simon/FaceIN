@@ -28,6 +28,7 @@
 #
 # Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
+#   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
 #   front-references     Fichiers référencés par les pages HTML et config.js ;
 #                        avertissement pour les ressources CDN sans SRI
 #   front-serveur        Pages et ressources réellement servies en HTTP
@@ -140,6 +141,7 @@ jobs:
           fi
           echo "Refus attendu sans secrets : $(head -1 /tmp/erreur.log)"
           POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
+          APP_DB_PASSWORD=ci-factice-app \
           FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
             docker compose config --quiet
           echo "Configuration de développement valide."
@@ -148,6 +150,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-factice
           REPLICATION_PASSWORD: ci-factice-repl
+          APP_DB_PASSWORD: ci-factice-app
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
@@ -166,6 +169,7 @@ jobs:
           POSTGRES_USER: facein
           POSTGRES_PASSWORD: ci-factice
           REPLICATION_PASSWORD: ci-factice-repl
+          APP_DB_PASSWORD: ci-factice-app
           JWT_SECRET_KEY: ci-factice-0123456789abcdef0123456789abcdef
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
           WEBAUTHN_RP_ID: facein.example
@@ -430,6 +434,7 @@ jobs:
     env:
       POSTGRES_PASSWORD: ci-e2e-postgres
       REPLICATION_PASSWORD: ci-e2e-replication
+      APP_DB_PASSWORD: ci-e2e-app
       FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
@@ -788,6 +793,31 @@ jobs:
           done
 
   # ---------------------------------------------------------------------------
+  # Site vitrine React (frontend/) : un package-lock.json désynchronisé fait
+  # échouer « npm ci » ; le build exécute aussi la vérification TypeScript.
+  front-react:
+    name: Site vitrine — npm ci et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation reproductible (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Vérification TypeScript et build Vite
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
   front-references:
     name: Pop-up — références des pages et de la configuration
     runs-on: ubuntu-latest
@@ -1017,6 +1047,7 @@ jobs:
     env:
       POSTGRES_PASSWORD: ci-reseau-postgres
       REPLICATION_PASSWORD: ci-reseau-replication
+      APP_DB_PASSWORD: ci-reseau-app
       FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4

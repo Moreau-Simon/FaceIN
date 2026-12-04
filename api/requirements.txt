@@ -1,8 +1,8 @@
 fastapi==0.115.0
 uvicorn==0.30.6
-grpcio==1.66.1
-grpcio-tools==1.66.1
-protobuf==5.27.2
+grpcio==1.68.1
+grpcio-tools==1.68.1
+protobuf==5.29.5
 PyJWT==2.9.0
-psycopg2-binary==2.9.9
+psycopg2-binary==2.9.10
 webauthn==3.0.1

@@ -263,6 +263,19 @@ app.include_router(merkle_router, prefix="/api", tags=["Merkle"])
 app.include_router(partenaires_router, prefix="/api", tags=["Sites partenaires"])
 
 
+@app.get("/api/health/live", tags=["Statut"])
+def liveness_probe() -> dict:
+    """
+    Sonde de vie pour HAProxy et Docker : le processus répond, sans plus.
+
+    Elle ne teste ni la base ni les nœuds. Une instance dégradée reste donc
+    joignable et renvoie des erreurs explicites (503 « réseau indisponible »)
+    au lieu d'être retirée par HAProxy, ce qui couperait aussi le backoffice.
+    L'état complet reste sur /api/health (supervision).
+    """
+    return {"statut": "vivant"}
+
+
 @app.get("/api/health", response_model=HealthResponse, tags=["Statut"])
 def health_check():
     """Endpoint de contrôle complet : processus, stockage, ZKP, nœuds et quorum."""

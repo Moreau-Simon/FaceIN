@@ -6,7 +6,6 @@ ciblée entre nœuds et la révocation persistante anti-résurrection.
 import os
 import sys
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace
 
