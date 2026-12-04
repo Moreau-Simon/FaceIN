@@ -207,13 +207,26 @@
     </main>
 </div>
 
+<!-- Intégrité des scripts CDN (SRI) : le navigateur refuse un fichier modifié.
+     Toute montée de version impose de recalculer l'empreinte :
+     curl -fsSL <url> | openssl dgst -sha384 -binary | openssl base64 -A -->
+
 <!-- 1. Bibliothèque de détection et reconnaissance faciale (descripteur 128D du circuit ZKP) -->
-<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
+        integrity="sha384-gzn2n++arkvyhdNLmUf1s6F5NZ8iAbZ7FhIt+Zw7Jlf1n/vNTmZ3+cYr7S4ogyco"
+        crossorigin="anonymous"></script>
 
 <!-- 2. Bibliothèque de génération de preuves Zero-Knowledge (Groth16 / snarkjs) -->
-<script src="https://cdn.jsdelivr.net/npm/snarkjs@0.7.4/build/snarkjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/snarkjs@0.7.4/build/snarkjs.min.js"
+        integrity="sha384-+xQ850uQX4pMGFRLBdplW7CEeG7xfLLPOYp59R8H3VspMSiFHgtNKH38YYVPpoh9"
+        crossorigin="anonymous"></script>
 
-<!-- 3. Fonctions de hachage cryptographique Poseidon pour SNARKs (chargement ESM) -->
+<!-- 3. Fonctions de hachage cryptographique Poseidon pour SNARKs (chargement ESM)
+     Limite connue : un import() de module ne peut pas porter d'attribut
+     integrity, et les bundles « +esm » de jsDelivr sont générés à la volée
+     (empreinte non garantie stable). Même limite pour MediaPipe
+     (js/face-mesh.js). Pour supprimer ce risque, il faudrait héberger ces
+     modules localement. -->
 <script type="module">
     import * as circomlibjs from 'https://cdn.jsdelivr.net/npm/circomlibjs@0.1.7/+esm';
     window.circomlibjs = circomlibjs;
