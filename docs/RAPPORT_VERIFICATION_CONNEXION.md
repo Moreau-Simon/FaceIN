@@ -215,7 +215,7 @@ Une connexion lance la même vérification Groth16 quatre fois : pré-filtre API
 
 ### C8 — Incohérences mineures (faible)
 
-- Le validateur Pydantic accepte un nonce de 32 à 64 caractères hexadécimaux (`api/models.py:198`), alors que la route exige exactement 64. Sans effet sur la sécurité (refus à l'étape suivante), mais trompeur.
+- Le validateur Pydantic acceptait un nonce de 32 à 64 caractères hexadécimaux, alors que la route exige exactement 64. Sans effet sur la sécurité (refus à l'étape suivante), mais trompeur : **corrigé**, le modèle exige désormais 64 caractères (réponse 422) et la route garde son propre contrôle.
 - Les docstrings de `nonces.py` et `server.py` affirmaient qu'un nonce invalide « n'est PAS supprimé », alors que le code le retire : **corrigé** pour décrire le comportement réel.
 - Le compteur de passkey est incrémenté avant la vérification ZKP et le consensus. Sans conséquence de sécurité, à garder en tête pour les journaux.
 - Un refus survenu avant l'étape gRPC ne consomme pas le nonce : la même session peut être retentée pendant 60 s, dans la limite de 15 requêtes par identifiant.

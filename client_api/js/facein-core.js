@@ -36,8 +36,14 @@ class FaceInCore {
         } catch (err) {
             this.partenaireInvalide = true;
             this.log(`[Partenaire] Site '${identifiant}' non reconnu : ${err.message}`, 'error');
-            this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
+            // Affiché tout de suite, puis de nouveau par init() une fois la caméra prête
+            this.signalerPartenaireInvalide();
         }
+    }
+
+    /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
+    signalerPartenaireInvalide() {
+        this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
     }
 
     /**
@@ -92,7 +98,7 @@ class FaceInCore {
 
         // Le message « caméra prête » ne doit pas masquer un site partenaire refusé
         if (this.partenaireInvalide) {
-            this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
+            this.signalerPartenaireInvalide();
         }
     }
 
@@ -269,7 +275,7 @@ class FaceInCore {
         if (this.isProcessing) return;
 
         if (this.partenaireInvalide) {
-            this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
+            this.signalerPartenaireInvalide();
             return;
         }
 

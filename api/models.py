@@ -250,8 +250,9 @@ class AuthenticateRequest(BaseModel):
     @classmethod
     def check_nonce(cls, v: str) -> str:
         cleaned = v.strip()
-        if not re.match(r"^[0-9a-fA-F]{32,64}$", cleaned):
-            raise ValueError("Le nonce doit être une chaîne hexadécimale valide de 32 à 64 caractères.")
+        # Même contrainte que la route /authenticate : nonce de 256 bits.
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", cleaned):
+            raise ValueError("Le nonce doit être une chaîne hexadécimale de 64 caractères.")
         return cleaned
 
     @field_validator("proof")
