@@ -5,15 +5,20 @@
 const CONFIG = {
   // Version du client : elle est journalisée au démarrage pour distinguer
   // une ancienne copie mise en cache d'une version à jour (Safari notamment).
-  BUILD: "2026.12.03-14",
+  BUILD: "2026.12.04-01",
 
   // URL de base de l'API Gateway FaceIn
   API_BASE_URL: "http://localhost:8000/api",
 
-  // Service destinataire du jeton JWT (claim "aud"). Doit figurer dans
-  // SERVICE_CIBLES_AUTORISEES côté API et être autorisé pour l'utilisateur
-  // lorsque STRICT_SERVICE_AUTH=true.
+  // Service destinataire du jeton JWT (claim "aud"). Doit être déclaré et
+  // actif dans le registre `partenaires` (API admin) et, si
+  // STRICT_SERVICE_AUTH=true, autorisé pour l'utilisateur.
   SERVICE_CIBLE: "facein-web",
+
+  // Repli local (API indisponible) : services acceptés en développement.
+  // En fonctionnement normal, la liste vient de GET /api/partners/config,
+  // alimentée par le registre `partenaires` en base.
+  SERVICES_AUTORISES: ["facein-web", "novapay-demo"],
 
   // Facteur d'échelle pour convertir les descripteurs flottants face-api.js (-1..1) en entiers Circom
   SCALE_FACTOR: 10000,

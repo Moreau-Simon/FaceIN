@@ -16,6 +16,7 @@ const endpointVerify = `curl -X POST http://localhost:8000/api/verify-token \\
 const responseVerify = `{
   "valid": true,
   "user_id": "alice_92",
+  "email": "alice@example.com",
   "service_id": "novapay-demo",
   "expires_at": 1760000000,
   "reason": null
@@ -36,6 +37,7 @@ const popupHtml = `<!doctype html>
       document.getElementById("btn-facein").addEventListener("click", () => {
         const url = new URL(FACEIN_CLIENT_URL);
         url.searchParams.set("service_id", SERVICE_ID); // audience JWT
+        url.searchParams.set("origin", window.location.origin); // origine autorisée
         popup = window.open(url.toString(), "facein-auth", "popup=yes,width=520,height=760");
       });
 
@@ -115,7 +117,26 @@ if result.valid:
 else:
     print("Refus :", result.reason)`;
 
-const envExample = `# .env (API FaceIN)
+const adminRegistration = `# Une seule fois par partenaire, sans redéploiement.
+# Le registre est lu à chaque requête depuis la table PostgreSQL "partenaires".
+curl -X POST http://localhost:8000/api/admin/partners \\
+  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "service_id": "maison-macaron",
+    "nom": "Maison Macaron",
+    "origines": ["https://b2-gp25.kevinpecro.info"],
+    "actif": true
+  }'
+
+# Lister / désactiver un partenaire existant
+curl http://localhost:8000/api/admin/partners \\
+  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"
+curl -X DELETE http://localhost:8000/api/admin/partners/maison-macaron \\
+  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"`;
+
+const envExample = `# .env (API FaceIN) — bootstrap de développement uniquement.
+# En production, le registre "partenaires" en base est la source de vérité.
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
 SERVICE_CIBLES_AUTORISEES=facein-web,novapay-demo
 PARTNER_ORIGINS=http://localhost:3001
@@ -128,11 +149,14 @@ const integrationSteps = [
   {
     id: "declare-service",
     title: "1. Déclarer votre service",
-    searchTerms: "service_id audience env CORS PARTNER_ORIGINS",
+    searchTerms: "service_id audience registre admin partenaires origines",
     content: (
       <>
-        <p>Choisissez un <code>service_id</code> stable (ex. <code>novapay-demo</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré, et l’API refusera la vérification si <code>service_id</code> n’est pas autorisé.</p>
-        <CodeBlock label=".env" code={envExample} />
+        <p>Choisissez un <code>service_id</code> stable (ex. <code>maison-macaron</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré et actif. L’ajout se fait <strong>en une seule requête admin</strong>, sans modifier de fichier ni redémarrer l’API :</p>
+        <CodeBlock label="Administration — registre partenaires" code={adminRegistration} />
+        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/03_partenaires.sql</code>). <code>GET /api/partners/config?service_id=maison-macaron</code> ne renvoie alors que les origines autorisées pour ce service.</p>
+        <p className="callout callout--info"><strong>Bootstrap local.</strong> Si la base n’est pas disponible, les variables <code>SERVICE_CIBLES_AUTORISEES</code> et <code>PARTNER_ORIGINS</code> servent de repli de développement :</p>
+        <CodeBlock label=".env — repli local uniquement" code={envExample} />
         <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton via <code>postMessage</code> ; la décision d’ouvrir une session appartient au backend.</p>
       </>
     ),

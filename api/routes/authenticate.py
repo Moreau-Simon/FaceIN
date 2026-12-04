@@ -50,6 +50,7 @@ try:
         validate_public_signals_integrity,
         verify_proof,
     )
+    from services import partner_registry
 except ImportError:
     from api.models import AuthenticateRequest, AuthenticateResponse
     from api.services.grpc_bridge import verify_on_nodes
@@ -70,6 +71,7 @@ except ImportError:
         validate_public_signals_integrity,
         verify_proof,
     )
+    from api.services import partner_registry
 
 logger = logging.getLogger("facein.routes.authenticate")
 
@@ -84,13 +86,8 @@ REFUS_PRESENCE = "Échec de la vérification de présence"
 
 
 def _service_cible_autorise(service: str) -> bool:
-    """Le client ne peut demander qu'un service explicitement autorisé par l'API."""
-    autorises = {
-        item.strip()
-        for item in os.getenv("SERVICE_CIBLES_AUTORISEES", "facein-web,novapay-demo").split(",")
-        if item.strip()
-    }
-    return service in autorises
+    """Le client ne peut demander qu'un service déclaré et actif dans le registre."""
+    return partner_registry.is_service_allowed(service)
 
 
 def _refus(raison: str, message: str) -> AuthenticateResponse:
@@ -350,7 +347,7 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
     service_cible = payload.service_cible
     if service_cible and not _service_cible_autorise(service_cible):
         logger.warning(
-            "[%s] Échec auth : service cible '%s' absent de SERVICE_CIBLES_AUTORISEES.",
+            "[%s] Échec auth : service cible '%s' absent du registre partenaires.",
             user_id,
             service_cible,
         )

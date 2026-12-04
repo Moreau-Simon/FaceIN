@@ -39,6 +39,7 @@ class MemoryStore:
         self.users_by_email: Dict[str, str] = {}
         self.revoked_jtis: Dict[str, float] = {}
         self.service_authorizations: Dict[tuple, str] = {}
+        self.partenaires: Dict[str, Dict[str, Any]] = {}
         self.webauthn_credentials: Dict[str, Dict[str, Any]] = {}
         self.authentication_events: List[Dict[str, Any]] = []
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
@@ -58,6 +59,7 @@ class MemoryStore:
         self.users_by_email.clear()
         self.revoked_jtis.clear()
         self.service_authorizations.clear()
+        self.partenaires.clear()
         self.webauthn_credentials.clear()
         self.authentication_events.clear()
 
@@ -66,6 +68,9 @@ class MemoryStore:
 
     def user_exists_by_email(self, email: str) -> bool:
         return email.strip().lower() in self.users_by_email
+
+    def get_user_email(self, user_id: str) -> Optional[str]:
+        return self.user_emails.get(user_id)
 
     # --- Engagements ---
     def save_engagement(
@@ -257,6 +262,42 @@ class MemoryStore:
             return statut == "actif"
         return True
 
+    # --- Registre des sites partenaires ---
+    def save_partner(
+        self,
+        service_id: str,
+        nom: str,
+        origines: List[str],
+        actif: bool = True,
+    ) -> Dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        previous = self.partenaires.get(service_id)
+        record = {
+            "service_id": service_id,
+            "nom": nom,
+            "origines": list(dict.fromkeys(origines)),
+            "actif": bool(actif),
+            "date_creation": previous["date_creation"] if previous else now,
+            "date_mise_a_jour": now,
+        }
+        self.partenaires[service_id] = record
+        return dict(record)
+
+    def get_partner(self, service_id: str) -> Optional[Dict[str, Any]]:
+        record = self.partenaires.get(service_id)
+        return dict(record) if record else None
+
+    def list_partners(self, active_only: bool = False) -> List[Dict[str, Any]]:
+        records = [
+            dict(record)
+            for record in self.partenaires.values()
+            if not active_only or record.get("actif", True)
+        ]
+        return sorted(records, key=lambda item: item["service_id"])
+
+    def delete_partner(self, service_id: str) -> bool:
+        return self.partenaires.pop(service_id, None) is not None
+
     # --- Passkeys WebAuthn ---
     def add_webauthn_credential(
         self,
@@ -338,6 +379,8 @@ class PostgresStore:
         self._pool = pool.ThreadedConnectionPool(minconn=2, maxconn=20, dsn=self.database_url)
         self._dashboard_schema_ready = False
         self._dashboard_schema_lock = threading.Lock()
+        self._partner_schema_ready = False
+        self._partner_schema_lock = threading.Lock()
 
     def ping(self) -> bool:
         """Contrôle de disponibilité de la base de données au démarrage."""
@@ -399,6 +442,31 @@ class PostgresStore:
                 )
             self._dashboard_schema_ready = True
 
+    def _ensure_partner_schema(self) -> None:
+        """Crée le registre partenaires sur un volume antérieur à la migration."""
+        if self._partner_schema_ready:
+            return
+        with self._partner_schema_lock:
+            if self._partner_schema_ready:
+                return
+            with self.get_cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS partenaires (
+                        id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        service_id        VARCHAR(100) NOT NULL UNIQUE,
+                        nom               VARCHAR(200) NOT NULL,
+                        origines          TEXT[] NOT NULL DEFAULT '{}',
+                        actif             BOOLEAN NOT NULL DEFAULT true,
+                        date_creation     TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        date_mise_a_jour TIMESTAMPTZ NOT NULL DEFAULT now()
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_partenaires_actif
+                        ON partenaires (actif);
+                    """
+                )
+            self._partner_schema_ready = True
+
     def user_exists(self, user_id: str) -> bool:
         """Vérifie l'existence de l'utilisateur indépendamment de l'état de son engagement."""
         with self.get_cursor() as cur:
@@ -413,6 +481,16 @@ class PostgresStore:
                 (email.strip().lower(),),
             )
             return cur.fetchone() is not None
+
+    def get_user_email(self, user_id: str) -> Optional[str]:
+        """Retourne l'e-mail vérifié d'un utilisateur (ou None s'il n'en a pas)."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                "SELECT email FROM utilisateurs WHERE nom = %s LIMIT 1;",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
 
     def clear(self) -> None:
         """TRUNCATE destructeur sécurisé (autorisé uniquement si explicitement configuré pour les tests)."""
@@ -883,6 +961,80 @@ class PostgresStore:
                 return bool(row and row[0] == "actif")
             return True
 
+    # --- Registre des sites partenaires ---
+    def save_partner(
+        self,
+        service_id: str,
+        nom: str,
+        origines: List[str],
+        actif: bool = True,
+    ) -> Dict[str, Any]:
+        self._ensure_partner_schema()
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO partenaires (service_id, nom, origines, actif)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (service_id) DO UPDATE
+                SET nom = EXCLUDED.nom,
+                    origines = EXCLUDED.origines,
+                    actif = EXCLUDED.actif,
+                    date_mise_a_jour = now()
+                RETURNING service_id, nom, origines, actif,
+                          date_creation, date_mise_a_jour;
+                """,
+                (service_id, nom, list(dict.fromkeys(origines)), bool(actif)),
+            )
+            row = cur.fetchone()
+            return self._partner_row(row)
+
+    def get_partner(self, service_id: str) -> Optional[Dict[str, Any]]:
+        self._ensure_partner_schema()
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT service_id, nom, origines, actif,
+                       date_creation, date_mise_a_jour
+                FROM partenaires
+                WHERE service_id = %s
+                LIMIT 1;
+                """,
+                (service_id,),
+            )
+            row = cur.fetchone()
+            return self._partner_row(row) if row else None
+
+    def list_partners(self, active_only: bool = False) -> List[Dict[str, Any]]:
+        self._ensure_partner_schema()
+        with self.get_cursor() as cur:
+            requete = """
+                SELECT service_id, nom, origines, actif,
+                       date_creation, date_mise_a_jour
+                FROM partenaires
+            """
+            if active_only:
+                requete += " WHERE actif = true"
+            requete += " ORDER BY service_id;"
+            cur.execute(requete)
+            return [self._partner_row(row) for row in cur.fetchall()]
+
+    def delete_partner(self, service_id: str) -> bool:
+        self._ensure_partner_schema()
+        with self.get_cursor() as cur:
+            cur.execute("DELETE FROM partenaires WHERE service_id = %s;", (service_id,))
+            return cur.rowcount > 0
+
+    @staticmethod
+    def _partner_row(row) -> Dict[str, Any]:
+        return {
+            "service_id": row[0],
+            "nom": row[1],
+            "origines": list(row[2] or []),
+            "actif": bool(row[3]),
+            "date_creation": row[4],
+            "date_mise_a_jour": row[5],
+        }
+
     # --- Passkeys WebAuthn ---
     def add_webauthn_credential(
         self,
@@ -1075,6 +1227,28 @@ def set_service_authorization(
 
 def is_service_authorized(user_id: str, service_name: str) -> bool:
     return get_store().is_service_authorized(user_id, service_name)
+
+
+def get_user_email(user_id: str) -> Optional[str]:
+    return get_store().get_user_email(user_id)
+
+
+def save_partner(
+    service_id: str, nom: str, origines: List[str], actif: bool = True
+) -> Dict[str, Any]:
+    return get_store().save_partner(service_id, nom, origines, actif)
+
+
+def get_partner(service_id: str) -> Optional[Dict[str, Any]]:
+    return get_store().get_partner(service_id)
+
+
+def list_partners(active_only: bool = False) -> List[Dict[str, Any]]:
+    return get_store().list_partners(active_only)
+
+
+def delete_partner(service_id: str) -> bool:
+    return get_store().delete_partner(service_id)
 
 
 def add_webauthn_credential(

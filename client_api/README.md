@@ -12,11 +12,12 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
   Cette origine doit figurer dans `CORS_ALLOWED_ORIGINS` et `WEBAUTHN_ORIGINS` de l'API.
 - L'adresse de l'API est définie par `API_BASE_URL` dans `js/config.js`.
 - Le site partenaire ouvre la popup avec `?service_id=<service>` (ou `?service_cible=`).
-  Ce service doit figurer dans `SERVICE_CIBLES_AUTORISEES` côté API ; il devient l’audience `aud`
-  du JWT.
-- La popup récupère `GET /api/partners/config` pour connaître les origines partenaires autorisées
-  (`PARTNER_ORIGINS`) et les services acceptés. Si l’API est momentanément indisponible, elle
-  retombe sur `ORIGINES_PARTENAIRES` / `SERVICE_CIBLE` de `js/config.js`.
+  Ce service doit être déclaré et actif dans le registre `partenaires` (table PostgreSQL,
+  gérée via `POST /api/admin/partners`) ; il devient l’audience `aud` du JWT.
+- La popup récupère `GET /api/partners/config?service_id=<service>` pour connaître les
+  origines autorisées à recevoir le jeton pour ce service précis. Si l’API est
+  momentanément indisponible, elle retombe sur `ORIGINES_PARTENAIRES` /
+  `SERVICES_AUTORISES` / `SERVICE_CIBLE` de `js/config.js` (repli de développement).
 - Après une connexion réussie, le jeton est transmis à la fenêtre qui a ouvert la pop-up
   (`window.opener.postMessage`) avec `{ type: "FACEIN_AUTH_SUCCESS", token, user_id, service_id }`.
   L’origine de `window.opener` est comparée à la liste autorisée ; un seul `postMessage` est envoyé,

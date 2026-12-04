@@ -8,13 +8,17 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 try:
+    from models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from services.rate_limiter import enforce_rate_limit
     from services.store import get_store
+    from services import partner_registry
 except ImportError:
+    from api.models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.store import get_store
+    from api.services import partner_registry
 
 logger = logging.getLogger("facein.routes.admin")
 
@@ -170,3 +174,90 @@ def revoke_engagement(user_id: str) -> dict:
 def purge_expired_nonce_metadata() -> dict:
     purged = get_store().purge_expired_nonces()
     return {"success": True, "purged": purged}
+
+
+# ---------------------------------------------------------------------------
+# Registre des sites partenaires
+# ---------------------------------------------------------------------------
+@router.get(
+    "/partners",
+    response_model=PartnerListResponse,
+    summary="Lister les sites partenaires autorisés",
+)
+def lister_partenaires() -> PartnerListResponse:
+    return PartnerListResponse(
+        partenaires=[PartnerInfo(**item) for item in partner_registry.list_partners()]
+    )
+
+
+@router.post(
+    "/partners",
+    response_model=PartnerInfo,
+    summary="Créer ou mettre à jour un partenaire",
+    description=(
+        "Ajoute un service_id comme audience JWT autorisée et déclare les origines "
+        "navigateur qui peuvent recevoir le jeton via postMessage. Aucun redéploiement "
+        "n'est nécessaire : l'entrée est lue à chaque requête."
+    ),
+)
+def enregistrer_partenaire(payload: PartnerUpsertRequest) -> PartnerInfo:
+    try:
+        record = partner_registry.upsert_partner(
+            service_id=payload.service_id,
+            nom=payload.nom,
+            origines=payload.origines,
+            actif=payload.actif,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return PartnerInfo(**record)
+
+
+@router.delete(
+    "/partners/{service_id}",
+    summary="Désactiver ou supprimer un partenaire",
+    description=(
+        "Par défaut, le partenaire est désactivé (actif=false) : il ne peut plus "
+        "s'authentifier ni recevoir de jeton. Une entrée issue du bootstrap "
+        "d'environnement est alors persistée en base comme inactive. `hard=true` "
+        "supprime l'entrée de la base."
+    ),
+)
+def supprimer_partenaire(service_id: str, hard: bool = Query(False)) -> dict:
+    service_id = service_id.strip()
+    if not service_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="service_id requis.",
+        )
+
+    if hard:
+        if not partner_registry.delete_partner(service_id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Partenaire introuvable en base.",
+            )
+        return {"service_id": service_id, "supprime": True, "actif": False}
+
+    partenaire = partner_registry.get_partner(service_id)
+    if not partenaire:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Partenaire introuvable.",
+        )
+    # Une entrée issue du bootstrap env est persistée en base comme inactive :
+    # elle prime ensuite sur le bootstrap et le partenaire est bien désactivé.
+    record = partner_registry.upsert_partner(
+        service_id=service_id,
+        nom=partenaire["nom"],
+        origines=partenaire.get("origines") or [],
+        actif=False,
+    )
+    return {
+        "service_id": record["service_id"],
+        "supprime": False,
+        "actif": record["actif"],
+    }

@@ -98,6 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function openPopup() {
     const url = new URL(FACEIN_CLIENT_URL);
     url.searchParams.set('service_id', SERVICE_ID);
+    url.searchParams.set('origin', window.location.origin);
 
     openModal();
     setUi('Ouverture de la popup FaceIN…');

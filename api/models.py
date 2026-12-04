@@ -4,6 +4,7 @@ Garantit l'intégrité des entrées, la conformité cryptographique des formats
 et l'uniformité des réponses exposées au frontend.
 """
 
+from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
@@ -247,8 +248,51 @@ class AuthenticateResponse(BaseModel):
 # =====================================================================
 class PartnerConfigResponse(BaseModel):
     service_cible_defaut: str = Field(..., description="Service cible par défaut")
+    service_id: Optional[str] = Field(
+        None, description="Service demandé (si ?service_id= fourni)"
+    )
+    service_autorise: Optional[bool] = Field(
+        None, description="True si le service demandé est déclaré et actif"
+    )
     service_cibles_autorisees: List[str] = Field(default_factory=list)
     origines_partenaires: List[str] = Field(default_factory=list)
+
+
+class PartnerUpsertRequest(BaseModel):
+    service_id: str = Field(..., min_length=1, max_length=100)
+    nom: str = Field(..., min_length=1, max_length=200)
+    origines: List[str] = Field(default_factory=list)
+    actif: bool = Field(True, description="Un partenaire inactif ne peut plus s'authentifier")
+
+    @field_validator("service_id")
+    @classmethod
+    def check_partner_service_id(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not SERVICE_CIBLE_REGEX.fullmatch(cleaned):
+            raise ValueError("service_id contient des caractères non autorisés.")
+        return cleaned
+
+    @field_validator("nom")
+    @classmethod
+    def check_partner_nom(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Le nom du partenaire est obligatoire.")
+        return cleaned
+
+
+class PartnerInfo(BaseModel):
+    service_id: str
+    nom: str
+    origines: List[str] = Field(default_factory=list)
+    actif: bool = True
+    source: str = Field("db", description="Origine de l'entrée : 'db' ou 'env' (bootstrap)")
+    date_creation: Optional[datetime] = None
+    date_mise_a_jour: Optional[datetime] = None
+
+
+class PartnerListResponse(BaseModel):
+    partenaires: List[PartnerInfo] = Field(default_factory=list)
 
 
 # =====================================================================
@@ -275,6 +319,10 @@ class VerifyTokenRequest(BaseModel):
 class VerifyTokenResponse(BaseModel):
     valid: bool = Field(..., description="True si le jeton est valide pour ce service")
     user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur authentifié")
+    email: Optional[str] = Field(
+        None,
+        description="Adresse e-mail vérifiée du compte FaceIN (si renseignée par l'utilisateur)",
+    )
     service_id: Optional[str] = Field(None, description="Service/audience validé")
     expires_at: Optional[int] = Field(None, description="Expiration Unix du jeton")
     reason: Optional[str] = Field(None, description="Raison du refus, si invalide")

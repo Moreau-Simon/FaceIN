@@ -178,6 +178,26 @@ CREATE INDEX IF NOT EXISTS idx_tokens_expiration
     ON tokens_par_service(date_expiration);
 
 -- ------------------------------------------------------------
+-- BLOC F : Registre des Sites Partenaires
+-- ------------------------------------------------------------
+-- Source de vérité du pont partenaire : un service_id autorisé (audience
+-- JWT), ses origines navigateur (postMessage) et son statut. Les variables
+-- d'environnement SERVICE_CIBLES_AUTORISEES / PARTNER_ORIGINS restent un
+-- bootstrap de développement si la table est vide ou indisponible.
+CREATE TABLE IF NOT EXISTS partenaires (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    service_id        VARCHAR(100) NOT NULL UNIQUE,
+    nom               VARCHAR(200) NOT NULL,
+    origines          TEXT[] NOT NULL DEFAULT '{}',
+    actif             BOOLEAN NOT NULL DEFAULT true,
+    date_creation     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    date_mise_a_jour TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_partenaires_actif
+    ON partenaires (actif);
+
+-- ------------------------------------------------------------
 -- Index de métriques : l'API y conserve uniquement le SHA-256 du nonce brut,
 -- dont l'autorité et le cycle de vie restent sur le nœud gRPC.
 -- ------------------------------------------------------------
@@ -229,4 +249,8 @@ ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version, description)
 VALUES ('004_backoffice_auth_events', 'Journal opérationnel des authentifications pour le backoffice')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('005_partenaires', 'Registre des sites partenaires (service_id, origines, actif)')
 ON CONFLICT (version) DO NOTHING;

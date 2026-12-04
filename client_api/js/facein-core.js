@@ -63,6 +63,10 @@ class FaceInCore {
         this.cameraRetryEnCours = false;
         // Minuteur de la démonstration du geste (centre → pastille).
         this.glyphTimer = null;
+        // Service partenaire demandé et config publique mise en cache.
+        this.serviceCible = null;
+        this._configPartenaire = null;
+        this._configPartenaireCle = null;
     }
 
     /**
@@ -727,21 +731,35 @@ class FaceInCore {
      * Configuration publique du pont, mise en cache pour la session.
      * Fournit les origines partenaires autorisées et les services acceptés.
      */
-    async obtenirConfigPartenaire() {
-      if (this._configPartenaire) return this._configPartenaire;
-      const url = `${window.CONFIG.API_BASE_URL}/partners/config`;
+    async obtenirConfigPartenaire(serviceId = null) {
+      const cle = serviceId || "_global";
+      if (this._configPartenaire && this._configPartenaireCle === cle) {
+        return this._configPartenaire;
+      }
+      const url = new URL(`${window.CONFIG.API_BASE_URL}/partners/config`);
+      if (serviceId) url.searchParams.set("service_id", serviceId);
       try {
-        const reponse = await fetch(url);
+        const reponse = await fetch(url.toString());
         if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
         this._configPartenaire = await reponse.json();
       } catch (e) {
         console.warn("[FaceIN] Config partenaire indisponible, repli sur CONFIG local.", e);
+        const servicesRepli =
+          window.CONFIG.SERVICES_AUTORISES || [window.CONFIG.SERVICE_CIBLE];
+        const autorise = serviceId ? servicesRepli.includes(serviceId) : null;
         this._configPartenaire = {
           service_cible_defaut: window.CONFIG.SERVICE_CIBLE,
-          service_cibles_autorisees: [window.CONFIG.SERVICE_CIBLE],
+          service_id: serviceId || null,
+          service_autorise: autorise,
+          service_cibles_autorisees: serviceId
+            ? autorise
+              ? [serviceId]
+              : []
+            : servicesRepli,
           origines_partenaires: window.CONFIG.ORIGINES_PARTENAIRES || [],
         };
       }
+      this._configPartenaireCle = cle;
       return this._configPartenaire;
     }
 
@@ -758,11 +776,14 @@ class FaceInCore {
         window.CONFIG.SERVICE_CIBLE ||
         ""
       ).trim();
-      const config = await this.obtenirConfigPartenaire();
+      const config = await this.obtenirConfigPartenaire(demande);
+      if (config.service_autorise === false) {
+        throw new Error(`Service '${demande || "inconnu"}' inactif ou inconnu.`);
+      }
       const autorises = Array.isArray(config.service_cibles_autorisees)
         ? config.service_cibles_autorisees
         : [];
-      if (!demande || (autorises.length > 0 && !autorises.includes(demande))) {
+      if (!demande || !autorises.includes(demande)) {
         throw new Error(`Service '${demande || "inconnu"}' non autorisé par l'API FaceIN.`);
       }
       this.serviceCible = demande;
@@ -777,11 +798,17 @@ class FaceInCore {
      */
     async notifierPartenaire(message) {
       if (!window.opener || window.opener.closed) return;
-      let origine = null;
-      try {
-        origine = window.opener.location && window.opener.location.origin;
-      } catch (e) {
-        origine = null;
+      // Origine déclarée par le partenaire (`?origin=`), lue puis validée
+      // contre la liste autorisée. Le navigateur ne livre le message qu'à
+      // cette origine : une origine forgée ne permet pas de voler le jeton.
+      const params = new URLSearchParams(window.location.search);
+      let origine = (params.get("origin") || params.get("origine") || "").trim();
+      if (!origine) {
+        try {
+          origine = window.opener.location && window.opener.location.origin;
+        } catch (e) {
+          origine = null;
+        }
       }
       if (!origine || origine === "null") {
         try {
@@ -790,9 +817,16 @@ class FaceInCore {
           origine = null;
         }
       }
+      if (origine) {
+        try {
+          origine = new URL(origine).origin;
+        } catch (e) {
+          origine = null;
+        }
+      }
 
       try {
-        const config = await this.obtenirConfigPartenaire();
+        const config = await this.obtenirConfigPartenaire(this.serviceCible);
         const autorises = Array.isArray(config.origines_partenaires)
           ? config.origines_partenaires
           : [];
