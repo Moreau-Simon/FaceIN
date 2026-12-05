@@ -74,6 +74,19 @@ docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 
 docker compose up -d --force-recreate api api-2
 ```
 
+### Volume créé avant la table `tokens_revoques`
+
+L'API ne crée plus de table à l'exécution : `tokens_revoques` (jetons révoqués)
+fait partie de `01_schema.sql`. Sur un volume existant, l'API journalise au
+démarrage « Schéma PostgreSQL incomplet ». Appliquez la migration une fois sur
+le primaire, sous le rôle applicatif (propriétaire des tables) :
+
+```powershell
+docker compose cp database/migrations/06_tokens_revoques.sql pg-1:/tmp/06.sql
+docker compose exec pg-1 sh -c 'PGPASSWORD=$APP_DB_PASSWORD psql -h 127.0.0.1 -U $APP_DB_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1 -f /tmp/06.sql'
+docker compose up -d --force-recreate api api-2
+```
+
 Les variables sont lues dans l'environnement du conteneur (donc dans `.env`) :
 aucun mot de passe à taper. La connexion passe par `127.0.0.1` parce que le
 socket local exige l'authentification `peer` (utilisateur système `postgres`),

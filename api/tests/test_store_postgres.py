@@ -489,6 +489,24 @@ class TestStorePostgresIntegration(unittest.TestCase):
                 cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
             neuf.close()
 
+    def test_postgres_tokens_revoques_fournie_par_le_schema(self):
+        # 01_schema.sql crée la table : l'API n'exécute plus de DDL.
+        self.assertEqual(self.pg.tables_manquantes(), [])
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM pg_indexes WHERE indexname = 'idx_tokens_revoques_expiration';"
+            )
+            self.assertIsNotNone(cur.fetchone())
+
+    def test_postgres_revocation_purge_les_jetons_expires(self):
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM tokens_revoques;")
+        self.pg.save_revoked_jti("pg-jti-expire", time.time() - 10.0)
+        self.pg.save_revoked_jti("pg-jti-actif", time.time() + 120.0)
+        with self.pg.get_cursor() as cur:
+            cur.execute("SELECT jti FROM tokens_revoques ORDER BY jti;")
+            self.assertEqual([row[0] for row in cur.fetchall()], ["pg-jti-actif"])
+
     def test_postgres_partenaire_demo_jamais_recree_en_production(self):
         with self.pg.get_cursor() as cur:
             cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")

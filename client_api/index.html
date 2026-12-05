@@ -9,9 +9,9 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>FaceIN : vérification d’identité</title>
-    <script>document.documentElement.classList.add('js');</script>
+    <script src="js/early.js?v=20261205-02"></script>
     <!-- Version des ressources locales : Safari peut garder d'anciens scripts en cache. -->
-    <link rel="stylesheet" href="css/style.css?v=20261203-12">
+    <link rel="stylesheet" href="css/style.css?v=20261205-02">
 </head>
 <body>
 
@@ -207,39 +207,30 @@
     </main>
 </div>
 
-<!-- Intégrité des scripts CDN (SRI) : le navigateur refuse un fichier modifié.
-     Toute montée de version impose de recalculer l'empreinte :
-     curl -fsSL <url> | openssl dgst -sha384 -binary | openssl base64 -A -->
+<!-- Bibliothèques tierces servies localement (vendor/, voir vendor/README.md) :
+     la CSP de /popup/ n'autorise que cette origine (script-src 'self').
+     L'attribut integrity protège en plus contre un fichier modifié sur le
+     serveur ; après une mise à jour, recopier l'empreinte de vendor/SHA384SUMS. -->
 
 <!-- 1. Bibliothèque de détection et reconnaissance faciale (descripteur 128D du circuit ZKP) -->
-<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
-        integrity="sha384-gzn2n++arkvyhdNLmUf1s6F5NZ8iAbZ7FhIt+Zw7Jlf1n/vNTmZ3+cYr7S4ogyco"
-        crossorigin="anonymous"></script>
+<script src="vendor/face-api/face-api.min.js"
+        integrity="sha384-gzn2n++arkvyhdNLmUf1s6F5NZ8iAbZ7FhIt+Zw7Jlf1n/vNTmZ3+cYr7S4ogyco"></script>
 
 <!-- 2. Bibliothèque de génération de preuves Zero-Knowledge (Groth16 / snarkjs) -->
-<script src="https://cdn.jsdelivr.net/npm/snarkjs@0.7.4/build/snarkjs.min.js"
-        integrity="sha384-+xQ850uQX4pMGFRLBdplW7CEeG7xfLLPOYp59R8H3VspMSiFHgtNKH38YYVPpoh9"
-        crossorigin="anonymous"></script>
+<script src="vendor/snarkjs/snarkjs.min.js"
+        integrity="sha384-+xQ850uQX4pMGFRLBdplW7CEeG7xfLLPOYp59R8H3VspMSiFHgtNKH38YYVPpoh9"></script>
 
-<!-- 3. Fonctions de hachage cryptographique Poseidon pour SNARKs (chargement ESM)
-     Limite connue : un import() de module ne peut pas porter d'attribut
-     integrity, et les bundles « +esm » de jsDelivr sont générés à la volée
-     (empreinte non garantie stable). Même limite pour MediaPipe
-     (js/face-mesh.js). Pour supprimer ce risque, il faudrait héberger ces
-     modules localement. -->
-<script type="module">
-    import * as circomlibjs from 'https://cdn.jsdelivr.net/npm/circomlibjs@0.1.7/+esm';
-    window.circomlibjs = circomlibjs;
-    window.dispatchEvent(new Event('circomlibjs-loaded'));
-</script>
+<!-- 3. Hachage Poseidon (circomlibjs, buildPoseidon seul) : définit window.circomlibjs -->
+<script src="vendor/circomlibjs/circomlibjs-poseidon.min.js"
+        integrity="sha384-Bu/vjijsn4E5lA7IPooEm1ap6c/zK1FJwu0+RXySu6e2GJZ1eY2qdionkpLgGuws"></script>
 
 <!-- 4. Modules applicatifs FaceIn (dans l'ordre strict des dépendances) -->
 <!-- Les ?v=… forcent Safari à recharger les scripts après une mise à jour. -->
-<script src="js/config.js?v=20261205-01"></script>
+<script src="js/config.js?v=20261205-02"></script>
 <script src="js/storage.js?v=20261205-01"></script>
 <script src="js/face-capture.js?v=20261204-02"></script>
-<script src="js/zkp-engine.js?v=20261205-01"></script>
-<script src="js/face-mesh.js?v=20261203-8"></script>
+<script src="js/zkp-engine.js?v=20261205-02"></script>
+<script src="js/face-mesh.js?v=20261205-02"></script>
 <script src="js/face-overlay.js?v=20261203-8"></script>
 <script src="js/anti-spoof.js?v=20261203-12"></script>
 <script src="js/liveness.js?v=20261205-01"></script>

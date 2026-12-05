@@ -46,7 +46,7 @@ class ZkpEngine {
         }
 
         if (typeof window.circomlibjs === 'undefined' || typeof window.circomlibjs.buildPoseidon !== 'function') {
-            throw new Error("La bibliothèque circomlibjs n'est pas chargée. Vérifiez l'inclusion du script CDN dans index.html.");
+            throw new Error("La bibliothèque circomlibjs n'est pas chargée. Vérifiez l'inclusion de vendor/circomlibjs dans index.html.");
         }
 
         this.poseidonInitPromise = window.circomlibjs.buildPoseidon().then(pos => {

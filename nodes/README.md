@@ -89,12 +89,15 @@ troisième est arrêté.
 Après `docker compose up --build`, lancez depuis la racine :
 
 ```bash
-docker compose exec node-a python client_verification.py --utilisateur-id demo --preuve preuve-de-test
+docker compose exec -T api python - --utilisateur-id demo --preuve preuve-de-test < nodes/node/client_verification.py
 ```
 
-Le client utilise le mTLS configuré dans le conteneur (`TLS_CA_CERT`,
-`TLS_CERT` et `TLS_KEY`) et se connecte à `node-a:50051`, nom correspondant
-au SAN du certificat. Ne remplacez pas cette adresse par `localhost` : le
+`DemanderNonce` et `VerifierPreuve` sont réservés à l'identité `api-gateway`
+(section 7) : le client tourne donc dans le conteneur de l'API, qui possède ce
+certificat et le code gRPC généré. Lancé depuis un nœud, il reçoit
+`PERMISSION_DENIED`. Le client utilise le mTLS configuré dans le conteneur
+(`TLS_CA_CERT`, `TLS_CERT` et `TLS_KEY`) et se connecte à `node-a:50051`, nom
+correspondant au SAN du certificat. Ne remplacez pas cette adresse par `localhost` : le
 certificat du nœud ne couvre pas ce nom.
 
 `--preuve preuve-de-test` est uniquement une valeur fictive : le mock actuel
@@ -246,14 +249,20 @@ Pour un environnement de production, il faudra créer une nouvelle CA dont la cl
 
 ### 7. Autorisation par identité du certificat
 
-Le mTLS vérifie que le certificat client est signé par la CA. En plus, les
-méthodes qui modifient le magasin d'engagements n'acceptent que certaines
-identités (CN ou SAN DNS du certificat) :
+Le mTLS vérifie que le certificat client est signé par la CA. En plus, chaque
+méthode sensible n'accepte que certaines identités (CN ou SAN DNS du
+certificat) :
 
 | Méthode | Variable | Identités par défaut |
 |---|---|---|
 | `EnregistrerEngagement`, `RevoquerEngagement` | `GRPC_CLIENTS_ENGAGEMENTS` | `api-gateway` |
 | `SynchroniserEngagements` | `GRPC_CLIENTS_SYNCHRONISATION` | `api-gateway,node-a,node-b,node-c` |
+| `DemanderNonce`, `VerifierPreuve`, `RecupererDonneeAide` | `GRPC_CLIENTS_VERIFICATION` | `api-gateway` |
+| `DemanderVote`, `PropagerRevocation` | `GRPC_CLIENTS_PAIRS` | `node-a,node-b,node-c` |
+
+Un pair vote sans consommer de nonce (seul le nœud initiateur le consomme) :
+sans le filtre sur `DemanderVote`, n'importe quel certificat de la CA pourrait
+obtenir des votes sans passer par un nonce.
 
 Un autre client reçoit `PERMISSION_DENIED`. Les certificats produits par
 `scripts/creation_cert.sh` portent déjà le bon CN. Ce contrôle ne protège pas

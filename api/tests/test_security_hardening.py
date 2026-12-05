@@ -269,8 +269,11 @@ class TestBackendConcurrency(unittest.TestCase):
             service_cible="facein-web",
         )
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            resps = list(pool.map(lambda _: svc.DemanderVote(req, None), range(8)))
+        # Sans contexte mTLS : l'autorisation par identité (réservée aux pairs)
+        # est testée dans nodes/node/tests/test_autorisation_clients.py.
+        with patch.dict(os.environ, {"TLS_ENABLED": "false"}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                resps = list(pool.map(lambda _: svc.DemanderVote(req, None), range(8)))
 
         self.assertEqual(len(resps), 8)
         self.assertTrue(all(r.vote == 1 for r in resps))

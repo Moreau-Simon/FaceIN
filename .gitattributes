@@ -15,3 +15,7 @@ Dockerfile      text eol=lf
 .dockerignore   text eol=lf
 .env.example    text eol=lf
 Makefile        text eol=lf
+
+# Bibliothèques tierces de la pop-up : octets figés (empreintes SRI et
+# SHA384SUMS). Aucune conversion de fin de ligne, pas de diff texte.
+client_api/vendor/** -text -diff

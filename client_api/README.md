@@ -83,8 +83,10 @@ client_api/
 ├── index.html              # Page principale (onglets Inscription & Connexion, scanner, statut et journal)
 ├── preview.html            # Aperçu des huit états des champs et boutons (noindex, développement)
 ├── css/
-│   └── style.css           # Design system FaceIN : carte claire, scanner annulaire, mode compact
+│   ├── style.css           # Design system FaceIN : carte claire, scanner annulaire, mode compact
+│   └── preview.css         # Styles de preview.html
 ├── js/
+│   ├── early.js            # Classe .js posée avant le rendu (pas de script en ligne : CSP)
 │   ├── config.js           # Constantes globales (URL API, seuil ZKP, MediaPipe, chemins)
 │   ├── storage.js          # Gestionnaire IndexedDB (sauvegarde locale du descripteur Float64Array)
 │   ├── face-capture.js     # Flux webcam et modèles face-api.js (descripteur 128D)
@@ -98,6 +100,7 @@ client_api/
 │   └── facein-core.js      # Orchestrateur liant l'UI, l'IA, la crypto et les appels API Gateway
 ├── models/                 # Modèles face-api.js et face_landmarker.task (MediaPipe)
 ├── circuit/                # Fichiers compilés du circuit Circom (distance.wasm, distance.zkey)
+├── vendor/                 # face-api, snarkjs, circomlibjs, MediaPipe et polices servis localement (voir vendor/README.md)
 ├── serve.py                # Serveur local avec en-têtes de cache adaptés au développement
 ├── tests/                  # Tests automatisés des défis de vie côté client
 └── README.md               # Ce guide d'installation et d'exécution
@@ -140,8 +143,9 @@ cd ../..
 ### 1 bis. Télécharger le modèle MediaPipe du test de vie
 
 Le test de vie utilise le modèle officiel `face_landmarker` (float16, environ 3,6 Mo),
-servi **localement** par `client_api`. Aucune image n'est envoyée au CDN : seul le
-runtime WASM/JS de MediaPipe est chargé depuis jsDelivr (comme face-api.js et snarkjs).
+servi **localement** par `client_api`, comme le runtime WASM/JS de MediaPipe
+(`vendor/mediapipe`). La pop-up ne charge aucun script depuis un CDN : sa CSP
+n'autorise que sa propre origine.
 
 ```bash
 curl -L -o client_api/models/face_landmarker.task \
@@ -150,7 +154,7 @@ curl -L -o client_api/models/face_landmarker.task \
 
 Vérifiez le chemin dans [js/config.js](js/config.js) : `FACE_MESH_MODEL` vaut
 `./models/face_landmarker.task`. Le runtime est épinglé à la version `0.10.21`
-(`FACE_MESH_VERSION`, `FACE_MESH_CDN`, `FACE_MESH_WASM`).
+(`FACE_MESH_VERSION`, `FACE_MESH_MODULE`, `FACE_MESH_WASM`).
 
 ---
 

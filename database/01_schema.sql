@@ -188,6 +188,17 @@ CREATE TABLE IF NOT EXISTS nonces (
 );
 
 -- ------------------------------------------------------------
+-- Jetons révoqués avant expiration (identifiant jti du JWT). Une entrée est
+-- inutile après expires_at (horodatage Unix) : l'index sert à les purger.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tokens_revoques (
+    jti        VARCHAR(255) PRIMARY KEY,
+    expires_at DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tokens_revoques_expiration
+    ON tokens_revoques(expires_at);
+
+-- ------------------------------------------------------------
 -- Attestation matérielle : passkeys WebAuthn (chantier 11)
 -- Une passkey active rend sa vérification obligatoire pour le compte.
 -- ------------------------------------------------------------
@@ -272,4 +283,10 @@ ON CONFLICT (version) DO NOTHING;
 -- database/migrations/05_origines_demo_8443.sql migre les volumes existants.
 INSERT INTO schema_migrations (version, description)
 VALUES ('007_origines_demo_8443', 'Démo partenaire sur une origine distincte de la pop-up')
+ON CONFLICT (version) DO NOTHING;
+
+-- Jetons révoqués dans le schéma (l'API ne crée plus de table à l'exécution) ;
+-- database/migrations/06_tokens_revoques.sql migre les volumes existants.
+INSERT INTO schema_migrations (version, description)
+VALUES ('008_tokens_revoques', 'Table des jetons révoqués créée par le schéma, plus par l''API')
 ON CONFLICT (version) DO NOTHING;

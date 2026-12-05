@@ -22,8 +22,22 @@ x-api-common: &api-common
     - STORE_BACKEND=postgres
     # Aucune valeur par défaut : une clé connue permettrait de forger des jetons.
     - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis dans .env (openssl rand -hex 32)}
+    - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
     - JWT_ENV=${JWT_ENV:-development}
     - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+    # Variables de .env.example lues par l'API : sans cette transmission, les
+    # modifier dans .env n'avait aucun effet en développement. Les valeurs par
+    # défaut sont celles de .env.example ; docker-compose.prod.yml impose
+    # FACEIN_ENV=production et MOCK_ZKP_VERIFICATION=false.
+    - FACEIN_ENV=${FACEIN_ENV:-development}
+    - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+    # Seuil identique pour l'API et les nœuds (signal public du circuit).
+    - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+    - STRICT_SERVICE_AUTH=${STRICT_SERVICE_AUTH:-false}
+    - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+    # Tout passe par NGINX (même origine) : seule l'origine HTTPS publique est
+    # autorisée, au lieu des origines http:// de développement codées dans main.py.
+    - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://localhost}
     # Jeton du backoffice et de l'API admin (/api/admin/*) : vide = désactivés
     - BACKOFFICE_ADMIN_TOKEN=${BACKOFFICE_ADMIN_TOKEN:-}
     # Secret HMAC des défis de vie et des passkeys : OBLIGATOIRE et identique sur
@@ -331,6 +345,9 @@ services:
       - TLS_CERT=/app/certs/node-a.crt
       - TLS_KEY=/app/certs/node-a.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-a.crt:/app/certs/node-a.crt:ro
@@ -355,6 +372,9 @@ services:
       - TLS_CERT=/app/certs/node-b.crt
       - TLS_KEY=/app/certs/node-b.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-b.crt:/app/certs/node-b.crt:ro
@@ -379,6 +399,9 @@ services:
       - TLS_CERT=/app/certs/node-c.crt
       - TLS_KEY=/app/certs/node-c.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-c.crt:/app/certs/node-c.crt:ro

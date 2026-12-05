@@ -22,6 +22,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 class FaceInRequestHandler(SimpleHTTPRequestHandler):
     """Ajoute les en-têtes anti-cache et les en-têtes de sécurité de base."""
 
+    # Types absents de la table de Python : servis sinon en
+    # application/octet-stream.
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".mjs": "text/javascript",
+        ".wasm": "application/wasm",
+        ".woff2": "font/woff2",
+    }
+
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")

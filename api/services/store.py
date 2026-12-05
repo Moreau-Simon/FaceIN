@@ -653,6 +653,20 @@ class PostgresStore:
             logger.warning("Échec du contrôle de disponibilité PostgreSQL : %s", exc)
             return False
 
+    def tables_manquantes(self, tables=("tokens_revoques",)) -> list:
+        """Tables du schéma absentes de la base (volume antérieur à une migration).
+
+        L'API ne crée pas ces tables : database/migrations/ les ajoute.
+        """
+        manquantes = []
+        with self.get_cursor() as cur:
+            for table in tables:
+                cur.execute("SELECT to_regclass(%s) IS NOT NULL;", (f"public.{table}",))
+                row = cur.fetchone()
+                if not (row and row[0]):
+                    manquantes.append(table)
+        return manquantes
+
     def close(self) -> None:
         """Ferme proprement toutes les connexions du pool au shutdown."""
         if self._pool is not None:
@@ -1253,15 +1267,15 @@ class PostgresStore:
             return cur.rowcount
 
     # --- Révocation JWT & Autorisations par service ---
+    # La table tokens_revoques est créée par database/01_schema.sql (ou par
+    # database/migrations/06_tokens_revoques.sql) : aucun DDL ici.
     def save_revoked_jti(self, jti: str, expires_at: float) -> None:
         with self.get_cursor() as cur:
+            # Les entrées expirées ne servent plus : purge au fil des révocations
+            # (index idx_tokens_revoques_expiration).
             cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS tokens_revoques (
-                    jti VARCHAR(255) PRIMARY KEY,
-                    expires_at DOUBLE PRECISION NOT NULL
-                );
-                """
+                "DELETE FROM tokens_revoques WHERE expires_at < %s;",
+                (time.time(),),
             )
             cur.execute(
                 """
@@ -1275,14 +1289,6 @@ class PostgresStore:
     def is_jti_revoked(self, jti: str, now: Optional[float] = None) -> bool:
         current_time = time.time() if now is None else float(now)
         with self.get_cursor() as cur:
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS tokens_revoques (
-                    jti VARCHAR(255) PRIMARY KEY,
-                    expires_at DOUBLE PRECISION NOT NULL
-                );
-                """
-            )
             cur.execute(
                 "SELECT expires_at FROM tokens_revoques WHERE jti = %s;",
                 (jti,),

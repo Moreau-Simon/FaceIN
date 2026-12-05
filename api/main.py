@@ -102,6 +102,17 @@ async def lifespan(app: FastAPI):
             logger.warning("Attention : Le backend de stockage n'a pas répondu au ping initial.")
         else:
             logger.info("Backend de stockage initialisé et opérationnel.")
+            if hasattr(st, "tables_manquantes"):
+                manquantes = st.tables_manquantes()
+                if manquantes:
+                    # La vérification des jetons échouera tant que la migration
+                    # n'est pas appliquée : l'API ne crée plus de table.
+                    logger.error(
+                        "Schéma PostgreSQL incomplet (tables manquantes : %s). "
+                        "Appliquer database/migrations/06_tokens_revoques.sql "
+                        "(voir database/README.md).",
+                        ", ".join(manquantes),
+                    )
     except Exception as exc:
         logger.warning("Avertissement lors de l'initialisation du store : %s", exc)
 
