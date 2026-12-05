@@ -278,6 +278,9 @@ def main():
         intervalle = config.get("intervalle_sec_merkle", 30)
         while not arret_demande.wait(intervalle):
             try:
+                # Rétention RGPD : traces de révocation expirées supprimées
+                # même sur un nœud sans nouvelle révocation.
+                store.purger_revocations()
                 pairs_actifs = registre.get_non_offline_peers()
                 if pairs_actifs:
                     synchroniser_tous_les_pairs(

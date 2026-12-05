@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
@@ -506,6 +507,60 @@ class TestStorePostgresIntegration(unittest.TestCase):
         with self.pg.get_cursor() as cur:
             cur.execute("SELECT jti FROM tokens_revoques ORDER BY jti;")
             self.assertEqual([row[0] for row in cur.fetchall()], ["pg-jti-actif"])
+
+    def test_postgres_consentement_horodate_dans_la_transaction(self):
+        self.assertTrue(
+            self.pg.create_user_with_engagement("pg_consent", "333", None, "2026-12-05")
+        )
+        consentements = self.pg.list_consentements("pg_consent")
+        self.assertEqual(len(consentements), 1)
+        self.assertEqual(consentements[0]["version"], "2026-12-05")
+        self.assertEqual(consentements[0]["finalite"], store.FINALITE_CONSENTEMENT_INSCRIPTION)
+        self.assertIsNotNone(consentements[0]["accorde_le"].tzinfo)
+        # Un échec d'inscription (doublon) n'enregistre aucun consentement.
+        self.assertFalse(
+            self.pg.create_user_with_engagement("pg_consent", "444", None, "2026-12-05")
+        )
+        self.assertEqual(len(self.pg.list_consentements("pg_consent")), 1)
+        # L'effacement du compte supprime le consentement (ON DELETE CASCADE).
+        self.assertTrue(self.pg.delete_user("pg_consent"))
+        self.assertEqual(self.pg.list_consentements("pg_consent"), [])
+
+    def test_postgres_purge_retention(self):
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM evenements_authentification;")
+            cur.execute("DELETE FROM tokens_revoques;")
+        self.pg.record_authentication_event("pg_ancien", "accepte", "", "node-a", {})
+        self.pg.record_authentication_event("pg_recent", "refuse", "motif", "node-b", {})
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "UPDATE evenements_authentification SET horodatage = now() - interval '120 days' "
+                "WHERE utilisateur_id = 'pg_ancien';"
+            )
+            cur.execute(
+                "INSERT INTO tokens_revoques (jti, expires_at) VALUES ('pg-expire', %s), "
+                "('pg-actif', %s);",
+                (time.time() - 10.0, time.time() + 120.0),
+            )
+        limite = datetime.now(timezone.utc) - timedelta(days=90)
+        self.assertEqual(self.pg.purge_authentication_events(limite), 1)
+        self.assertEqual(
+            [e["user_id"] for e in self.pg.list_authentication_events()], ["pg_recent"]
+        )
+        self.assertEqual(self.pg.purge_expired_revoked_tokens(time.time()), 1)
+        self.assertTrue(self.pg.is_jti_revoked("pg-actif"))
+
+    def test_postgres_schema_complet_sans_ddl_api(self):
+        self.assertEqual(
+            self.pg.tables_manquantes(store.TABLES_AJOUTEES_PAR_MIGRATION + ("schema_migrations",)),
+            [],
+        )
+        with self.pg.get_cursor() as cur:
+            cur.execute("SELECT count(*) FROM schema_migrations;")
+            self.assertGreaterEqual(cur.fetchone()[0], 10)
+            for table in ("sessions", "appareils_connus", "patterns_utilisateur", "tokens_par_service"):
+                cur.execute("SELECT to_regclass(%s);", (f"public.{table}",))
+                self.assertIsNone(cur.fetchone()[0], table)
 
     def test_postgres_partenaire_demo_jamais_recree_en_production(self):
         with self.pg.get_cursor() as cur:

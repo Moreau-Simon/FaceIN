@@ -187,6 +187,8 @@ def main() -> int:
             "user_id": utilisateur,
             "email": f"{utilisateur}@example.com",
             "commitment": entrees["engagementAttendu"],
+            # Consentement explicite exigé par l'API (RGPD, article 9)
+            "consentement": True,
         }
         code, rep = appel("POST", f"{api}/register", inscription)
         verifier(code == 200 and rep.get("success") is True, "inscription acceptée", f"HTTP {code} {rep}")

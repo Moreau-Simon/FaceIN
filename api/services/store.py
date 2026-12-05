@@ -118,17 +118,18 @@ ORIGINES_DEMO_AVANT_8443 = [
 ]
 
 
-# Registre des partenaires : même définition que database/01_schema.sql (BLOC F).
-SQL_TABLE_PARTENAIRES = """
-CREATE TABLE IF NOT EXISTS partenaires (
-    identifiant   VARCHAR(63) PRIMARY KEY
-                  CHECK (identifiant ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
-    nom           VARCHAR(100) NOT NULL,
-    origines      TEXT[] NOT NULL DEFAULT '{}',
-    actif         BOOLEAN NOT NULL DEFAULT true,
-    date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
+# Finalité du consentement recueilli à l'inscription (table consentements).
+FINALITE_CONSENTEMENT_INSCRIPTION = "biometrie_locale_inscription"
+
+# Tables ajoutées après la première version du schéma : vérifiées au démarrage,
+# car un volume ancien peut ne pas les avoir (database/migrations/).
+TABLES_AJOUTEES_PAR_MIGRATION = (
+    "cles_webauthn",
+    "partenaires",
+    "evenements_authentification",
+    "tokens_revoques",
+    "consentements",
+)
 
 
 # =====================================================================
@@ -156,6 +157,8 @@ class MemoryStore:
         self.partenaires: Dict[str, Dict[str, Any]] = {}
         self._charger_partenaires_par_defaut()
         self.authentication_events: List[Dict[str, Any]] = []
+        # user_id -> consentements horodatés (finalité, version, date)
+        self.consentements: Dict[str, List[Dict[str, Any]]] = {}
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
         self._lock = threading.Lock()
 
@@ -240,7 +243,11 @@ class MemoryStore:
         }
 
     def create_user_with_engagement(
-        self, user_id: str, commitment: str, email: Optional[str] = None
+        self,
+        user_id: str,
+        commitment: str,
+        email: Optional[str] = None,
+        consentement_version: Optional[str] = None,
     ) -> bool:
         """
         Crée atomiquement un nouvel utilisateur et son engagement actif.
@@ -253,7 +260,18 @@ class MemoryStore:
             ):
                 return False
             self.save_engagement(user_id, commitment, email)
+            if consentement_version is not None:
+                self.consentements.setdefault(user_id, []).append(
+                    {
+                        "finalite": FINALITE_CONSENTEMENT_INSCRIPTION,
+                        "version": consentement_version,
+                        "accorde_le": datetime.now(timezone.utc),
+                    }
+                )
             return True
+
+    def list_consentements(self, user_id: str) -> List[Dict[str, Any]]:
+        return [dict(c) for c in self.consentements.get(user_id, [])]
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
         e = self.engagements.get(user_id)
@@ -393,6 +411,21 @@ class MemoryStore:
             del self.nonces[n]
         return len(expired)
 
+    def purge_authentication_events(self, older_than: datetime) -> int:
+        """Supprime les événements d'authentification antérieurs à older_than."""
+        avant = len(self.authentication_events)
+        self.authentication_events[:] = [
+            e for e in self.authentication_events if e["timestamp"] >= older_than
+        ]
+        return avant - len(self.authentication_events)
+
+    def purge_expired_revoked_tokens(self, now: Optional[float] = None) -> int:
+        current_time = time.time() if now is None else float(now)
+        expired = [j for j, exp in self.revoked_jtis.items() if exp < current_time]
+        for j in expired:
+            del self.revoked_jtis[j]
+        return len(expired)
+
     # --- Révocation JWT & Autorisations par service ---
     def save_revoked_jti(self, jti: str, expires_at: float) -> None:
         self.revoked_jtis[jti] = float(expires_at)
@@ -504,6 +537,7 @@ class MemoryStore:
             if not self.user_exists(user_id):
                 return False
             self.users.discard(user_id)
+            self.consentements.pop(user_id, None)
             email = self.user_emails.pop(user_id, None)
             if email:
                 self.users_by_email.pop(email, None)
@@ -637,8 +671,6 @@ class PostgresStore:
         )
         # ThreadedConnectionPool pour accès multithread concurrent sécurisé
         self._pool = pool.ThreadedConnectionPool(minconn=2, maxconn=20, dsn=self.database_url)
-        self._dashboard_schema_ready = False
-        self._dashboard_schema_lock = threading.Lock()
         self._partner_schema_ready = False
         self._partner_schema_lock = threading.Lock()
 
@@ -653,10 +685,11 @@ class PostgresStore:
             logger.warning("Échec du contrôle de disponibilité PostgreSQL : %s", exc)
             return False
 
-    def tables_manquantes(self, tables=("tokens_revoques",)) -> list:
+    def tables_manquantes(self, tables=TABLES_AJOUTEES_PAR_MIGRATION) -> list:
         """Tables du schéma absentes de la base (volume antérieur à une migration).
 
-        L'API ne crée pas ces tables : database/migrations/ les ajoute.
+        L'API ne crée aucune table (son rôle n'a pas le droit de DDL) :
+        facein-migrer applique database/migrations/ sur le primaire.
         """
         manquantes = []
         with self.get_cursor() as cur:
@@ -691,37 +724,10 @@ class PostgresStore:
             if self._pool is not None:
                 self._pool.putconn(conn)
 
-    def _ensure_dashboard_schema(self) -> None:
-        with self._dashboard_schema_lock:
-            if self._dashboard_schema_ready:
-                return
-            with self.get_cursor() as cur:
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS evenements_authentification (
-                        id BIGSERIAL PRIMARY KEY,
-                        utilisateur_id VARCHAR(64),
-                        horodatage TIMESTAMPTZ NOT NULL DEFAULT now(),
-                        resultat VARCHAR(10) NOT NULL
-                            CHECK (resultat IN ('accepte', 'refuse')),
-                        motif TEXT NOT NULL DEFAULT '',
-                        noeud VARCHAR(50) NOT NULL DEFAULT 'gateway',
-                        votes JSONB NOT NULL DEFAULT '{}'::jsonb
-                    );
-                    CREATE INDEX IF NOT EXISTS idx_evenements_auth_horodatage
-                        ON evenements_authentification(horodatage DESC);
-                    CREATE INDEX IF NOT EXISTS idx_evenements_auth_utilisateur
-                        ON evenements_authentification(utilisateur_id);
-                    """
-                )
-            self._dashboard_schema_ready = True
-
     def _ensure_partner_schema(self) -> None:
         """
-        Crée le registre des partenaires sur un volume antérieur à sa migration.
-
-        database/01_schema.sql n'est exécuté qu'à la création du volume : sans
-        cela, une base existante renverrait une erreur au premier appel partenaire.
+        Ajoute les partenaires de démonstration au registre (table créée par
+        database/01_schema.sql ou la migration 003 : aucun DDL ici).
 
         Les partenaires de démonstration (PARTENAIRES_PAR_DEFAUT) sont ajoutés
         s'ils manquent : sur un volume antérieur, la démo NovaPay serait sinon
@@ -738,7 +744,6 @@ class PostgresStore:
             if self._partner_schema_ready:
                 return
             with self.get_cursor() as cur:
-                cur.execute(SQL_TABLE_PARTENAIRES)
                 for partenaire in ([] if en_production else PARTENAIRES_PAR_DEFAUT.values()):
                     cur.execute(
                         """
@@ -780,7 +785,7 @@ class PostgresStore:
             return cur.fetchone() is not None
 
     def get_user_email(self, user_id: str) -> Optional[str]:
-        """Retourne l'e-mail vérifié d'un utilisateur (ou None s'il n'en a pas)."""
+        """Retourne l'e-mail déclaré (non confirmé) d'un utilisateur, ou None."""
         with self.get_cursor() as cur:
             cur.execute(
                 "SELECT email FROM utilisateurs WHERE nom = %s LIMIT 1;",
@@ -853,11 +858,17 @@ class PostgresStore:
             cur.execute(_SQL_CREATION_ENGAGEMENT, (user_uuid, commitment))
 
     def create_user_with_engagement(
-        self, user_id: str, commitment: str, email: Optional[str] = None
+        self,
+        user_id: str,
+        commitment: str,
+        email: Optional[str] = None,
+        consentement_version: Optional[str] = None,
     ) -> bool:
         """
         Crée atomiquement un nouvel utilisateur et son engagement actif.
 
+        Le consentement (version du texte accepté) est enregistré dans la même
+        transaction : un compte n'existe jamais sans sa preuve de consentement.
         L'INSERT ... ON CONFLICT DO NOTHING s'appuie sur la contrainte UNIQUE de
         utilisateurs.nom et utilisateurs.email : en cas d'inscriptions concurrentes,
         une seule transaction crée la ligne, les autres ne modifient rien.
@@ -878,7 +889,32 @@ class PostgresStore:
             if row is None:
                 return False
             cur.execute(_SQL_CREATION_ENGAGEMENT, (row[0], commitment))
+            if consentement_version is not None:
+                cur.execute(
+                    """
+                    INSERT INTO consentements (utilisateur_id, finalite, version)
+                    VALUES (%s, %s, %s);
+                    """,
+                    (row[0], FINALITE_CONSENTEMENT_INSCRIPTION, consentement_version),
+                )
             return True
+
+    def list_consentements(self, user_id: str) -> List[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT c.finalite, c.version, c.accorde_le
+                FROM consentements c
+                JOIN utilisateurs u ON u.id = c.utilisateur_id
+                WHERE u.nom = %s
+                ORDER BY c.accorde_le, c.id;
+                """,
+                (user_id,),
+            )
+            return [
+                {"finalite": r[0], "version": r[1], "accorde_le": r[2]}
+                for r in cur.fetchall()
+            ]
 
     def get_engagement(self, user_id: str) -> Optional[Dict[str, str]]:
         with self.get_cursor() as cur:
@@ -936,7 +972,6 @@ class PostgresStore:
         node: str,
         node_votes: Dict[str, bool],
     ) -> None:
-        self._ensure_dashboard_schema()
         with self.get_cursor() as cur:
             cur.execute(
                 """
@@ -948,7 +983,6 @@ class PostgresStore:
             )
 
     def list_authentication_events(self, limit: int = 500) -> List[Dict[str, Any]]:
-        self._ensure_dashboard_schema()
         with self.get_cursor() as cur:
             cur.execute(
                 """
@@ -972,7 +1006,6 @@ class PostgresStore:
             ]
 
     def get_admin_weekly_stats(self) -> List[Dict[str, Any]]:
-        self._ensure_dashboard_schema()
         start = datetime.now(timezone.utc).replace(
             hour=0, minute=0, second=0, microsecond=0
         ) - timedelta(days=6)
@@ -1005,7 +1038,6 @@ class PostgresStore:
         ]
 
     def get_admin_node_vote_counts(self) -> Dict[str, int]:
-        self._ensure_dashboard_schema()
         with self.get_cursor() as cur:
             cur.execute(
                 """
@@ -1181,7 +1213,6 @@ class PostgresStore:
         - journal_audit : conservé (chaîne de hachage) mais anonymisé.
         Retourne False si l'utilisateur est inconnu.
         """
-        self._ensure_dashboard_schema()
         with self.get_cursor() as cur:
             cur.execute("SELECT id FROM utilisateurs WHERE nom = %s FOR UPDATE;", (user_id,))
             row = cur.fetchone()
@@ -1266,9 +1297,27 @@ class PostgresStore:
             )
             return cur.rowcount
 
+    def purge_authentication_events(self, older_than: datetime) -> int:
+        """Supprime les événements d'authentification antérieurs à older_than."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                "DELETE FROM evenements_authentification WHERE horodatage < %s;",
+                (older_than,),
+            )
+            return cur.rowcount
+
+    def purge_expired_revoked_tokens(self, now: Optional[float] = None) -> int:
+        current_time = time.time() if now is None else float(now)
+        with self.get_cursor() as cur:
+            cur.execute(
+                "DELETE FROM tokens_revoques WHERE expires_at < %s;",
+                (float(current_time),),
+            )
+            return cur.rowcount
+
     # --- Révocation JWT & Autorisations par service ---
     # La table tokens_revoques est créée par database/01_schema.sql (ou par
-    # database/migrations/06_tokens_revoques.sql) : aucun DDL ici.
+    # la migration 008_tokens_revoques) : aucun DDL ici.
     def save_revoked_jti(self, jti: str, expires_at: float) -> None:
         with self.get_cursor() as cur:
             # Les entrées expirées ne servent plus : purge au fil des révocations
@@ -1635,10 +1684,15 @@ def save_commitment(user_id: str, commitment: str) -> None:
 
 
 def register_new_commitment(
-    user_id: str, commitment: str, email: Optional[str] = None
+    user_id: str,
+    commitment: str,
+    email: Optional[str] = None,
+    consentement_version: Optional[str] = None,
 ) -> bool:
     """Inscription atomique : False si l'identifiant ou l'e-mail est déjà enregistré."""
-    return get_store().create_user_with_engagement(user_id, commitment, email)
+    return get_store().create_user_with_engagement(
+        user_id, commitment, email, consentement_version=consentement_version
+    )
 
 
 def get_commitment(user_id: str) -> Optional[str]:

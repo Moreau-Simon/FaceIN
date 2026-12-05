@@ -152,7 +152,7 @@ const integrationSteps = [
       <>
         <p>Choisissez un identifiant stable en minuscules (ex. <code>maison-macaron</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré et actif. L’ajout se fait <strong>en une seule requête admin</strong>, sans modifier de fichier ni redémarrer l’API :</p>
         <CodeBlock label="Administration — registre partenaires" code={adminRegistration} />
-        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/03_partenaires.sql</code>). La popup lit <code>GET /api/partenaires/maison-macaron</code> pour connaître le nom du site et les origines autorisées à recevoir le jeton ; un site inconnu ou désactivé est refusé.</p>
+        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/migrations/003_partenaires.sql</code>). La popup lit <code>GET /api/partenaires/maison-macaron</code> pour connaître le nom du site et les origines autorisées à recevoir le jeton ; un site inconnu ou désactivé est refusé.</p>
         <CodeBlock label=".env — configuration locale" code={envExample} />
         <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton via <code>postMessage</code> ; la décision d’ouvrir une session appartient au backend.</p>
       </>

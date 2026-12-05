@@ -48,6 +48,7 @@ services:
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true
@@ -60,6 +61,7 @@ services:
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true
@@ -72,6 +74,7 @@ services:
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis en production}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD requis en production}
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis en production}
     security_opt:
       - no-new-privileges:true

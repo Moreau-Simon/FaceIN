@@ -70,9 +70,10 @@ l’API contrôle son association à la session et sa plausibilité, mais ne peu
 que la personne a réellement exécuté les gestes devant une caméra. Le stockage serveur est
 configurable en mémoire (volatile) ou PostgreSQL ; Docker Compose active PostgreSQL.
 
-Pour une base existante créée avant l’ajout de l’e-mail, appliquez une fois la migration :
-`docker compose exec -T db psql -U facein_user -d facein < database/02_email_account.sql`
-(adaptez l’utilisateur et la base si vos variables Docker Compose diffèrent).
+Pour une base existante créée avant l’ajout de l’e-mail, appliquez les migrations manquantes
+avec `docker compose exec pg-1 facein-migrer` (voir [database/README.md](../database/README.md)).
+L’e-mail est déclaré par l’utilisateur et n’est pas confirmé : l’API le renvoie avec
+`email_verifie: false`.
 
 ---
 

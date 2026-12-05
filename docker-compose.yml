@@ -64,6 +64,9 @@ x-api-common: &api-common
     - DB_NAME=${POSTGRES_DB:-facein}
     - DB_USER=${APP_DB_USER:-facein_app}
     - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    # Durées de conservation (RGPD) : voir database/README.md
+    - FACEIN_RETENTION_EVENEMENTS_JOURS=${FACEIN_RETENTION_EVENEMENTS_JOURS:-90}
+    - FACEIN_PURGE_INTERVALLE_SECONDES=${FACEIN_PURGE_INTERVALLE_SECONDES:-3600}
   volumes:
     - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
     - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
@@ -162,6 +165,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_1_data:/var/lib/postgresql
@@ -197,6 +201,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_2_data:/var/lib/postgresql
@@ -232,6 +237,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_3_data:/var/lib/postgresql
@@ -345,6 +351,7 @@ services:
       - TLS_CERT=/app/certs/node-a.crt
       - TLS_KEY=/app/certs/node-a.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
       - FACEIN_ENV=${FACEIN_ENV:-development}
       - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
       - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
@@ -372,6 +379,7 @@ services:
       - TLS_CERT=/app/certs/node-b.crt
       - TLS_KEY=/app/certs/node-b.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
       - FACEIN_ENV=${FACEIN_ENV:-development}
       - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
       - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
@@ -399,6 +407,7 @@ services:
       - TLS_CERT=/app/certs/node-c.crt
       - TLS_KEY=/app/certs/node-c.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
       - FACEIN_ENV=${FACEIN_ENV:-development}
       - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
       - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}

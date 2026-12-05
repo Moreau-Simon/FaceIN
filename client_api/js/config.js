@@ -5,7 +5,11 @@
 const CONFIG = {
   // Version du client : elle est journalisée au démarrage pour distinguer
   // une ancienne copie mise en cache d'une version à jour (Safari notamment).
-  BUILD: "2026.12.05-02",
+  BUILD: "2026.12.05-03",
+
+  // Version du texte de consentement de l'inscription (case « J'accepte… »).
+  // À changer avec ce texte ; doit rester connue de l'API (models.py).
+  CONSENT_VERSION: "2026-12-05",
 
   // URL de base de l'API Gateway FaceIn
   API_BASE_URL: "/api",

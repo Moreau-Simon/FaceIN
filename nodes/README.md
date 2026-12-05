@@ -56,6 +56,17 @@ démonstration, mais **ce n'est pas encore une authentification réelle** :
   actuellement un token aléatoire non signé. Définissez et implémentez le
   format, la signature, l'expiration et la validation avant tout usage réel.
 
+### Effacement des engagements révoqués
+
+`node/store/engagements.py` persiste les engagements dans
+`ENGAGEMENTS_STORE_FILE`. À la révocation (suppression de compte), le nœud
+efface l'engagement et ne garde qu'une marque de révocation : l'empreinte
+SHA-256 de l'engagement et l'horodatage, qui empêchent un pair en retard de le
+réintroduire par la synchronisation Merkle. Ces marques sont supprimées après
+`ENGAGEMENTS_RETENTION_REVOCATION_JOURS` jours (90 par défaut) ; un pair qui
+renvoie une révocation plus ancienne est ignoré. Les fichiers existants sont
+nettoyés au démarrage.
+
 Le démarrage du serveur et l'injection des dépendances sont assemblés dans
 `node/main.py`; les RPC et leurs contrats sont dans
 `shared/proto/verification.proto` et `shared/proto/consensus.proto`.

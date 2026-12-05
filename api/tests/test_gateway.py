@@ -927,6 +927,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         valid_commitment = "12345678901234567890"
         req = RegisterRequest(
+            consentement=True,
             user_id="new_user", email=" New.User@Example.fr ", commitment=valid_commitment
         )
         res = register(req)
@@ -940,6 +941,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         valid_commitment = "12345678901234567890"
         req = RegisterRequest(
+            consentement=True,
             user_id="duplicate_user",
             email="duplicate@example.fr",
             commitment=valid_commitment,
@@ -954,12 +956,14 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         from routes.register import register
 
         register(RegisterRequest(
+            consentement=True,
             user_id="first_user",
             email="same@example.fr",
             commitment="12345678901234567890",
         ))
         with self.assertRaises(HTTPException) as ctx:
             register(RegisterRequest(
+                consentement=True,
                 user_id="second_user",
                 email="SAME@example.fr",
                 commitment="12345678901234567890",
@@ -969,6 +973,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
     def test_register_request_normalizes_and_validates_email(self):
         request = RegisterRequest(
+            consentement=True,
             user_id="email_user",
             email="  User@Example.fr ",
             commitment="12345678901234567890",
@@ -976,6 +981,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         self.assertEqual(request.email, "user@example.fr")
         with self.assertRaises(ValueError):
             RegisterRequest(
+                consentement=True,
                 user_id="bad_email_user",
                 email="not-an-email",
                 commitment="12345678901234567890",
@@ -986,6 +992,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         with patch("routes.register.register_new_commitment", side_effect=RuntimeError("DB disconnected")):
             req = RegisterRequest(
+                consentement=True,
                 user_id="alice_err", email="alice.err@example.fr", commitment="12345"
             )
             with self.assertRaises(HTTPException) as ctx:
@@ -998,6 +1005,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         with patch("routes.register.propagate_commitment_to_nodes") as mock_prop:
             mock_prop.return_value = {"quorum": True, "majority": "3/3"}
             req = RegisterRequest(
+                consentement=True,
                 user_id="new_user2",
                 email="new.user2@example.fr",
                 commitment="12345678901234567890",
@@ -1011,6 +1019,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         with patch("routes.register.propagate_commitment_to_nodes", side_effect=Exception("gRPC down")):
             req = RegisterRequest(
+                consentement=True,
                 user_id="new_user3",
                 email="new.user3@example.fr",
                 commitment="12345678901234567890",

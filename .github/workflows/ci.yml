@@ -678,6 +678,22 @@ jobs:
           fi
           exit $erreurs
 
+      - name: Fichiers de migration cohérents avec le schéma
+        if: hashFiles('database/01_schema.sql') != ''
+        run: |
+          # Chaque database/migrations/NNN_nom.sql porte le nom de sa version,
+          # enregistrée aussi par 01_schema.sql (sinon facein-migrer la rejouerait).
+          erreurs=0
+          for fichier in database/migrations/[0-9][0-9][0-9]_*.sql; do
+            version=$(basename "$fichier" .sql)
+            grep -q "'$version'" "$fichier" || { echo "::error file=$fichier::version $version non enregistrée par le fichier"; erreurs=1; }
+            grep -q "'$version'" database/01_schema.sql || { echo "::error file=$fichier::version $version absente de 01_schema.sql"; erreurs=1; }
+          done
+          # Une base neuve n'a aucune migration en attente.
+          POSTGRES_USER=facein_test POSTGRES_DB=facein_schema POSTGRES_PASSWORD="$PGPASSWORD"             FACEIN_MIGRATIONS_DIR=database/migrations sh database/patroni/migrer.sh --liste             | tee /tmp/attente.txt
+          grep -q "^0 migration" /tmp/attente.txt || erreurs=1
+          exit $erreurs
+
   # ---------------------------------------------------------------------------
   bd-store:
     name: BD — store PostgreSQL réel

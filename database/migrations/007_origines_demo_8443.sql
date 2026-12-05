@@ -1,4 +1,4 @@
--- Migration idempotente : la démo partenaire NovaPay passe sur une origine
+-- Migration 007 : la démo partenaire NovaPay passe sur une origine
 -- distincte de la pop-up FaceIN (https://localhost:8443/demo/).
 --
 -- Sur la même origine que la pop-up, le site partenaire pouvait lire
@@ -6,12 +6,9 @@
 -- doivent suivre, sinon la pop-up n'enverrait plus le jeton à la démo.
 --
 -- L'API applique déjà cette mise à jour au démarrage hors production, si la
--- liste n'a pas été modifiée. Ce script sert aux bases où elle a été modifiée,
--- ou à une application manuelle (même procédure que 04_role_applicatif.sql) :
---
---   docker compose cp database/migrations/05_origines_demo_8443.sql pg-1:/tmp/05.sql
---   docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 \
---     -U $POSTGRES_USER -d $POSTGRES_DB -f /tmp/05.sql'
+-- liste n'a pas été modifiée. Cette migration couvre les autres cas.
+-- Appliquée par facein-migrer (database/README.md) sur un volume créé avant
+-- cette version ; un nouveau volume la reçoit par 01_schema.sql.
 
 BEGIN;
 

@@ -14,6 +14,9 @@ COPY patroni/patroni.yml /etc/patroni.yml
 COPY patroni/post_bootstrap.sh /usr/local/bin/facein-post-bootstrap
 COPY patroni/entrypoint.py /usr/local/bin/facein-patroni-entrypoint.py
 COPY 01_schema.sql /usr/local/share/facein/01_schema.sql
+# Migrations des volumes existants et commande facein-migrer (database/README.md)
+COPY migrations/ /usr/local/share/facein/migrations/
+COPY patroni/migrer.sh /usr/local/bin/facein-migrer
 
 # Fins de ligne LF garanties même si le dépôt a été extrait sous Windows en
 # CRLF : sinon « #!/bin/sh\r » est introuvable et le bootstrap Patroni échoue.
@@ -21,8 +24,10 @@ RUN sed -i 's/\r$//' \
         /etc/patroni.yml \
         /usr/local/bin/facein-post-bootstrap \
         /usr/local/bin/facein-patroni-entrypoint.py \
+        /usr/local/bin/facein-migrer \
         /usr/local/share/facein/01_schema.sql \
-    && chmod 0755 /usr/local/bin/facein-post-bootstrap
+        /usr/local/share/facein/migrations/*.sql \
+    && chmod 0755 /usr/local/bin/facein-post-bootstrap /usr/local/bin/facein-migrer
 
 USER postgres
 

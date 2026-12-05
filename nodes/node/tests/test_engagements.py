@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -219,3 +220,101 @@ class TestEngagementsStore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ----------------------------------------------------------------------
+# Effacement RGPD : valeur supprimée à la révocation, trace limitée dans le temps
+# ----------------------------------------------------------------------
+from store.engagements import empreinte_engagement  # noqa: E402
+
+
+class TestEffacementEngagements(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmpdir.name, "engagements.json")
+        self.store = EngagementsStore(persistence_file=self.path)
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def test_revocation_efface_la_valeur_sur_disque(self):
+        self.store.save("alice", "123456789")
+        self.store.revoke("alice", raison="demande utilisateur")
+        entree = self.store.all_entries()["alice"]
+        self.assertEqual(entree["commitment"], "")
+        self.assertEqual(entree["empreinte"], empreinte_engagement("123456789"))
+        with open(self.path, encoding="utf-8") as f:
+            self.assertNotIn("123456789", f.read())
+
+    def test_copie_active_perimee_bloquee_par_l_empreinte(self):
+        maintenant = time.time()
+        self.store.save("alice", "123456789", timestamp=maintenant - 10, version=1)
+        self.store.revoke("alice", timestamp=maintenant)
+        nb = self.store.sync_batch([{
+            "utilisateur_id": "alice", "commitment": "123456789", "statut": "actif",
+            "updated_at": maintenant + 60, "version": 5,
+        }])
+        self.assertEqual(nb, 0)
+        self.assertIsNone(self.store.get("alice"))
+
+    def test_nouvelle_inscription_apres_effacement_acceptee_par_synchronisation(self):
+        maintenant = time.time()
+        self.store.save("alice", "111", timestamp=maintenant - 10, version=1)
+        self.store.revoke("alice", timestamp=maintenant - 5)
+        nb = self.store.sync_batch([{
+            "utilisateur_id": "alice", "commitment": "222", "statut": "actif",
+            "updated_at": maintenant, "version": 3,
+        }])
+        self.assertEqual(nb, 1)
+        self.assertEqual(self.store.get("alice"), "222")
+
+    def test_trace_supprimee_apres_la_retention(self):
+        maintenant = time.time()
+        self.store.save("alice", "111", timestamp=maintenant - 100 * 86400)
+        self.store.revoke("alice", timestamp=maintenant - 95 * 86400)
+        self.store.save("bob", "222")
+        self.assertEqual(self.store.purger_revocations(), 0)  # déjà purgée par revoke()
+        self.assertNotIn("alice", self.store.all_entries())
+        self.assertEqual(self.store.get("bob"), "222")
+
+    def test_retention_configurable(self):
+        maintenant = time.time()
+        self.store.save("alice", "111", timestamp=maintenant - 10)
+        self.store.revoke("alice", timestamp=maintenant - 5)
+        with unittest.mock.patch.dict(os.environ, {"ENGAGEMENTS_RETENTION_REVOCATION_JOURS": "0"}):
+            self.assertEqual(self.store.purger_revocations(), 1)
+        self.assertNotIn("alice", self.store.all_entries())
+
+    def test_trace_expiree_d_un_pair_non_reintroduite(self):
+        nb = self.store.sync_batch([{
+            "utilisateur_id": "alice", "commitment": "", "statut": "revoque",
+            "updated_at": time.time() - 200 * 86400, "version": 2,
+        }])
+        self.assertEqual(nb, 0)
+        self.assertNotIn("alice", self.store.all_entries())
+
+    def test_revocation_recue_en_clair_d_un_pair_stockee_sans_valeur(self):
+        self.store.sync_batch([{
+            "utilisateur_id": "alice", "commitment": "999", "statut": "revoque",
+            "updated_at": time.time(), "version": 2,
+        }])
+        entree = self.store.all_entries()["alice"]
+        self.assertEqual(entree["commitment"], "")
+        self.assertEqual(entree["empreinte"], empreinte_engagement("999"))
+
+    def test_ancien_fichier_nettoye_au_demarrage(self):
+        maintenant = time.time()
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({
+                "alice": {"commitment": "123", "statut": "revoque", "updated_at": maintenant, "version": 2},
+                "vieux": {"commitment": "456", "statut": "revoque", "updated_at": maintenant - 400 * 86400, "version": 2},
+                "bob": {"commitment": "789", "statut": "actif", "updated_at": maintenant, "version": 1},
+            }, f)
+        store = EngagementsStore(persistence_file=self.path)
+        self.assertEqual(store.all_entries()["alice"]["commitment"], "")
+        self.assertNotIn("vieux", store.all_entries())
+        self.assertEqual(store.get("bob"), "789")
+        with open(self.path, encoding="utf-8") as f:
+            contenu = f.read()
+        self.assertNotIn('"123"', contenu)
+        self.assertNotIn('"456"', contenu)

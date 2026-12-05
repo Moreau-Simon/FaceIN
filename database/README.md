@@ -54,48 +54,81 @@ et chemins de certificats requis doivent être fournis dans `.env`.
 | Rôle | Usage | Privilèges |
 |---|---|---|
 | `POSTGRES_USER` (`facein_user`) | Patroni et administration | superutilisateur |
-| `APP_DB_USER` (`facein_app`) | API FaceIN (`DATABASE_URL`) | propriétaire de la base et de ses tables ; ni superutilisateur, ni création de bases ou de rôles |
+| `OWNER_DB_USER` (`facein_owner`) | propriétaire de la base, du schéma et des tables ; les migrations s'exécutent sous ce rôle | sans connexion (`NOLOGIN`) |
+| `APP_DB_USER` (`facein_app`) | API FaceIN (`DATABASE_URL`) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` sur les tables ; aucun DDL (ni `CREATE`, ni `ALTER`, ni `DROP`) |
 | `replicator` | réplication Patroni | `REPLICATION` |
 | `zabbix_monitor` | supervision | `pg_monitor`, lecture seule |
 
-Sur un nouveau volume, `patroni/post_bootstrap.sh` crée `facein_app` et
-exécute `01_schema.sql` sous ce rôle.
+Sur un nouveau volume, `patroni/post_bootstrap.sh` crée les deux rôles,
+exécute `01_schema.sql` sous `facein_owner`, puis accorde à `facein_app` ses
+droits sur les données (migration `009`). L'API ne crée ni ne modifie aucune
+table : si une table manque, elle journalise au démarrage « Schéma PostgreSQL
+incomplet » et il faut appliquer les migrations.
 
-### Volume créé avant le rôle applicatif
+## Migrations
 
-L'API se connecte désormais avec `facein_app`. Sur un volume existant, ajoutez
-`APP_DB_PASSWORD` à `.env`, puis appliquez la migration une fois sur le
-primaire, **avant** de redémarrer l'API :
+`01_schema.sql` décrit le schéma complet ; il n'est exécuté qu'à la création
+d'un volume et enregistre toutes les versions dans `schema_migrations`.
+`migrations/NNN_nom.sql` fait évoluer un volume existant : le fichier porte le
+nom exact de sa version.
+
+| Version | Contenu |
+|---|---|
+| `001_initial_schema` | schéma initial (`01_schema.sql`) |
+| `002_cles_webauthn` | clés d'accès (passkeys) |
+| `003_partenaires` | sites partenaires |
+| `004_utilisateur_email` | e-mail déclaré du compte |
+| `005_backoffice_auth_events` | journal des authentifications du backoffice |
+| `006_role_applicatif` | rôle `facein_app` distinct du superutilisateur |
+| `007_origines_demo_8443` | origines de la démo partenaire sur le port 8443 |
+| `008_tokens_revoques` | jetons révoqués |
+| `009_roles_proprietaire_application` | rôle propriétaire `facein_owner` ; `facein_app` limité aux données |
+| `010_consentements_tables_inutilisees` | consentement horodaté ; suppression des tables jamais utilisées |
+
+### Mettre à jour un volume existant
+
+La commande `facein-migrer`, incluse dans l'image PostgreSQL, applique dans
+l'ordre les migrations absentes de `schema_migrations` et ignore les autres.
+Elle s'exécute sur le primaire et s'arrête sur un réplica. Ajoutez d'abord à
+`.env` les variables manquantes (`APP_DB_PASSWORD`, éventuellement
+`OWNER_DB_USER`), puis :
 
 ```powershell
+docker compose build pg-1 pg-2 pg-3
+docker compose up -d pg-1 pg-2 pg-3
 docker compose exec pg-1 patronictl -c /tmp/patroni.yml list   # repérer le Leader
-docker compose cp database/migrations/04_role_applicatif.sql pg-1:/tmp/04_role_applicatif.sql
-docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB -v app_user=$APP_DB_USER -v app_password=$APP_DB_PASSWORD -f /tmp/04_role_applicatif.sql'
+docker compose exec pg-1 facein-migrer --liste                  # remplacer pg-1 par le Leader
+docker compose exec pg-1 facein-migrer
 docker compose up -d --force-recreate api api-2
 ```
 
-### Volume créé avant la table `tokens_revoques`
+Les variables (`POSTGRES_*`, `APP_DB_*`, `OWNER_DB_USER`) sont lues dans
+l'environnement du conteneur, donc dans `.env` : aucun mot de passe à taper.
+Une migration marquée `facein-migration: superutilisateur` (création de rôles,
+transfert de propriété) s'exécute sous le superutilisateur ; les autres sous
+le propriétaire actuel du schéma `public`, pour que les objets créés lui
+appartiennent. La commande vérifie que chaque version s'est enregistrée et
+s'arrête à la première erreur ; chaque fichier est transactionnel et peut
+être relancé.
 
-L'API ne crée plus de table à l'exécution : `tokens_revoques` (jetons révoqués)
-fait partie de `01_schema.sql`. Sur un volume existant, l'API journalise au
-démarrage « Schéma PostgreSQL incomplet ». Appliquez la migration une fois sur
-le primaire, sous le rôle applicatif (propriétaire des tables) :
+La migration `010` supprime les tables `sessions`, `appareils_connus`,
+`patterns_utilisateur` et `tokens_par_service`, que l'application n'a jamais
+utilisées. Sauvegardez le volume avant de l'appliquer si elles contiennent des
+données que vous voulez garder.
 
-```powershell
-docker compose cp database/migrations/06_tokens_revoques.sql pg-1:/tmp/06.sql
-docker compose exec pg-1 sh -c 'PGPASSWORD=$APP_DB_PASSWORD psql -h 127.0.0.1 -U $APP_DB_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1 -f /tmp/06.sql'
-docker compose up -d --force-recreate api api-2
-```
+## Durées de conservation
 
-Les variables sont lues dans l'environnement du conteneur (donc dans `.env`) :
-aucun mot de passe à taper. La connexion passe par `127.0.0.1` parce que le
-socket local exige l'authentification `peer` (utilisateur système `postgres`),
-qui refuse `facein_user`. Le fichier est copié dans le conteneur plutôt que
-transmis par un pipe : Windows PowerShell 5.1 réencoderait les accents.
+| Donnée | Durée | Réglage |
+|---|---|---|
+| Événements d'authentification (`evenements_authentification`) | 90 jours | `FACEIN_RETENTION_EVENEMENTS_JOURS` |
+| Nonces et jetons révoqués expirés | supprimés à expiration | — |
+| Révocations sur les nœuds (empreinte seule, sans l'engagement) | 90 jours | `ENGAGEMENTS_RETENTION_REVOCATION_JOURS` |
 
-Le script est idempotent : il crée le rôle (ou met à jour son mot de passe) et
-lui transfère la base, le schéma `public` et les objets applicatifs. Il échoue
-sans rien modifier si `app_password` n'est pas fourni.
+L'API purge ces données au démarrage puis toutes les heures
+(`FACEIN_PURGE_INTERVALLE_SECONDES`, `0` désactive la boucle) ; un
+administrateur peut lancer la purge avec `POST /api/admin/retention/purge`.
+La suppression d'un compte efface aussi ses consentements (clé étrangère
+`ON DELETE CASCADE`).
 
 ## Contrôle de bascule
 

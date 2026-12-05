@@ -5,6 +5,7 @@ Expose les endpoints REST pour le frontend et orchestre les vérifications
 avec le moteur ZKP local et le réseau de pairs gRPC.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 import os
@@ -35,6 +36,7 @@ try:
     from services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
     from services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from services.retention import boucle_purge  # noqa: E402
     from services.store import close_store, get_store  # noqa: E402
     from services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
@@ -56,6 +58,7 @@ except ImportError:
     from api.services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from api.services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
     from api.services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from api.services.retention import boucle_purge  # noqa: E402
     from api.services.store import close_store, get_store  # noqa: E402
     from api.services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
@@ -109,17 +112,26 @@ async def lifespan(app: FastAPI):
                     # n'est pas appliquée : l'API ne crée plus de table.
                     logger.error(
                         "Schéma PostgreSQL incomplet (tables manquantes : %s). "
-                        "Appliquer database/migrations/06_tokens_revoques.sql "
+                        "Lancer « docker compose exec <primaire> facein-migrer » "
                         "(voir database/README.md).",
                         ", ".join(manquantes),
                     )
     except Exception as exc:
         logger.warning("Avertissement lors de l'initialisation du store : %s", exc)
 
+    # Durées de conservation (RGPD) : purge périodique, voir services/retention.py
+    arret_purge = asyncio.Event()
+    tache_purge = asyncio.create_task(boucle_purge(arret_purge))
+
     logger.info("Passerelle API FaceIn prête.")
     try:
         yield
     finally:
+        arret_purge.set()
+        try:
+            await asyncio.wait_for(tache_purge, timeout=5)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            tache_purge.cancel()
         close_store()
         fermer_canaux()
         logger.info("Arrêt de la passerelle API FaceIn.")

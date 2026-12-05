@@ -71,6 +71,13 @@ def validate_bn254_element(value: str, field_name: str = "commitment") -> str:
 # =====================================================================
 # Modèles d'enregistrement (Register)
 # =====================================================================
+# Version du texte de consentement affiché par la pop-up (case « J'accepte le
+# test anti-photo… »). À changer avec le texte : chaque consentement enregistré
+# garde la version acceptée.
+VERSION_CONSENTEMENT_COURANTE = "2026-12-05"
+VERSION_CONSENTEMENT_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
 class RegisterRequest(BaseModel):
     user_id: str = Field(..., description="Identifiant unique de l'utilisateur (3 à 64 caractères)")
     email: str = Field(..., max_length=254, description="Adresse e-mail du compte")
@@ -78,6 +85,31 @@ class RegisterRequest(BaseModel):
         ...,
         description="Empreinte Poseidon de référence dans le corps fini BN254",
     )
+    consentement: bool = Field(
+        ...,
+        description=(
+            "Consentement explicite au traitement biométrique local (RGPD, article 9) : "
+            "doit valoir true. Il est enregistré et horodaté avec le compte."
+        ),
+    )
+    version_consentement: str = Field(
+        VERSION_CONSENTEMENT_COURANTE,
+        description="Version du texte de consentement accepté",
+    )
+
+    @field_validator("consentement")
+    @classmethod
+    def check_consentement(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("Le consentement explicite est requis pour créer un compte.")
+        return v
+
+    @field_validator("version_consentement")
+    @classmethod
+    def check_version_consentement(cls, v: str) -> str:
+        if not VERSION_CONSENTEMENT_REGEX.fullmatch(v):
+            raise ValueError("Version de consentement invalide.")
+        return v
 
     @field_validator("user_id")
     @classmethod
@@ -378,7 +410,17 @@ class VerifyTokenResponse(BaseModel):
     user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur authentifié")
     email: Optional[str] = Field(
         None,
-        description="Adresse e-mail vérifiée du compte FaceIN (si renseignée par l'utilisateur)",
+        description=(
+            "Adresse e-mail déclarée à l'inscription. FaceIN ne la confirme pas "
+            "(aucun lien de validation) : voir email_verifie."
+        ),
+    )
+    email_verifie: bool = Field(
+        False,
+        description=(
+            "Toujours false : l'adresse n'a pas été confirmée par FaceIN. Le site "
+            "partenaire doit la vérifier lui-même avant de s'y fier."
+        ),
     )
     service_id: Optional[str] = Field(None, description="Service/audience validé")
     expires_at: Optional[int] = Field(None, description="Expiration Unix du jeton")

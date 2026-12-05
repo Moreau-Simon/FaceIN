@@ -40,6 +40,8 @@ def register(payload: RegisterRequest, request: Request = None) -> RegisterRespo
     user_id = payload.user_id.strip()
     email = payload.email
     commitment = payload.commitment.strip()
+    # Le modèle refuse une inscription sans consentement explicite (true).
+    version_consentement = payload.version_consentement
 
     conflit = HTTPException(
         status_code=status.HTTP_409_CONFLICT,
@@ -53,7 +55,9 @@ def register(payload: RegisterRequest, request: Request = None) -> RegisterRespo
 
     try:
         # L'identifiant et l'e-mail sont protégés par leurs contraintes uniques en base.
-        cree = register_new_commitment(user_id, commitment, email)
+        cree = register_new_commitment(
+            user_id, commitment, email, consentement_version=version_consentement
+        )
     except Exception as exc:
         logger.error("Erreur lors de la sauvegarde de l'engagement pour '%s' : %s", user_id, type(exc).__name__)
         raise HTTPException(

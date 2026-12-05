@@ -182,6 +182,7 @@ class TestBackendConcurrency(unittest.TestCase):
 
         def do_register(idx: int):
             req = RegisterRequest(
+                consentement=True,
                 user_id=f"conc_user_{idx}",
                 email=f"conc_user_{idx}@example.fr",
                 commitment=str(100000 + idx),
@@ -217,6 +218,7 @@ class TestBackendConcurrency(unittest.TestCase):
 
         def do_register(idx: int):
             req = RegisterRequest(
+                consentement=True,
                 user_id="same_user",
                 email="same_user@example.fr",
                 commitment=str(700000 + idx),

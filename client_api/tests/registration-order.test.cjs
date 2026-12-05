@@ -11,11 +11,11 @@ const coreSource = fs.readFileSync(
   "utf8",
 );
 
-function createCore({ events, statusHttp = 200, vecteurLocalExistant = false }) {
+function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, corps = [] }) {
   const statuts = [];
   const sandbox = {
     window: {
-      CONFIG: { API_BASE_URL: "/api", LIVENESS_ON_REGISTER: false },
+      CONFIG: { API_BASE_URL: "/api", LIVENESS_ON_REGISTER: false, CONSENT_VERSION: "2026-12-05" },
       StorageManager: {
         async getUserIdByEmail() {
           events.push("lookup-email");
@@ -54,8 +54,9 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false }) 
         return id === "consent-register" ? { checked: true } : null;
       },
     },
-    async fetch() {
+    async fetch(_url, options = {}) {
       events.push("register");
+      if (options.body) corps.push(JSON.parse(options.body));
       return {
         ok: statusHttp >= 200 && statusHttp < 300,
         status: statusHttp,
@@ -113,4 +114,14 @@ test("un identifiant déjà présent sur l'appareil arrête l'inscription avant 
   assert.ok(!events.includes("register"));
   assert.ok(!events.includes("save"));
   assert.match(statuts.at(-1).msg, /identifiant est déjà utilisé/);
+});
+
+test("l'inscription transmet le consentement et sa version", async () => {
+  const events = [];
+  const corps = [];
+  const { core } = createCore({ events, corps });
+  await core.register();
+  assert.equal(corps.length, 1);
+  assert.equal(corps[0].consentement, true);
+  assert.equal(corps[0].version_consentement, "2026-12-05");
 });

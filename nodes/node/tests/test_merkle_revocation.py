@@ -6,6 +6,7 @@ ciblée entre nœuds et la révocation persistante anti-résurrection.
 import os
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -196,14 +197,15 @@ class TestRevocationServiceAndPersistence(unittest.TestCase):
 
     def test_revocation_normale_et_repetee_idempotente(self):
         store, _ = self._new_store_with_path()
-        store.save("alice", "12345", timestamp=100.0, version=1)
+        t0 = time.time() - 1000.0
+        store.save("alice", "12345", timestamp=t0, version=1)
         self.assertEqual(store.get("alice"), "12345")
 
-        self.assertTrue(store.revoke("alice", raison="perte appareil", timestamp=200.0))
+        self.assertTrue(store.revoke("alice", raison="perte appareil", timestamp=t0 + 100))
         self.assertIsNone(store.get("alice"))
 
         # Révocation répétée : idempotente, ne réactive rien et ne plante pas
-        self.assertTrue(store.revoke("alice", raison="perte appareil", timestamp=200.0))
+        self.assertTrue(store.revoke("alice", raison="perte appareil", timestamp=t0 + 100))
         self.assertIsNone(store.get("alice"))
 
     def test_revocation_recue_en_double_via_grpc(self):
@@ -232,8 +234,9 @@ class TestRevocationServiceAndPersistence(unittest.TestCase):
 
     def test_engagement_revoque_ne_reapparait_pas_avec_ancienne_copie(self):
         store, _ = self._new_store_with_path()
-        store.save("charlie", "99999", timestamp=100.0, version=1)
-        store.revoke("charlie", raison="revoque", timestamp=150.0)
+        t0 = time.time() - 1000.0
+        store.save("charlie", "99999", timestamp=t0, version=1)
+        store.revoke("charlie", raison="revoque", timestamp=t0 + 50)
         self.assertIsNone(store.get("charlie"))
 
         # Tentative de réinjection d'une ancienne copie active (même avec timestamp plus élevé)
@@ -242,7 +245,7 @@ class TestRevocationServiceAndPersistence(unittest.TestCase):
                 "utilisateur_id": "charlie",
                 "commitment": "99999",
                 "statut": "actif",
-                "updated_at": 9999.0,
+                "updated_at": t0 + 900,
                 "version": 1,
             }
         ])
@@ -251,9 +254,10 @@ class TestRevocationServiceAndPersistence(unittest.TestCase):
 
     def test_redemarrage_apres_revocation_conserve_etat(self):
         store1, path = self._new_store_with_path()
-        store1.save("alice", "11111", timestamp=100.0, version=1)
-        store1.save("bob", "22222", timestamp=100.0, version=1)
-        store1.revoke("alice", raison="demande utilisateur", timestamp=200.0)
+        t0 = time.time() - 1000.0
+        store1.save("alice", "11111", timestamp=t0, version=1)
+        store1.save("bob", "22222", timestamp=t0, version=1)
+        store1.revoke("alice", raison="demande utilisateur", timestamp=t0 + 100)
 
         # Redémarrage simulé : nouvelle instance lisant le même fichier
         store2 = EngagementsStore(persistence_file=path)

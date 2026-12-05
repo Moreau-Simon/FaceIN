@@ -760,7 +760,11 @@ class FaceInCore {
                 body: JSON.stringify({
                     user_id: userId,
                     email: email,
-                    commitment: commitment
+                    commitment: commitment,
+                    // Case cochée (vérifié plus haut) : l'API enregistre la
+                    // version du texte accepté et la date du consentement.
+                    consentement: true,
+                    version_consentement: window.CONFIG.CONSENT_VERSION
                 })
             });
 
