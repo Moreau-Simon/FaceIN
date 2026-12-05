@@ -16,13 +16,40 @@ x-api-common: &api-common
   depends_on:
     haproxy:
       condition: service_healthy
+    # Inscription et connexion exigent le quorum des nœuds (R11)
+    node-a:
+      condition: service_started
+    node-b:
+      condition: service_started
+    node-c:
+      condition: service_started
   security_opt:
     - no-new-privileges:true
   environment:
     - STORE_BACKEND=postgres
-    - JWT_SECRET_KEY=${JWT_SECRET_KEY:-facein-dev-jwt-secret-key-not-for-prod}
+    # Aucune valeur par défaut : une clé connue permettrait de forger des jetons.
+    - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis dans .env (openssl rand -hex 32)}
+    - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
     - JWT_ENV=${JWT_ENV:-development}
     - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+    # Variables de .env.example lues par l'API : sans cette transmission, les
+    # modifier dans .env n'avait aucun effet en développement. Les valeurs par
+    # défaut sont celles de .env.example ; docker-compose.prod.yml impose
+    # FACEIN_ENV=production et MOCK_ZKP_VERIFICATION=false.
+    - FACEIN_ENV=${FACEIN_ENV:-development}
+    - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+    # Seuil identique pour l'API et les nœuds (signal public du circuit).
+    - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+    - STRICT_SERVICE_AUTH=${STRICT_SERVICE_AUTH:-false}
+    # Inscription : passkey et défis de vie vérifiés par le serveur (toujours
+    # actifs en production ; « false » réservé aux tests sans authentificateur).
+    - FACEIN_PASSKEY_OBLIGATOIRE=${FACEIN_PASSKEY_OBLIGATOIRE:-true}
+    - FACEIN_VIVACITE_INSCRIPTION=${FACEIN_VIVACITE_INSCRIPTION:-true}
+    - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
+    - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+    # Tout passe par NGINX (même origine) : seule l'origine HTTPS publique est
+    # autorisée, au lieu des origines http:// de développement codées dans main.py.
+    - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://localhost}
     # Jeton du backoffice et de l'API admin (/api/admin/*) : vide = désactivés
     - BACKOFFICE_ADMIN_TOKEN=${BACKOFFICE_ADMIN_TOKEN:-}
     # Secret HMAC des défis de vie et des passkeys : OBLIGATOIRE et identique sur
@@ -49,6 +76,9 @@ x-api-common: &api-common
     - DB_NAME=${POSTGRES_DB:-facein}
     - DB_USER=${APP_DB_USER:-facein_app}
     - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    # Durées de conservation (RGPD) : voir database/README.md
+    - FACEIN_RETENTION_EVENEMENTS_JOURS=${FACEIN_RETENTION_EVENEMENTS_JOURS:-90}
+    - FACEIN_PURGE_INTERVALLE_SECONDES=${FACEIN_PURGE_INTERVALLE_SECONDES:-3600}
   volumes:
     - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
     - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
@@ -69,6 +99,8 @@ services:
       - --advertise-client-urls=http://etcd-1:2379
       - --listen-peer-urls=http://0.0.0.0:2380
       - --initial-advertise-peer-urls=http://etcd-1:2380
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
       - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
       - --initial-cluster-state=new
       - --initial-cluster-token=facein-etcd
@@ -77,7 +109,9 @@ services:
     networks:
       - reseau-patroni
     healthcheck:
-      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      # « endpoint health » écrit une clé : refusé sans compte depuis l'activation
+      # de l'authentification (etcd-auth). « endpoint status » répond sans compte.
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "status"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -92,6 +126,8 @@ services:
       - --advertise-client-urls=http://etcd-2:2379
       - --listen-peer-urls=http://0.0.0.0:2380
       - --initial-advertise-peer-urls=http://etcd-2:2380
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
       - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
       - --initial-cluster-state=new
       - --initial-cluster-token=facein-etcd
@@ -100,7 +136,9 @@ services:
     networks:
       - reseau-patroni
     healthcheck:
-      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      # « endpoint health » écrit une clé : refusé sans compte depuis l'activation
+      # de l'authentification (etcd-auth). « endpoint status » répond sans compte.
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "status"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -115,6 +153,8 @@ services:
       - --advertise-client-urls=http://etcd-3:2379
       - --listen-peer-urls=http://0.0.0.0:2380
       - --initial-advertise-peer-urls=http://etcd-3:2380
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
       - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
       - --initial-cluster-state=new
       - --initial-cluster-token=facein-etcd
@@ -123,10 +163,32 @@ services:
     networks:
       - reseau-patroni
     healthcheck:
-      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      # « endpoint health » écrit une clé : refusé sans compte depuis l'activation
+      # de l'authentification (etcd-auth). « endpoint status » répond sans compte.
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "status"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Active l'authentification etcd avant Patroni (audit R3) ; idempotent.
+  etcd-auth:
+    image: facein-patroni:16
+    restart: "no"
+    entrypoint: ["python3", "/usr/local/bin/facein-etcd-auth.py"]
+    environment:
+      ETCD_ROOT_PASSWORD: ${ETCD_ROOT_PASSWORD:?ETCD_ROOT_PASSWORD requis dans .env}
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+    depends_on:
+      etcd-1:
+        condition: service_healthy
+      etcd-2:
+        condition: service_healthy
+      etcd-3:
+        condition: service_healthy
+    networks:
+      - reseau-patroni
+    security_opt:
+      - no-new-privileges:true
 
   pg-1:
     build:
@@ -138,6 +200,8 @@ services:
       PATRONI_NAME: pg-1
       PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-1:5432
       PATRONI_RESTAPI_CONNECT_ADDRESS: pg-1:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
@@ -147,16 +211,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_1_data:/var/lib/postgresql
     depends_on:
-      etcd-1:
-        condition: service_healthy
-      etcd-2:
-        condition: service_healthy
-      etcd-3:
-        condition: service_healthy
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
     networks:
       - reseau-postgres
       - reseau-patroni
@@ -173,6 +235,8 @@ services:
       PATRONI_NAME: pg-2
       PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-2:5432
       PATRONI_RESTAPI_CONNECT_ADDRESS: pg-2:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
@@ -182,16 +246,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_2_data:/var/lib/postgresql
     depends_on:
-      etcd-1:
-        condition: service_healthy
-      etcd-2:
-        condition: service_healthy
-      etcd-3:
-        condition: service_healthy
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
     networks:
       - reseau-postgres
       - reseau-patroni
@@ -208,6 +270,8 @@ services:
       PATRONI_NAME: pg-3
       PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-3:5432
       PATRONI_RESTAPI_CONNECT_ADDRESS: pg-3:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
       PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
@@ -217,16 +281,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
       # Rôle applicatif de l'API, créé au bootstrap du cluster
       APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
     volumes:
       - pg_3_data:/var/lib/postgresql
     depends_on:
-      etcd-1:
-        condition: service_healthy
-      etcd-2:
-        condition: service_healthy
-      etcd-3:
-        condition: service_healthy
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
     networks:
       - reseau-postgres
       - reseau-patroni
@@ -288,10 +350,12 @@ services:
     ports:
       - "127.0.0.1:80:80"
       - "127.0.0.1:443:443"
+      # Site partenaire de démonstration, origine distincte de la pop-up
+      - "127.0.0.1:8443:8443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/static:/usr/share/nginx/html:ro
-      # Site partenaire de démonstration, servi sur /demo/
+      # Site partenaire de démonstration, servi sur https://<hôte>:8443/demo/
       - ./partner-demo:/usr/share/nginx/demo:ro
       - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/nginx/fullchain.pem:ro
       - ${NGINX_TLS_KEY_HOST_PATH:-./certs/nginx/privkey.pem}:/etc/nginx/privkey.pem:ro
@@ -319,6 +383,9 @@ services:
     container_name: node-a
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-a
       - NODE_PORT=50051
@@ -328,6 +395,11 @@ services:
       - TLS_CERT=/app/certs/node-a.crt
       - TLS_KEY=/app/certs/node-a.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-a.crt:/app/certs/node-a.crt:ro
@@ -343,6 +415,9 @@ services:
     container_name: node-b
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-b
       - NODE_PORT=50052
@@ -352,6 +427,11 @@ services:
       - TLS_CERT=/app/certs/node-b.crt
       - TLS_KEY=/app/certs/node-b.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-b.crt:/app/certs/node-b.crt:ro
@@ -367,6 +447,9 @@ services:
     container_name: node-c
     # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
     stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-c
       - NODE_PORT=50053
@@ -376,6 +459,11 @@ services:
       - TLS_CERT=/app/certs/node-c.crt
       - TLS_KEY=/app/certs/node-c.key
       - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
     volumes:
       - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
       - ./certs/node-c.crt:/app/certs/node-c.crt:ro

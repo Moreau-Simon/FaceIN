@@ -1,6 +1,8 @@
 -- ============================================================
 -- FaceIN — Initialisation de la Base de Données (PostgreSQL 16)
--- Schéma complet : Blocs A, B, C, D, E + Table de Nonces ZKP
+-- Schéma complet : blocs A, B, D, E, F + nonces, jetons révoqués, migrations.
+-- Chaque évolution a aussi son fichier dans database/migrations/ (même
+-- version dans schema_migrations) pour les volumes existants : facein-migrer.
 -- ============================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -37,6 +39,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_un_seul_engagement_actif
 
 CREATE INDEX IF NOT EXISTS idx_engagements_utilisateur 
     ON engagements_cryptographiques(utilisateur_id);
+
+-- Consentement explicite au traitement biométrique (RGPD, article 9) : version
+-- du texte accepté et date, enregistrées avec le compte et supprimées avec lui.
+CREATE TABLE IF NOT EXISTS consentements (
+    id             BIGSERIAL PRIMARY KEY,
+    utilisateur_id UUID NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    finalite       VARCHAR(50) NOT NULL,
+    version        VARCHAR(32) NOT NULL,
+    accorde_le     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_consentements_utilisateur
+    ON consentements(utilisateur_id);
 
 -- ------------------------------------------------------------
 -- BLOC B : Le Registre Incorruptible
@@ -116,38 +130,6 @@ CREATE TABLE IF NOT EXISTS propagation_revocation (
 );
 
 -- ------------------------------------------------------------
--- BLOC C : Exploitation et Détection d'Anomalies
--- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS appareils_connus (
-    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    utilisateur_id     UUID NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-    empreinte_appareil VARCHAR(255) NOT NULL,
-    premiere_connexion TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(utilisateur_id, empreinte_appareil)
-);
-
-CREATE TABLE IF NOT EXISTS sessions (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    utilisateur_id UUID NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
-    ip             INET NOT NULL,
-    geoloc         VARCHAR(100),
-    horodatage     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    appareil_id    UUID REFERENCES appareils_connus(id),
-    noeud_utilise  VARCHAR(50) NOT NULL REFERENCES noeuds_verification(id),
-    score_anomalie DECIMAL(5,2) NOT NULL DEFAULT 0.00
-);
-
-CREATE INDEX IF NOT EXISTS idx_sessions_utilisateur 
-    ON sessions(utilisateur_id, horodatage DESC);
-
-CREATE TABLE IF NOT EXISTS patterns_utilisateur (
-    utilisateur_id       UUID PRIMARY KEY REFERENCES utilisateurs(id) ON DELETE CASCADE,
-    plages_horaires      JSONB NOT NULL DEFAULT '{}'::jsonb,
-    zones_geographiques  JSONB NOT NULL DEFAULT '{}'::jsonb,
-    derniere_mise_a_jour TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- ------------------------------------------------------------
 -- BLOC E : Cloisonnement Multi-Service
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS services (
@@ -166,16 +148,6 @@ CREATE TABLE IF NOT EXISTS autorisations_service (
     UNIQUE(utilisateur_id, service_id)
 );
 
-CREATE TABLE IF NOT EXISTS tokens_par_service (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    autorisation_id UUID NOT NULL REFERENCES autorisations_service(id) ON DELETE CASCADE,
-    token_derive    TEXT NOT NULL UNIQUE,
-    date_creation   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    date_expiration TIMESTAMPTZ NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tokens_expiration 
-    ON tokens_par_service(date_expiration);
 
 -- ------------------------------------------------------------
 -- Index de métriques : l'API y conserve uniquement le SHA-256 du nonce brut,
@@ -186,6 +158,17 @@ CREATE TABLE IF NOT EXISTS nonces (
     user_id    VARCHAR(255) NOT NULL,
     expires_at DOUBLE PRECISION NOT NULL
 );
+
+-- ------------------------------------------------------------
+-- Jetons révoqués avant expiration (identifiant jti du JWT). Une entrée est
+-- inutile après expires_at (horodatage Unix) : l'index sert à les purger.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tokens_revoques (
+    jti        VARCHAR(255) PRIMARY KEY,
+    expires_at DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tokens_revoques_expiration
+    ON tokens_revoques(expires_at);
 
 -- ------------------------------------------------------------
 -- Attestation matérielle : passkeys WebAuthn (chantier 11)
@@ -221,16 +204,11 @@ CREATE TABLE IF NOT EXISTS partenaires (
     date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Site de démonstration (partner-demo/), servi par NGINX sur
--- https://localhost/demo/ ; les origines http:// servent à server.py (port
--- 3001) ou à une API lancée seule (port 8000). À retirer en production.
--- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
-INSERT INTO partenaires (identifiant, nom, origines)
-VALUES ('novapay-demo', 'NovaPay (démonstration)',
-        ARRAY['https://localhost', 'https://127.0.0.1',
-              'http://localhost:3001', 'http://127.0.0.1:3001',
-              'http://localhost:8000', 'http://127.0.0.1:8000'])
-ON CONFLICT (identifiant) DO NOTHING;
+-- Aucun partenaire n'est inséré ici : ce script s'exécute aussi en production.
+-- Le site de démonstration novapay-demo (partner-demo/, https://localhost:8443/demo/)
+-- est déclaré par l'API au démarrage, uniquement hors production
+-- (PARTENAIRES_PAR_DEFAUT dans api/services/store.py). Les partenaires réels se
+-- gèrent par l'API admin (/api/admin/partners).
 
 -- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma
@@ -261,9 +239,30 @@ INSERT INTO schema_migrations (version, description)
 VALUES ('005_backoffice_auth_events', 'Journal opérationnel des authentifications pour le backoffice')
 ON CONFLICT (version) DO NOTHING;
 
--- Le rôle applicatif est créé par database/patroni/post_bootstrap.sh, qui
--- exécute ce fichier sous ce rôle ; database/migrations/04_role_applicatif.sql migre
--- les volumes existants.
+-- Rôles : database/patroni/post_bootstrap.sh crée le rôle applicatif et le
+-- rôle propriétaire, exécute ce fichier sous le rôle propriétaire puis la
+-- migration 009 (droits du rôle applicatif).
 INSERT INTO schema_migrations (version, description)
 VALUES ('006_role_applicatif', 'Rôle applicatif sans privilège d''administration pour l''API')
+ON CONFLICT (version) DO NOTHING;
+
+-- Démo partenaire sur une origine distincte de la pop-up (https://localhost:8443).
+INSERT INTO schema_migrations (version, description)
+VALUES ('007_origines_demo_8443', 'Démo partenaire sur une origine distincte de la pop-up')
+ON CONFLICT (version) DO NOTHING;
+
+-- Jetons révoqués dans le schéma (l'API ne crée plus de table à l'exécution).
+INSERT INTO schema_migrations (version, description)
+VALUES ('008_tokens_revoques', 'Table des jetons révoqués créée par le schéma, plus par l''API')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version, description)
+VALUES ('009_roles_proprietaire_application', 'Rôle propriétaire distinct ; rôle applicatif limité aux données')
+ON CONFLICT (version) DO NOTHING;
+
+-- Consentement horodaté ; tables sessions, appareils_connus,
+-- patterns_utilisateur et tokens_par_service supprimées (aucun usage, colonnes
+-- IP et géolocalisation sans finalité).
+INSERT INTO schema_migrations (version, description)
+VALUES ('010_consentements_tables_inutilisees', 'Consentement horodaté ; suppression des tables sans finalité')
 ON CONFLICT (version) DO NOTHING;

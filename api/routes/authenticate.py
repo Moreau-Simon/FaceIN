@@ -17,9 +17,11 @@ Contrôles de présence (chantier 11) :
 - Rapport de défis de vie OBLIGATOIRE, lié au nonce/utilisateur/service par HMAC
   (services/liveness.py). Il garantit l'association à la session, pas l'exécution
   réelle des défis : il est produit par le navigateur.
-- Assertion WebAuthn OBLIGATOIRE dès que le compte possède une passkey active
-  (services/webauthn_service.py) : attestation matérielle avec vérification de
-  l'utilisateur, challenge dérivé du nonce.
+- Assertion WebAuthn OBLIGATOIRE (services/webauthn_service.py) : attestation
+  matérielle avec vérification de l'utilisateur, challenge dérivé du nonce.
+  Avec FACEIN_PASSKEY_OBLIGATOIRE (défaut, toujours en production), un compte
+  sans passkey est refusé : la preuve ZKP seule ne prouve pas la présence d'un
+  visage (voir services/inscription.py et docs/SECURITE_PREUVE.md).
 
 Service cible (connexion à un site client) :
 - ``payload.service_cible`` absent → site FaceIN (SERVICE_CIBLE, audience JWT par défaut) ;
@@ -40,6 +42,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 try:
     from models import AuthenticateRequest, AuthenticateResponse
     from services.grpc_bridge import verify_on_nodes
+    from services.inscription import passkey_obligatoire
     from services.jwt_manager import generate_token
     from services.rate_limiter import enforce_rate_limit
     from services.liveness import verifier_rapport
@@ -55,12 +58,14 @@ try:
     from services.webauthn_service import ErreurWebAuthn, verifier_assertion
     from services.zkp_verifier import (
         DEFAULT_SEUIL_MAX,
+        masquer_engagement,
         validate_public_signals_integrity,
         verify_proof,
     )
 except ImportError:
     from api.models import AuthenticateRequest, AuthenticateResponse
     from api.services.grpc_bridge import verify_on_nodes
+    from api.services.inscription import passkey_obligatoire
     from api.services.jwt_manager import generate_token
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.liveness import verifier_rapport
@@ -76,6 +81,7 @@ except ImportError:
     from api.services.webauthn_service import ErreurWebAuthn, verifier_assertion
     from api.services.zkp_verifier import (
         DEFAULT_SEUIL_MAX,
+        masquer_engagement,
         validate_public_signals_integrity,
         verify_proof,
     )
@@ -187,7 +193,16 @@ def _verifier_presence(
         )
 
     if not credentials:
-        return None  # aucun appareil enregistré : ZKP + quorum + défis uniquement
+        if passkey_obligatoire():
+            # Compte créé sans passkey (avant qu'elle soit obligatoire) : la
+            # preuve seule ne suffit pas. L'utilisateur doit se réinscrire.
+            logger.warning("[%s] Échec auth - Compte sans passkey alors qu'elle est obligatoire.", user_id)
+            return _refus(
+                REFUS_PRESENCE,
+                "Échec de l'authentification : ce compte n'a pas de passkey. "
+                "Supprimez-le et réinscrivez-vous.",
+            )
+        return None  # option désactivée hors production : ZKP + quorum + défis uniquement
 
     try:
         credential_id, ancien, nouveau = verifier_assertion(
@@ -216,9 +231,7 @@ def _verifier_presence(
 
 def _mask_commitment(comm: Optional[str]) -> str:
     """Masque un commitment pour protéger la vie privée dans les logs."""
-    if not comm or len(comm) < 16:
-        return "<masque>"
-    return f"{comm[:8]}...{comm[-6:]}"
+    return masquer_engagement(comm)
 
 
 @router.post(

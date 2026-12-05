@@ -80,7 +80,10 @@ class FaceInCore {
      */
     modulesClientComplets() {
         return (
-            typeof window.LivenessModule?.tirerDefisLocaux === 'function' &&
+            typeof window.LivenessModule?.executerDefis === 'function' &&
+            typeof window.ModeleChiffre?.chiffrer === 'function' &&
+            typeof window.PasskeyManager?.creerPourInscription === 'function' &&
+            typeof window.StorageManager?.saveModele === 'function' &&
             typeof window.LivenessModule?.LIBELLES === 'object' &&
             typeof window.FaceGlyph?.montrer === 'function' &&
             typeof window.FaceGlyph?.placer === 'function' &&
@@ -89,7 +92,8 @@ class FaceInCore {
             typeof window.AntiSpoof?.verifier === 'function' &&
             typeof window.FaceCapture?.captureDescriptor === 'function' &&
             window.FaceCapture?.supporteLiveness === true &&
-            typeof window.StorageManager?.getUserIdByEmail === 'function'
+            typeof window.StorageManager?.getUserIdByEmail === 'function' &&
+            typeof window.ZkpEngine?.genererSel === 'function'
         );
     }
 
@@ -545,6 +549,19 @@ class FaceInCore {
     }
 
     /**
+     * Traduit une raison de refus technique de l'API en consigne utilisateur.
+     * @param {string} raison
+     * @returns {string}
+     */
+    messageRefus(raison) {
+        const texte = String(raison || "");
+        if (/nonce invalide ou expiré|Défis de vie expirés/i.test(texte)) {
+            return "Le délai de connexion (2 minutes) est dépassé ou ce défi a déjà servi. Recommencez la connexion.";
+        }
+        return texte;
+    }
+
+    /**
      * Si l'échec vient de la caméra, affiche la consigne courte et le bouton
      * de relance, puis indique à l'appelant qu'il n'y a rien d'autre à faire.
      * @param {Error} error
@@ -624,15 +641,16 @@ class FaceInCore {
 
     /**
      * Processus d'inscription d'un nouvel utilisateur
-     * 1. Test de vie local (3 défis, aucune image transmise)
-     * 2. Capture du descripteur facial 128D
-     * 3. Stockage local dans IndexedDB
-     * 4. Calcul de l'engagement Poseidon
-     * 5. Envoi de l'engagement au serveur
+     * 1. Défis de vie et demande de passkey tirés par le serveur (/inscription/preparer)
+     * 2. Défis puis capture multi-images du descripteur 128D
+     * 3. Création de la passkey du compte (exigée à chaque connexion)
+     * 4. Engagement Poseidon salé et chiffrement du modèle facial
+     * 5. Envoi de l'engagement, du rapport de défis et de la passkey au serveur
+     * 6. Stockage local du modèle chiffré, seulement après l'acceptation du compte
      *
-     * Le test anti-photo local complique les présentations statiques, sans
-     * garantir le rejet d'un rejeu vidéo ni vérifier l'identité. Le serveur
-     * reçoit l'identifiant, l'e-mail et l'engagement, pas le rapport d'inscription.
+     * Le test anti-photo complique les présentations statiques, sans garantir le
+     * rejet d'un rejeu vidéo ni vérifier l'identité. Aucune image ni aucun
+     * vecteur ne quitte l'appareil.
      * @param {string} userId - Identifiant / pseudo de l'utilisateur
      */
     async register(userId) {
@@ -676,29 +694,32 @@ class FaceInCore {
                 );
                 return;
             }
+            // Le vecteur d'un compte local existant ne doit jamais être écrasé.
+            if (await window.StorageManager.hasVector(userId)) {
+                if (await cameraPromise) window.FaceCapture.stop();
+                this.updateStatus(
+                    "Cet identifiant est déjà utilisé par un compte sur cet appareil. Choisissez-en un autre.",
+                    true,
+                    'register',
+                );
+                return;
+            }
             if (!(await cameraPromise)) return;
 
-            // Étape 1 : Test de vie local (mêmes défis que la connexion)
-            if (
-                window.CONFIG?.LIVENESS_ON_REGISTER !== false &&
-                typeof window.LivenessModule?.tirerDefisLocaux !== "function"
-            ) {
-                // Filet de sécurité si le contrôle de démarrage n'a pas pu
-                // recharger : message actionnable au lieu d'un TypeError.
-                throw new Error(
-                    "Module anti-photo non chargé. Rechargez la page (Cmd+Maj+R).",
-                );
+            // Étape 1 : Défis de vie et demande de passkey tirés par le serveur
+            this.updateStatus("Préparation de l'inscription...", false, 'register', { scanner: false });
+            const prep = await this.envoyerJson(
+                `${window.CONFIG.API_BASE_URL}/inscription/preparer`,
+                { user_id: userId },
+            );
+            const defis = Array.isArray(prep.defis) ? prep.defis : [];
+            if (defis.length === 0) {
+                throw new Error("Le serveur n'a fourni aucun défi de vie. Mettez à jour l'API FaceIN puis réessayez.");
             }
-            const defis = window.CONFIG?.LIVENESS_ON_REGISTER === false
-                ? []
-                : window.LivenessModule.tirerDefisLocaux();
-            if (defis.length > 0) {
-                this.log(`[Inscription] Test de vie local : ${defis.join(', ')}`);
-                this.updateStatus("Test anti-photo : préparation...", false, 'register', { scanner: false });
-                this.afficherCalibrage('register');
-            }
+            this.log(`[Inscription] Défis de vie imposés par le serveur : ${defis.join(', ')}`);
+            this.afficherCalibrage('register');
 
-            // Étape 2 : Capture du visage après le test de vie
+            // Étape 2 : Défis puis capture multi-images du visage
             this.updateStatus("Capture du visage...", false, 'register', { scanner: false });
             this.log(`[Inscription] Capture faciale pour l'utilisateur '${userId}'...`);
             const descriptor = await window.FaceCapture.captureDescriptor({
@@ -713,50 +734,79 @@ class FaceInCore {
                 onCalibrating: () => this.afficherCalibrage('register'),
                 onChallenge: (cle, index, total) => this.afficherDefi('register', cle, index, total),
             });
+            const rapportLiveness = {
+                expires_at: prep.expires_at,
+                jeton: prep.defis_jeton,
+                defis: window.FaceCapture.dernierRapportLiveness || [],
+                anti_spoof: window.LivenessModule?.dernierRapportAntiSpoof || null,
+            };
             this.log(`[Inscription] Descripteur 128D extrait avec succès.`);
 
-            // Étape 3 : Sauvegarde locale du vecteur dans IndexedDB
-            this.updateStatus("Sauvegarde locale du vecteur...", false, 'register');
-            await window.StorageManager.saveVector(userId, descriptor, { email });
-            this.log(`[Inscription] Vecteur stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
+            // Étape 3 : Passkey du compte (exigée à chaque connexion). Sa sortie
+            // PRF, si l'appareil la fournit, chiffre le modèle facial.
+            this.updateStatus("Créez la passkey de votre compte (Windows Hello, Face ID…)...", false, 'register');
+            const prfSel = window.ModeleChiffre.octetsAleatoires(32);
+            const creation = await window.PasskeyManager.creerPourInscription(prep.passkey, prfSel);
 
-            // Étape 4 : Calcul de l'engagement cryptographique Poseidon
+            // Étape 4 : Engagement salé et modèle chiffré, prêts AVANT l'appel à
+            // l'API : rien n'est écrit localement si le serveur refuse.
             this.updateStatus("Calcul de l'engagement cryptographique...", false, 'register');
-            const scaledVector = window.ZkpEngine.scaleVector(descriptor);
-            const commitment = await window.ZkpEngine.computeCommitment(scaledVector);
+            const sel = window.ZkpEngine.genererSel();
+            const commitment = await window.ZkpEngine.computeCommitment(
+                window.ZkpEngine.scaleVector(descriptor),
+                sel,
+            );
             this.log(`[Inscription] Engagement calculé: ${commitment}`);
+            let cle;
+            let cleLocale = null;
+            let protection;
+            if (creation.sortiePrf) {
+                cle = await window.ModeleChiffre.cleDepuisPrf(creation.sortiePrf);
+                protection = 'prf';
+            } else {
+                cleLocale = await window.ModeleChiffre.genererCleLocale();
+                cle = cleLocale;
+                protection = 'cle-locale';
+            }
+            const chiffre = await window.ModeleChiffre.chiffrer(cle, userId, { vecteur: descriptor, sel });
+            this.log(`[Inscription] Modèle facial chiffré (${protection === 'prf' ? 'clé dérivée de la passkey' : 'clé locale non extractible'}).`);
 
-            // Étape 5 : Enregistrement du compte et de son engagement
+            // Étape 5 : Enregistrement du compte, de son engagement et de la passkey
             this.updateStatus("Enregistrement du compte sur FaceIN...", false, 'register');
             const apiUrl = `${window.CONFIG.API_BASE_URL}/register`;
-            this.log(`[Inscription] POST ${apiUrl} avec identifiant, e-mail et engagement.`);
-
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    user_id: userId,
-                    email: email,
-                    commitment: commitment
-                })
+            this.log(`[Inscription] POST ${apiUrl} avec identifiant, e-mail, engagement et passkey.`);
+            const responseData = await this.envoyerJson(apiUrl, {
+                user_id: userId,
+                email: email,
+                commitment: commitment,
+                // Case cochée (vérifié plus haut) : l'API enregistre la
+                // version du texte accepté et la date du consentement.
+                consentement: true,
+                version_consentement: window.CONFIG.CONSENT_VERSION,
+                nonce_inscription: prep.nonce,
+                liveness: rapportLiveness,
+                passkey: creation.passkey,
             });
-
-            if (!response.ok) {
-                let errorDetails = `Code HTTP ${response.status}`;
-                try {
-                    const errJson = await response.json();
-                    errorDetails = errJson.message || errJson.detail || errorDetails;
-                } catch (e) {
-                    const errText = await response.text();
-                    if (errText) errorDetails = errText;
-                }
-                throw new Error(errorDetails);
-            }
-
-            const responseData = await response.json().catch(() => ({}));
             this.log(`[Inscription] Réponse serveur: ${JSON.stringify(responseData)}`, "success");
+
+            // Étape 6 : Sauvegarde locale du modèle chiffré, compte accepté par l'API
+            this.updateStatus("Sauvegarde locale du modèle chiffré...", false, 'register');
+            try {
+                await window.StorageManager.saveModele(
+                    userId,
+                    { email, protection, chiffre, prfSel, credentialId: creation.credentialId },
+                    cleLocale,
+                );
+                window.PasskeyManager._memoriser(userId);
+            } catch (erreurLocale) {
+                // Compte créé côté serveur mais modèle non conservé : la
+                // connexion sera impossible sur cet appareil. On le dit clairement.
+                throw new Error(
+                    `Compte créé, mais le modèle facial n'a pas pu être enregistré sur cet appareil (${erreurLocale.message}). ` +
+                    "Contactez le support pour supprimer ce compte avant de vous réinscrire.",
+                );
+            }
+            this.log(`[Inscription] Modèle chiffré stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
             this.updateStatus("✅ Inscription réussie !", false, 'register');
 
         } catch (error) {
@@ -774,13 +824,39 @@ class FaceInCore {
     }
 
     /**
+     * POST JSON ; lève une erreur portant le message de l'API en cas de refus.
+     * @param {string} url
+     * @param {Object} corps
+     * @returns {Promise<Object>}
+     */
+    async envoyerJson(url, corps) {
+        const reponse = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(corps),
+        });
+        if (!reponse.ok) {
+            let details = `Code HTTP ${reponse.status}`;
+            try {
+                const erreur = await reponse.json();
+                details = erreur.message || (typeof erreur.detail === 'string' ? erreur.detail : details);
+            } catch (e) {
+                const texte = await reponse.text().catch(() => '');
+                if (texte) details = texte;
+            }
+            throw new Error(details);
+        }
+        return reponse.json().catch(() => ({}));
+    }
+
+    /**
     * Processus d'authentification biométrique Zero-Knowledge
-    * 1. Récupération du vecteur de référence depuis IndexedDB
+    * 1. Recherche du modèle facial chiffré dans IndexedDB
     * 2. Demande du nonce anti-rejeu et des défis de vie au serveur
-    * 3. Capture du visage actuel (avec test de vie anti-photo)
-    * 4. Calcul de l'engagement de référence
-    * 5. Génération de la preuve ZPK
-    * 6. Envoi de la preuve au serveur pour vérification
+    * 3. Passkey : signature du challenge de session et clé du modèle (PRF)
+    * 4. Capture du visage actuel (avec test de vie anti-photo)
+    * 5. Engagement de référence et preuve ZKP
+    * 6. Envoi de la preuve, du rapport de défis et de l'assertion au serveur
      * @param {string} email - Adresse de connexion enregistrée localement
      */
     async authenticate(email) {
@@ -815,25 +891,29 @@ class FaceInCore {
             this.updateStatus(`❌ ${msg}`, true, "auth");
             return;
           }
-          this.log(
-            `[Connexion] Recherche du vecteur local pour '${userId}'...`,
-          );
-          const originalVector = await window.StorageManager.getVector(userId);
-
-          if (!originalVector) {
-            const msg =
-              "Aucun vecteur trouvé. Inscrivez-vous d'abord sur cet appareil.";
+          const enregistrement = await window.StorageManager.getEnregistrement(userId);
+          if (!enregistrement) {
+            const msg = "Aucun modèle facial trouvé. Inscrivez-vous d'abord sur cet appareil.";
             this.log(`[Connexion] ${msg}`, "warn");
             this.updateStatus(`❌ ${msg}`, true, "auth");
             return;
           }
-          this.log(`[Connexion] Vecteur original récupéré depuis IndexedDB.`);
+          if (enregistrement.obsolete) {
+            // Version précédente : vecteur en clair et engagement sans sel,
+            // incompatibles avec le circuit actuel.
+            const msg =
+              "Ce compte a été créé avec une version précédente de FaceIN, qui n'est plus prise en charge. " +
+              "Réinscrivez-vous avec un nouvel identifiant (l'ancien compte peut être supprimé par le support).";
+            this.log(`[Connexion] ${msg}`, "warn");
+            this.updateStatus(`❌ ${msg}`, true, "auth");
+            return;
+          }
           if (!(await this.demarrerCamera())) return;
 
           // Étape 2 : Demande du nonce anti-rejeu + défis de vie auprès du serveur
           // (AVANT la capture : les défis doivent être imposés par le serveur,
-          //  aléatoires et frais — le nonce vit 60 s, et le test de vie, la preuve
-          //  et l'appel /authenticate doivent tenir dans cette fenêtre)
+          //  aléatoires et frais — le nonce vit 120 s, et la passkey, le test de
+          //  vie, la preuve et l'appel /authenticate doivent tenir dans cette fenêtre)
           this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
           let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
           if (this.partenaire) {
@@ -853,7 +933,11 @@ class FaceInCore {
           }
 
           const nonceData = await nonceResp.json();
-          const nonce = nonceData.nonce || nonceData;
+          const nonce = nonceData?.nonce;
+          if (typeof nonce !== "string" || !/^[0-9a-f]{64}$/i.test(nonce)) {
+            // Aucun repli sur l'objet entier ou sur un nonce court : même règle que l'API.
+            throw new Error("Réponse du serveur invalide : nonce absent ou mal formé.");
+          }
           const defis = Array.isArray(nonceData.defis) ? nonceData.defis : [];
           if (defis.length === 0) {
             // Sans défis imposés par le serveur, aucun test de vie ne peut être
@@ -861,12 +945,41 @@ class FaceInCore {
             // authentification sans présence réussir.
             throw new Error("Le serveur n'a fourni aucun défi de vie. Mettez à jour l'API FaceIN puis réessayez.");
           }
-          this.log(`[Connexion] Nonce anti-rejeu obtenu: ${nonce}`);
+          this.log(`[Connexion] Nonce anti-rejeu obtenu.`);
           this.log(
             `[Connexion] Défis de vie imposés par le serveur : ${defis.join(", ") || "aucun"}`,
           );
 
-          // Étape 3 : Capture du visage actuel AVEC test de vie anti-photo
+          // Étape 3 : Passkey (vérification de l'utilisateur par l'appareil).
+          // Elle signe le challenge de la session et, en mode PRF, fournit la clé
+          // du modèle facial : le modèle n'est lisible qu'après cette étape.
+          this.updateStatus(
+            "Confirmez avec votre passkey (Windows Hello, Face ID…)...",
+            false,
+            "auth",
+          );
+          this.log("[Connexion] Signature du challenge de session avec la passkey...");
+          const parPrf = enregistrement.protection === "prf";
+          const { assertion: assertionWebauthn, sortiePrf } =
+            await window.PasskeyManager.obtenirAssertion(nonceData.webauthn, {
+              prfSel: parPrf ? enregistrement.prfSel : null,
+              credentialId: parPrf ? enregistrement.credentialId : null,
+            });
+          let cle;
+          if (parPrf) {
+            if (!sortiePrf) {
+              throw new Error("Cette passkey ne fournit pas la clé du modèle facial : utilisez celle créée à l'inscription.");
+            }
+            cle = await window.ModeleChiffre.cleDepuisPrf(sortiePrf);
+          } else {
+            cle = await window.StorageManager.getCleLocale(userId);
+            if (!cle) throw new Error("Clé du modèle facial introuvable sur cet appareil.");
+          }
+          const modele = await window.ModeleChiffre.dechiffrer(cle, userId, enregistrement.chiffre);
+          const originalVector = modele.vecteur;
+          this.log(`[Connexion] Modèle facial déchiffré.`);
+
+          // Étape 4 : Capture du visage actuel AVEC test de vie anti-photo
           this.updateStatus(
             "Capture du visage (suivez les instructions)...",
             false,
@@ -893,15 +1006,14 @@ class FaceInCore {
             anti_spoof: window.LivenessModule.dernierRapportAntiSpoof || null,
           };
 
-          // Étape 4 : Calcul de l'engagement de référence
+          // Étape 5 : Engagement de référence (avec le sel) puis preuve ZKP
           this.log(
             `[Connexion] Calcul de l'engagement Poseidon de référence...`,
           );
-          const scaledOriginal = window.ZkpEngine.scaleVector(originalVector);
-          const commitment =
-            await window.ZkpEngine.computeCommitment(scaledOriginal);
-
-          // Étape 5 : Génération de la preuve ZKP
+          const commitment = await window.ZkpEngine.computeCommitment(
+            window.ZkpEngine.scaleVector(originalVector),
+            modele.sel,
+          );
           this.updateStatus(
             "Génération de la preuve ZKP (peut prendre quelques secondes)...",
             false,
@@ -916,33 +1028,9 @@ class FaceInCore {
             commitment,
             window.CONFIG.DISTANCE_THRESHOLD,
             nonce,
-          );
-
-          // Calcul et affichage clair de la distance pour l'utilisateur
-          let floatDistSq = 0;
-          for (let i = 0; i < 128; i++) {
-            const diff = originalVector[i] - currentVector[i];
-            floatDistSq += diff * diff;
-          }
-          const floatDist = Math.sqrt(floatDistSq);
-          this.log(
-            `[Biométrie] Distance euclidienne calculée : ${floatDist.toFixed(4)} (Seuil max : ${(Math.sqrt(window.CONFIG.DISTANCE_THRESHOLD) / window.CONFIG.SCALE_FACTOR).toFixed(4)})`,
+            modele.sel,
           );
           this.log(`[Connexion] Preuve générée avec succès.`);
-
-          // Étape 5 bis : Attestation matérielle si une passkey est associée au compte
-          let assertionWebauthn = null;
-          if (window.PasskeyManager.aUnePasskey(userId)) {
-            this.updateStatus(
-              "Confirmez avec votre passkey (Windows Hello, Face ID…)...",
-              false,
-              "auth",
-            );
-            this.log("[Connexion] Signature du challenge de session avec la passkey...");
-            assertionWebauthn = await window.PasskeyManager.obtenirAssertion(
-              nonceData.webauthn,
-            );
-          }
 
           // Étape 6 : Envoi de la preuve au serveur
           this.updateStatus("Envoi de la preuve au serveur...", false, "auth");
@@ -1037,18 +1125,24 @@ class FaceInCore {
               }
             }
           } else {
-            const raison =
+            const raison = this.messageRefus(
               authResult.raison_refus ||
               authResult.message ||
-              "Authentification refusée par les nœuds.";
+              "Authentification refusée par les nœuds.",
+            );
             this.updateStatus(`❌ Échec: ${raison}`, true, "auth");
             this.log(`[Connexion] Rejet: ${raison}`, "error");
           }
         } catch (error) {
             console.error("[Connexion] Erreur:", error);
             if (this.gererErreurCamera(error)) return;
-            let displayMsg = error.message;
-            if (error.message && error.message.includes("FaceInVerifier_230 line: 145")) {
+            let displayMsg = this.messageRefus(error.message);
+            // Distance contrôlée en JS avant la preuve (zkp-engine.js) ; « Assert
+            // Failed » reste un filet si le témoin Circom échoue malgré tout.
+            if (
+                error.code === "DISTANCE_TROP_GRANDE" ||
+                /Assert Failed/i.test(error.message || "")
+            ) {
                 displayMsg = "Visage non reconnu (distance biométrique supérieure au seuil autorisé). Veuillez bien vous positionner face à la webcam avec un bon éclairage.";
             }
             this.log(`[Connexion] Erreur: ${displayMsg}`, "error");

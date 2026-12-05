@@ -6,10 +6,12 @@ d'une preuve à divulgation nulle de connaissance (ZKP Groth16) via snarkjs.
 Le consensus (fonction ``decider``) agrège ensuite les votes des pairs.
 """
 
+import importlib.util
 import json
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from concurrent.futures import (
@@ -44,6 +46,14 @@ DEFAULT_SEUIL_MAX = int(os.getenv("DISTANCE_THRESHOLD", "16000000"))
 # règle identique à celle de l'API Gateway (api/services/zkp_verifier.py).
 PRODUCTION_ENV_VALUES = {"production", "prod"}
 
+
+def masquer_engagement(valeur) -> str:
+    """Forme abrégée d'un engagement pour les journaux (audit C8) : assez pour
+    corréler deux lignes, jamais la valeur complète."""
+    texte = str(valeur or "").strip()
+    if len(texte) < 16:
+        return "<masqué>"
+    return f"{texte[:6]}…{texte[-4:]}"
 
 def est_environnement_production() -> bool:
     """Indique si le nœud s'exécute en production (FACEIN_ENV=production)."""
@@ -247,6 +257,49 @@ CLE_VERIFICATION_PAR_DEFAUT = _localiser_verification_key()
 # ---------------------------------------------------------------------------
 # Vérification ZKP (moyen actuel : CLI snarkjs)
 # ---------------------------------------------------------------------------
+
+
+def _module_persistant():
+    """
+    Module partagé nodes/shared/zkp/verificateur_persistant.py (audit C11),
+    chargé une fois par processus ; None s'il n'est pas livré avec ce service.
+    """
+    module = sys.modules.get("facein_zkp_persistant")
+    if module is not None:
+        return module
+    ici = os.path.dirname(os.path.abspath(__file__))
+    candidats = [
+        os.getenv("FACEIN_ZKP_PARTAGE_DIR", ""),
+        "/app/zkp",          # image de l'API
+        "/app/shared/zkp",   # image des nœuds
+        os.path.join(ici, "..", "..", "..", "nodes", "shared", "zkp"),  # dépôt
+    ]
+    for dossier in candidats:
+        chemin = os.path.join(dossier, "verificateur_persistant.py") if dossier else ""
+        if chemin and os.path.isfile(chemin):
+            spec = importlib.util.spec_from_file_location("facein_zkp_persistant", chemin)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["facein_zkp_persistant"] = module
+            spec.loader.exec_module(module)
+            return module
+    return None
+
+
+def _verifier_persistant(vk_path, proof, public_signals, delai_s):
+    """
+    True/False si le vérificateur persistant a tranché ; None s'il est
+    indisponible (Node.js ou module absent) : l'appelant utilise alors la CLI.
+    """
+    module = _module_persistant()
+    if module is None or not module.mode_persistant():
+        return None
+    try:
+        return module.instance().verifier(vk_path, proof, public_signals, delai_s)
+    except module.VerificateurIndisponible as exc:
+        logger.warning("Vérificateur persistant indisponible (%s) : repli sur la CLI snarkjs.", exc)
+        return None
+
+
 def verifier_preuve(
     preuve_zkp_json: Union[str, dict],
     public_signals: Union[List[str], str],
@@ -298,6 +351,18 @@ def verifier_preuve(
         public_str = json.dumps([str(sig) for sig in public_signals])
     else:
         public_str = str(public_signals)
+
+    try:
+        preuve_obj = json.loads(preuve_str)
+        public_obj = json.loads(public_str)
+    except ValueError:
+        logger.warning("Preuve ou signaux publics ZKP au format JSON invalide.")
+        return False
+    verdict = _verifier_persistant(verification_key_path, preuve_obj, public_obj, 10)
+    if verdict is not None:
+        if verdict:
+            logger.info("Preuve ZKP validée avec succès (vérificateur persistant).")
+        return verdict
 
     preuve_fd, preuve_path = tempfile.mkstemp(suffix=".json", prefix="facein_proof_")
     public_fd, public_path = tempfile.mkstemp(suffix=".json", prefix="facein_pub_")
@@ -491,8 +556,8 @@ class VerificateurZKP:
             logger.warning(
                 "Incohérence d'engagement pour %s : stocké '%s' vs public '%s'.",
                 utilisateur_id,
-                engagement,
-                public_signals[0],
+                masquer_engagement(engagement),
+                masquer_engagement(public_signals[0]),
             )
             return False
 

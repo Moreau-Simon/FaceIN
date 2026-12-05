@@ -1,14 +1,19 @@
 """Tests du store. Backend mémoire : aucune base PostgreSQL nécessaire (CI incluse).
 
 Pour tester contre un vrai PostgreSQL (docker compose up db) :
-    STORE_BACKEND=postgres DATABASE_URL=postgresql://... pytest api/tests/test_store.py
+    STORE_BACKEND=postgres DATABASE_URL=postgresql://... pytest api/tests/test_store_memoire.py
 """
 import os
+import sys
 import unittest
 
 os.environ.setdefault("STORE_BACKEND", "memory")
 
-from api.services import store as store_module  # noqa: E402
+API_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if API_DIR not in sys.path:
+    sys.path.insert(0, API_DIR)
+
+from services import store as store_module  # noqa: E402
 
 
 class TestStore(unittest.TestCase):

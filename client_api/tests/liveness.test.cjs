@@ -32,20 +32,13 @@ test("yaw noise does not satisfy a turn challenge", async () => {
   assert.equal(await runYawSequence([0.01, -0.02, 0.03, -0.01, 0.02], 1), false);
 });
 
-test("the client draws three distinct challenges from the six supported gestures", () => {
+test("the client supports the six gestures the server can draw", () => {
+  // Les défis sont toujours tirés par l'API (connexion et inscription) :
+  // le client doit savoir exécuter chacun d'eux (api/services/liveness.py).
   const module = createLivenessModule();
-  const pool = Array.from(module.DEFIS_DISPONIBLES);
-  const draw = Array.from(module.tirerDefisLocaux());
-
-  assert.equal(pool.length, 6);
-  assert.equal(draw.length, 3);
-  assert.equal(new Set(draw).size, 3);
-  assert.ok(draw.every((challenge) => pool.includes(challenge)));
-  assert.ok(
-    draw.some((challenge) =>
-      ["turn_left", "turn_right", "look_up", "look_down"].includes(challenge),
-    ),
-  );
+  assert.deepEqual(Array.from(module.DEFIS_DISPONIBLES).sort(), [
+    "blink", "look_down", "look_up", "smile", "turn_left", "turn_right",
+  ]);
 });
 
 test("turning without returning to face does not satisfy the challenge", async () => {

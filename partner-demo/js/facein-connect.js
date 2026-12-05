@@ -15,8 +15,9 @@
  * - PARTNER_API_URL défini (backend partenaire, ex. partner-demo/server.py) :
  *   le navigateur transmet le jeton au backend du site, qui appelle l'API
  *   FaceIN (POST /api/verify-token). C'est le schéma d'une vraie intégration.
- * - sinon (démo servie par NGINX sur /demo/, même origine que l'API) : le
- *   jeton est vérifié directement par POST /api/jetons/verifier.
+ * - sinon (démo servie par NGINX sur https://<hôte>:8443/demo/, origine
+ *   distincte de la pop-up ; NGINX y relaie /api/jetons/verifier) : le jeton est vérifié
+ *   directement par POST /api/jetons/verifier.
  */
 (function () {
   const FACEIN_POPUP_URL = window.FACEIN_CLIENT_URL || new URL('/popup/', window.location.origin).href;

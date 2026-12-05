@@ -917,8 +917,15 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         store.reset_store()
         self.storage = store.get_store()
         rate_limiter.reset_rate_limiter()
+        # Nœuds joignables : le quorum de propagation est atteint.
+        self._propagation = patch(
+            "routes.register.propagate_commitment_to_nodes",
+            return_value={"quorum": True, "majority": "3/3"},
+        )
+        self._propagation.start()
 
     def tearDown(self):
+        self._propagation.stop()
         store.reset_store()
         rate_limiter.reset_rate_limiter()
 
@@ -927,6 +934,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         valid_commitment = "12345678901234567890"
         req = RegisterRequest(
+            consentement=True,
             user_id="new_user", email=" New.User@Example.fr ", commitment=valid_commitment
         )
         res = register(req)
@@ -940,6 +948,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         valid_commitment = "12345678901234567890"
         req = RegisterRequest(
+            consentement=True,
             user_id="duplicate_user",
             email="duplicate@example.fr",
             commitment=valid_commitment,
@@ -954,12 +963,14 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         from routes.register import register
 
         register(RegisterRequest(
+            consentement=True,
             user_id="first_user",
             email="same@example.fr",
             commitment="12345678901234567890",
         ))
         with self.assertRaises(HTTPException) as ctx:
             register(RegisterRequest(
+                consentement=True,
                 user_id="second_user",
                 email="SAME@example.fr",
                 commitment="12345678901234567890",
@@ -969,6 +980,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
     def test_register_request_normalizes_and_validates_email(self):
         request = RegisterRequest(
+            consentement=True,
             user_id="email_user",
             email="  User@Example.fr ",
             commitment="12345678901234567890",
@@ -976,6 +988,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         self.assertEqual(request.email, "user@example.fr")
         with self.assertRaises(ValueError):
             RegisterRequest(
+                consentement=True,
                 user_id="bad_email_user",
                 email="not-an-email",
                 commitment="12345678901234567890",
@@ -986,6 +999,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
 
         with patch("routes.register.register_new_commitment", side_effect=RuntimeError("DB disconnected")):
             req = RegisterRequest(
+                consentement=True,
                 user_id="alice_err", email="alice.err@example.fr", commitment="12345"
             )
             with self.assertRaises(HTTPException) as ctx:
@@ -998,6 +1012,7 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
         with patch("routes.register.propagate_commitment_to_nodes") as mock_prop:
             mock_prop.return_value = {"quorum": True, "majority": "3/3"}
             req = RegisterRequest(
+                consentement=True,
                 user_id="new_user2",
                 email="new.user2@example.fr",
                 commitment="12345678901234567890",
@@ -1006,17 +1021,25 @@ class TestRegisterAndNonceRoutes(unittest.TestCase):
             self.assertTrue(res.success)
             mock_prop.assert_called_once_with("new_user2", "12345678901234567890")
 
-    def test_register_success_even_if_propagation_fails(self):
+    def test_register_annule_si_quorum_non_atteint(self):
+        """Sans quorum de propagation, le compte n'est pas conservé (I4)."""
         from routes.register import register
 
-        with patch("routes.register.propagate_commitment_to_nodes", side_effect=Exception("gRPC down")):
-            req = RegisterRequest(
-                user_id="new_user3",
-                email="new.user3@example.fr",
-                commitment="12345678901234567890",
-            )
-            res = register(req)
-            self.assertTrue(res.success)  # propagation non bloquante
+        for echec in ({"side_effect": Exception("gRPC down")},
+                      {"return_value": {"quorum": False, "majority": "1/3"}}):
+            with self.subTest(echec=echec),                     patch("routes.register.propagate_commitment_to_nodes", **echec),                     patch("routes.register.propagate_revocation_to_nodes") as revocation:
+                req = RegisterRequest(
+                    consentement=True,
+                    user_id="new_user3",
+                    email="new.user3@example.fr",
+                    commitment="12345678901234567890",
+                )
+                with self.assertRaises(HTTPException) as ctx:
+                    register(req)
+                self.assertEqual(ctx.exception.status_code, 503)
+                self.assertFalse(self.storage.user_exists("new_user3"))
+                self.assertFalse(self.storage.user_exists_by_email("new.user3@example.fr"))
+                revocation.assert_called_once()
 
     def test_get_nonce_success(self):
         from routes.nonce import get_nonce
@@ -1184,8 +1207,13 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
                 break
         self.assertIsNotNone(cors_middleware, "CORSMiddleware doit être configuré")
         options = cors_middleware.kwargs
-        self.assertIn("http://localhost:3000", options.get("allow_origins", []))
-        self.assertIn("http://localhost:8000", options.get("allow_origins", []))
+        # R10 : aucune origine http:// implicite ; chaque origine est déclarée
+        # explicitement par CORS_ALLOWED_ORIGINS, jamais de joker.
+        origines = options.get("allow_origins", [])
+        attendues = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+        self.assertEqual(origines, attendues)
+        self.assertNotIn("*", origines)
+        self.assertNotIn("http://localhost:3000", origines)
         self.assertTrue(options.get("allow_credentials"))
 
     def test_liveness_probe_ne_depend_ni_des_noeuds_ni_du_stockage(self):

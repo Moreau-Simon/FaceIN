@@ -71,6 +71,13 @@ def validate_bn254_element(value: str, field_name: str = "commitment") -> str:
 # =====================================================================
 # Modèles d'enregistrement (Register)
 # =====================================================================
+# Version du texte de consentement affiché par la pop-up (case « J'accepte le
+# test anti-photo… »). À changer avec le texte : chaque consentement enregistré
+# garde la version acceptée.
+VERSION_CONSENTEMENT_COURANTE = "2026-12-05"
+VERSION_CONSENTEMENT_REGEX = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
 class RegisterRequest(BaseModel):
     user_id: str = Field(..., description="Identifiant unique de l'utilisateur (3 à 64 caractères)")
     email: str = Field(..., max_length=254, description="Adresse e-mail du compte")
@@ -78,6 +85,51 @@ class RegisterRequest(BaseModel):
         ...,
         description="Empreinte Poseidon de référence dans le corps fini BN254",
     )
+    consentement: bool = Field(
+        ...,
+        description=(
+            "Consentement explicite au traitement biométrique local (RGPD, article 9) : "
+            "doit valoir true. Il est enregistré et horodaté avec le compte."
+        ),
+    )
+    version_consentement: str = Field(
+        VERSION_CONSENTEMENT_COURANTE,
+        description="Version du texte de consentement accepté",
+    )
+    nonce_inscription: Optional[str] = Field(
+        None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Nonce reçu de POST /inscription/preparer (défis de vie de l'inscription)",
+    )
+    liveness: Optional["LivenessReport"] = Field(
+        None,
+        description=(
+            "Rapport des défis de vie imposés par /inscription/preparer "
+            "(obligatoire si FACEIN_VIVACITE_INSCRIPTION est actif, défaut)"
+        ),
+    )
+    passkey: Optional["PasskeyInscription"] = Field(
+        None,
+        description=(
+            "Passkey créée pendant l'inscription (obligatoire si "
+            "FACEIN_PASSKEY_OBLIGATOIRE est actif, défaut) : elle est exigée à "
+            "chaque connexion"
+        ),
+    )
+
+    @field_validator("consentement")
+    @classmethod
+    def check_consentement(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("Le consentement explicite est requis pour créer un compte.")
+        return v
+
+    @field_validator("version_consentement")
+    @classmethod
+    def check_version_consentement(cls, v: str) -> str:
+        if not VERSION_CONSENTEMENT_REGEX.fullmatch(v):
+            raise ValueError("Version de consentement invalide.")
+        return v
 
     @field_validator("user_id")
     @classmethod
@@ -96,6 +148,36 @@ class RegisterRequest(BaseModel):
     @classmethod
     def check_commitment(cls, v: str) -> str:
         return validate_bn254_element(v, "commitment")
+
+
+class PasskeyInscription(BaseModel):
+    """Réponse de navigator.credentials.create et contexte signé reçu de /inscription/preparer."""
+
+    credential: Dict[str, Any] = Field(..., description="Réponse de navigator.credentials.create (JSON)")
+    challenge: str = Field(..., pattern=r"^[A-Za-z0-9_-]{16,128}$")
+    expires_at: int = Field(..., ge=0)
+    jeton: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
+
+
+class InscriptionPreparerRequest(BaseModel):
+    user_id: str = Field(..., description="Identifiant choisi pour le nouveau compte")
+
+    @field_validator("user_id")
+    @classmethod
+    def check_user_id(cls, v: str) -> str:
+        return validate_user_id_format(v)
+
+
+class InscriptionPreparerResponse(BaseModel):
+    success: bool = Field(True)
+    nonce: str = Field(..., description="Nonce d'inscription (aléa serveur de 256 bits)")
+    expires_at: int = Field(..., description="Expiration des défis et de la demande de passkey")
+    defis: List[str] = Field(..., description="Défis de vie imposés par le serveur, dans l'ordre")
+    defis_jeton: str = Field(..., description="Jeton HMAC liant les défis à l'identifiant et au nonce")
+    passkey: Dict[str, Any] = Field(
+        ...,
+        description="Options de création de passkey (options, challenge, expires_at, jeton)",
+    )
 
 
 class RegisterResponse(BaseModel):
@@ -378,7 +460,17 @@ class VerifyTokenResponse(BaseModel):
     user_id: Optional[str] = Field(None, description="Identifiant FaceIN de l'utilisateur authentifié")
     email: Optional[str] = Field(
         None,
-        description="Adresse e-mail vérifiée du compte FaceIN (si renseignée par l'utilisateur)",
+        description=(
+            "Adresse e-mail déclarée à l'inscription. FaceIN ne la confirme pas "
+            "(aucun lien de validation) : voir email_verifie."
+        ),
+    )
+    email_verifie: bool = Field(
+        False,
+        description=(
+            "Toujours false : l'adresse n'a pas été confirmée par FaceIN. Le site "
+            "partenaire doit la vérifier lui-même avant de s'y fier."
+        ),
     )
     service_id: Optional[str] = Field(None, description="Service/audience validé")
     expires_at: Optional[int] = Field(None, description="Expiration Unix du jeton")
@@ -451,3 +543,7 @@ class HealthResponse(BaseModel):
     noeuds_configures: int = Field(..., description="Nombre de noeuds de vérification configurés")
     noeuds_disponibles: int = Field(0, description="Nombre de noeuds joignables")
     quorum_atteint: bool = Field(False, description="Indique si le quorum minimal (2/3) est disponible")
+
+
+# RegisterRequest référence LivenessReport et PasskeyInscription, définis plus bas.
+RegisterRequest.model_rebuild()

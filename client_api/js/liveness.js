@@ -32,7 +32,7 @@ class LivenessModule {
     this.DUREE_CALIBRATION_MAX_MS = 6000; // chargement du modèle + placement compris
     this.FRAMES_REFERENCE_MIN = 8; // frames valides minimales pour calibrer
     // Doit rester aligné sur DUREE_MAX_DEFI_MS côté serveur. Trois défis de 12 s
-    // maximum restent sous les 60 s de vie du nonce avec la démonstration incluse.
+    // maximum restent sous les 120 s de vie du nonce avec la démonstration incluse.
     this.DUREE_MAX_DEFI_MS = 12000; // délai accordé pour exécuter un défi
     // Marge de sécurité : la dernière détection peut dépasser l'échéance de
     // quelques dizaines de ms. Le serveur refuse un défi de plus de 12 s.
@@ -127,39 +127,6 @@ class LivenessModule {
         tester: (video, ref, self) => self._testerPitch(video, ref, +1),
       },
     };
-  }
-
-  /**
-   * Tire des défis pour l'inscription, quand aucun nonce serveur n'existe.
-   *
-   * L'authentification utilise toujours les défis DÉRIVÉS DU NONCE par l'API
-   * (`/api/nonce/{user_id}`). Pour l'inscription, ce tirage local sert de
-   * contrôle anti-présentation : les gestes et l'analyse passive compliquent
-   * l'usage d'une photo ou d'un écran, sans garantir le rejet de tout rejeu.
-   * Il n'est pas transmis comme preuve serveur et ne vérifie pas l'identité.
-   *
-   * Trois défis distincts parmi six ; chaque tirage comprend au moins un
-   * mouvement de tête, car seuls deux défis sont des expressions.
-   *
-   * @param {number} [nombre=3]
-   * @returns {string[]}
-   */
-  tirerDefisLocaux(nombre = 3) {
-    const cles = this.DEFIS_DISPONIBLES;
-    const melange = [...cles];
-    const hasard = new Uint32Array(1);
-
-    for (let i = melange.length - 1; i > 0; i -= 1) {
-      if (window.crypto?.getRandomValues) {
-        window.crypto.getRandomValues(hasard);
-      } else {
-        hasard[0] = Math.floor(Math.random() * 0xffffffff);
-      }
-      const j = hasard[0] % (i + 1);
-      [melange[i], melange[j]] = [melange[j], melange[i]];
-    }
-
-    return melange.slice(0, Math.min(nombre, melange.length));
   }
 
   /* ============== Outils ============== */

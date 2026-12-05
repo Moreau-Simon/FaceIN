@@ -5,7 +5,8 @@
 # Ce script prépare le circuit ZKP pour la vérification biométrique :
 # 1. Crée le répertoire build/
 # 2. Compile le circuit distance.circom (R1CS, WASM, symboles)
-# 3. Télécharge la clé Powers of Tau (Hermez ptau 18) si elle n'est pas présente
+# 3. Génère localement pot15_final.ptau s'il est absent (un seul contributeur :
+#    pour la production, déposer un ptau public, voir docs/SECURITE_PREUVE.md)
 # 4. Effectue le setup cryptographique Groth16 (phase 2)
 # 5. Apporte une contribution aléatoire à la cérémonie (entropy)
 # 6. Exporte la clé de vérification publique verification_key.json
@@ -123,6 +124,28 @@ echo -e "${YELLOW}[6/6] Exportation de la clé de vérification (${VK_FILE})...$
 snarkjs zkey export verificationkey "$ZKEY_FINAL" "$VK_FILE"
 cp -f "$VK_FILE" "../nodes/shared/verification_key.json" 2>/dev/null || true
 echo -e "${GREEN}✓ Clé de vérification exportée.${NC}"
+
+# ------------------------------------------------------------------------------
+# 8. Livraison des artefacts et publication de leurs empreintes (C6)
+# ------------------------------------------------------------------------------
+# Le prouveur (wasm + zkey) est copié vers la pop-up et le frontend ; SHA256SUMS
+# relie les fichiers livrés à ce build : client_api/tests/circuit-empreintes
+# échoue si l'un d'eux est remplacé sans régénérer les empreintes.
+for cible in "../client_api/circuit" "../frontend/public/facein/circuit"; do
+    if [ -d "$cible" ]; then
+        cp -f "${BUILD_DIR}/distance_js/distance.wasm" "${BUILD_DIR}/distance.zkey" "$cible/"
+    fi
+done
+node -e '
+    const fs = require("fs"), crypto = require("crypto"), path = require("path");
+    const [sortie, ...fichiers] = process.argv.slice(1);
+    const lignes = fichiers.map((f) =>
+        crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + path.basename(f));
+    fs.writeFileSync(sortie, lignes.join("\n") + "\n");
+' ../client_api/circuit/SHA256SUMS ../client_api/circuit/distance.wasm \
+    ../client_api/circuit/distance.zkey ../nodes/shared/verification_key.json
+echo -e "${GREEN}✓ Artefacts copiés, empreintes écrites dans client_api/circuit/SHA256SUMS :${NC}"
+cat ../client_api/circuit/SHA256SUMS
 
 # ------------------------------------------------------------------------------
 # Résumé et fichiers générés

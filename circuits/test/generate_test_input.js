@@ -5,11 +5,13 @@
 // Ce script :
 // 1. Simule deux vecteurs 128D (même individu avec légère variation quotidienne)
 // 2. Quantifie les composantes flottantes avec un facteur d'échelle de 10 000
-// 3. Calcule l'engagement Poseidon de l'arbre Merkle (8xPoseidon(16) -> 2xPoseidon(4) -> Poseidon(2))
+// 3. Calcule l'engagement Poseidon (8xPoseidon(16) -> 2xPoseidon(4) -> Poseidon(3) avec le sel)
 // 4. Calcule la distance euclidienne au carré entre les deux vecteurs
 // 5. Définit un seuil maximal admissible légèrement supérieur à cette distance
 // 6. Écrit 'input.json' (cas passant)
 // 7. Écrit 'input_impostor.json' (cas d'usurpation avec faux vecteurOriginal)
+// 8. Écrit les cas de refus du circuit : mauvais sel (input_mauvais_sel.json)
+//    et composante hors plage (input_hors_plage.json)
 //
 // Variables d'environnement optionnelles :
 //   NONCE_HEX   : nonce de session 256 bits en hexadécimal (64 caractères).
@@ -17,7 +19,7 @@
 //   SEUIL_MAX   : seuil imposé (ex. 16000000, valeur par défaut du serveur).
 //                 Par défaut : distance calculée + marge.
 //   OUTPUT_DIR  : dossier de sortie des fichiers input*.json (défaut : ce dossier).
-//   VECTEURS_JSON : fichier JSON {vecteurOriginal, vecteurDuJour} à réutiliser
+//   VECTEURS_JSON : fichier JSON {vecteurOriginal, vecteurDuJour, sel} à réutiliser
 //                 (permet plusieurs preuves du même utilisateur avec des nonces différents).
 // ==============================================================================
 
@@ -66,13 +68,14 @@ function quantifierVecteur(vecteurFlottant) {
  * Calcule l'arbre de hachage Poseidon selon l'architecture du circuit FaceIn :
  * - Niveau 1 : 8 groupes de 16 composantes -> 8 hachages Poseidon(16)
  * - Niveau 2 : 2 groupes de 4 hachages     -> 2 hachages Poseidon(4)
- * - Niveau 3 : 1 hachage final           -> 1 hachage Poseidon(2)
+ * - Niveau 3 : 2 hachages et le sel      -> 1 hachage Poseidon(3)
  *
  * @param {object} poseidon - Instance Poseidon initialisée
  * @param {number[]} vecteur - Vecteur de 128 entiers quantifiés
+ * @param {string} sel - Aléa secret de l'engagement (entier décimal < p)
  * @returns {string} - Hash décimal final (engagement cryptographique)
  */
-function calculerArbrePoseidon(poseidon, vecteur) {
+function calculerArbrePoseidon(poseidon, vecteur, sel) {
   if (vecteur.length !== 128) {
     throw new Error(`Le vecteur doit comporter exactement 128 composantes (reçu: ${vecteur.length})`);
   }
@@ -80,7 +83,8 @@ function calculerArbrePoseidon(poseidon, vecteur) {
   // --- Niveau 1 : 8 blocs de 16 composantes ---
   const niveau1 = [];
   for (let i = 0; i < 8; i++) {
-    const bloc16 = vecteur.slice(i * 16, (i + 1) * 16).map(x => BigInt(x));
+    const p = poseidon.F.p;
+    const bloc16 = vecteur.slice(i * 16, (i + 1) * 16).map(x => ((BigInt(x) % p) + p) % p);
     const hash = poseidon(bloc16);
     niveau1.push(poseidon.F.toObject(hash));
   }
@@ -93,8 +97,8 @@ function calculerArbrePoseidon(poseidon, vecteur) {
     niveau2.push(poseidon.F.toObject(hash));
   }
 
-  // --- Niveau 3 : Hachage final combinant les 2 sous-arbres ---
-  const hashFinal = poseidon([niveau2[0], niveau2[1]]);
+  // --- Niveau 3 : Hachage final des 2 sous-arbres et du sel ---
+  const hashFinal = poseidon([niveau2[0], niveau2[1], BigInt(sel)]);
   return poseidon.F.toString(hashFinal);
 }
 
@@ -131,11 +135,14 @@ async function main() {
 
   let vecteurOriginal;
   let vecteurDuJour;
+  // Sel de l'engagement : 248 bits aléatoires (toujours inférieur à p ≈ 2^254)
+  let sel = BigInt('0x' + crypto.randomBytes(31).toString('hex')).toString();
   if (process.env.VECTEURS_JSON) {
     // Réutilisation des vecteurs d'un même utilisateur (plusieurs sessions)
     const vecteurs = JSON.parse(fs.readFileSync(process.env.VECTEURS_JSON, 'utf-8'));
     vecteurOriginal = vecteurs.vecteurOriginal;
     vecteurDuJour = vecteurs.vecteurDuJour;
+    if (vecteurs.sel) sel = vecteurs.sel;
   } else {
     // 1. Vecteur original de référence (enrôlement)
     const flotOriginal = genererVecteurBiometrique();
@@ -151,8 +158,8 @@ async function main() {
   const vecteurImposteur = quantifierVecteur(flotImposteur);
 
   // 4. Calcul de l'engagement attendu (Poseidon Tree Hash du vecteur original)
-  console.log("Calcul de l'arbre de hachage Poseidon (8xP16 -> 2xP4 -> 1xP2)...");
-  const engagementAttendu = calculerArbrePoseidon(poseidon, vecteurOriginal);
+  console.log("Calcul de l'arbre de hachage Poseidon (8xP16 -> 2xP4 -> 1xP3 avec sel)...");
+  const engagementAttendu = calculerArbrePoseidon(poseidon, vecteurOriginal, sel);
 
   // 5. Calcul de la distance euclidienne au carré
   const distanceCarree = calculerDistanceCarree(vecteurOriginal, vecteurDuJour);
@@ -182,6 +189,7 @@ async function main() {
   const inputValide = {
     vecteurOriginal: vecteurOriginal,
     vecteurDuJour: vecteurDuJour,
+    sel: sel,
     engagementAttendu: engagementAttendu,
     seuilMax: seuilMax,
     nonceHi: nonceHi,
@@ -193,6 +201,7 @@ async function main() {
   const inputImposteur = {
     vecteurOriginal: vecteurImposteur,
     vecteurDuJour: vecteurDuJour,
+    sel: sel,
     engagementAttendu: engagementAttendu, // engagement de la victime légitime
     seuilMax: seuilMax,
     nonceHi: nonceHi,
@@ -210,9 +219,28 @@ async function main() {
   fs.writeFileSync(cheminInputImposteur, JSON.stringify(inputImposteur, null, 2), 'utf-8');
   console.log(`✓ Fichier de test imposteur écrit : ${cheminInputImposteur}`);
 
-  // Vecteurs conservés pour générer d'autres sessions du même utilisateur
+  // Bon vecteur, mauvais sel : l'engagement ne correspond plus (C10)
+  const inputMauvaisSel = { ...inputValide, sel: (BigInt(sel) + 1n).toString() };
+  fs.writeFileSync(path.join(outputDir, 'input_mauvais_sel.json'), JSON.stringify(inputMauvaisSel, null, 2), 'utf-8');
+
+  // Composante hors plage (20000 > 16383) identique dans les deux vecteurs,
+  // engagement recalculé et seuil normal : seule la contrainte de plage (C2)
+  // peut refuser ce témoin.
+  const originalHorsPlage = vecteurOriginal.slice();
+  const duJourHorsPlage = vecteurDuJour.slice();
+  originalHorsPlage[0] = 20000;
+  duJourHorsPlage[0] = 20000;
+  const inputHorsPlage = {
+    ...inputValide,
+    vecteurOriginal: originalHorsPlage,
+    vecteurDuJour: duJourHorsPlage,
+    engagementAttendu: calculerArbrePoseidon(poseidon, originalHorsPlage, sel),
+  };
+  fs.writeFileSync(path.join(outputDir, 'input_hors_plage.json'), JSON.stringify(inputHorsPlage, null, 2), 'utf-8');
+
+  // Vecteurs et sel conservés pour générer d'autres sessions du même utilisateur
   const cheminVecteurs = path.join(outputDir, 'vecteurs.json');
-  fs.writeFileSync(cheminVecteurs, JSON.stringify({ vecteurOriginal, vecteurDuJour }), 'utf-8');
+  fs.writeFileSync(cheminVecteurs, JSON.stringify({ vecteurOriginal, vecteurDuJour, sel }), 'utf-8');
 }
 
 main().catch(err => {

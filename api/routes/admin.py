@@ -12,6 +12,7 @@ try:
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from services.rate_limiter import enforce_rate_limit
     from services.partenaires import normaliser_origines
+    from services.retention import purger_donnees_expirees
     from services.store import (
         delete_partenaire,
         get_store,
@@ -23,6 +24,7 @@ except ImportError:
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.partenaires import normaliser_origines
+    from api.services.retention import purger_donnees_expirees
     from api.services.store import (
         delete_partenaire,
         get_store,
@@ -184,6 +186,12 @@ def revoke_engagement(user_id: str) -> dict:
 def purge_expired_nonce_metadata() -> dict:
     purged = get_store().purge_expired_nonces()
     return {"success": True, "purged": purged}
+
+
+@router.post("/retention/purge", summary="Appliquer immédiatement les durées de conservation")
+def purge_retention() -> dict:
+    """Même purge que la tâche périodique de l'API (services/retention.py)."""
+    return {"success": True, "purged": purger_donnees_expirees(get_store())}
 
 
 # ---------------------------------------------------------------------------

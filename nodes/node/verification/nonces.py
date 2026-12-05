@@ -7,7 +7,7 @@ croisée entre sessions ou services différents.
 
 Règles de sécurité :
 - Génération via secrets.token_hex(32) → 256 bits d'entropie.
-- Durée de vie uniforme : DUREE_NONCE_SECONDES (défaut 60 s).
+- Durée de vie uniforme : DUREE_NONCE_SECONDES (défaut 120 s).
 - consommer() est atomique : le nonce est retiré du registre dès sa présentation,
   puis propriétaire, service cible et expiration sont vérifiés sous verrou.
   Toute présentation l'invalide, même refusée : un nonce n'a qu'une seule chance.
@@ -19,8 +19,10 @@ import secrets
 import time
 from threading import Lock
 
-# Durée de vie par défaut d'un nonce (secondes). Doit correspondre à l'API.
-DUREE_NONCE_SECONDES = 60
+# Durée de vie par défaut d'un nonce (secondes). Doit correspondre à l'API
+# (DUREE_MAX_SEQUENCE_MS dans api/services/liveness.py). 120 s couvrent trois
+# défis de 12 s, le calibrage, la preuve Groth16 sur mobile et la passkey.
+DUREE_NONCE_SECONDES = 120
 
 
 class NonceStore:

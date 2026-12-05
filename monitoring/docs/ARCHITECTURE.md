@@ -11,11 +11,19 @@ Relevée dans `docker-compose.yml`, les configurations et le code — aucun nom 
 | `api`, `api-2` | API Gateway FastAPI | 8000 (interne) | `reseau-api`, `reseau-noeuds`, `reseau-base-client` | `GET /api/health` |
 | `node-a/b/c` | Nœuds de vérification gRPC (mTLS) | 50051, 50052, 50053 ; 9101 (`/status`) | `reseau-noeuds` | `grpc.health.v1` (`healthcheck.py`) |
 | `haproxy` | Entrée PostgreSQL (primaire 5000, réplicas 5001) | 5000, 5001 ; 7000 (stats) | `reseau-base-client`, `reseau-postgres` | page de statistiques |
-| `pg-1/2/3` | PostgreSQL 16 + Patroni | 5432 ; 8008 (API REST interne) | `reseau-postgres`, `reseau-patroni` | `GET :8008/health` |
-| `etcd-1/2/3` | DCS de Patroni (quorum 2/3) | 2379, 2380 (internes) | `reseau-patroni` | `etcdctl endpoint health` |
+| `pg-1/2/3` | PostgreSQL 16 + Patroni | 5432 ; 8008 (API REST interne, écritures authentifiées) | `reseau-postgres`, `reseau-patroni` | `GET :8008/health` |
+| `etcd-1/2/3` | DCS de Patroni (quorum 2/3), authentification active | 2379, 2380 (internes) ; 2381 (`/health`, `/metrics`) | `reseau-patroni` | `etcdctl endpoint status` |
+| `etcd-auth` | Active l'authentification etcd avant Patroni (une fois) | — | `reseau-patroni` | code retour 0 |
 | `docker-proxy` | API Docker en lecture seule pour l'agent natif | 2375 (publié sur `127.0.0.1`) | `reseau-supervision` | Routes GET filtrées |
 | `monitoring-readonly-proxy` | Passerelle de collecte : exécute `facein_check.py` dans les réseaux Docker | 8000 (publié sur `127.0.0.1:18111`) | `reseau-supervision`, `reseau-api`, `reseau-noeuds`, `reseau-patroni`, `reseau-base-client`, `reseau-entree` | `GET /collecte/<composant>`, `GET /nginx_status` |
 | `client_api` | Pop-up FaceIN (statique) | 3000 | `reseau-entree` | — |
+
+La passerelle de collecte rejoint plusieurs réseaux, mais elle ne détient aucun
+droit d'écriture (audit R3) : etcd exige un compte (seul `patroni` peut écrire,
+et seulement sous `/service/`), les méthodes d'écriture de l'API REST de Patroni
+exigent `PATRONI_RESTAPI_PASSWORD`, et la supervision lit etcd sur son port de
+métriques 2381, qui n'expose aucune clé. Limite restante : le trafic etcd et
+Patroni reste en HTTP sur le réseau interne `reseau-patroni` (pas de TLS).
 
 Tous les réseaux applicatifs sont internes (`internal: true`) : Docker ne publie aucun
 port d'un conteneur relié uniquement à des réseaux internes. Deux réseaux ne le sont pas :

@@ -60,20 +60,22 @@ class FaceMeshEngine {
     }
 
     const version = window.CONFIG.FACE_MESH_VERSION || "0.10.21";
-    const cdn = window.CONFIG.FACE_MESH_CDN;
-    if (!cdn) {
-      throw new Error("URL du runtime MediaPipe absente de la configuration.");
+    const module = window.CONFIG.FACE_MESH_MODULE;
+    if (!module) {
+      throw new Error("Chemin du module MediaPipe absent de la configuration.");
     }
 
     console.log(`[FaceMesh] Chargement de MediaPipe tasks-vision ${version}...`);
-    const vision = await import(cdn);
+    // import() résout un chemin relatif par rapport à ce script : on le
+    // rend absolu par rapport à la page (/popup/).
+    const vision = await import(new URL(module, document.baseURI).href);
     const { FaceLandmarker, FilesetResolver } = vision;
     if (!FaceLandmarker || !FilesetResolver) {
       throw new Error("Module MediaPipe invalide : FaceLandmarker introuvable.");
     }
 
     const fileset = await FilesetResolver.forVisionTasks(
-      window.CONFIG.FACE_MESH_WASM,
+      new URL(window.CONFIG.FACE_MESH_WASM, document.baseURI).href,
     );
 
     const options = {

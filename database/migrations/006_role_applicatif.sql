@@ -1,22 +1,14 @@
--- Migration idempotente : rôle applicatif dédié à l'API (volumes existants).
+-- facein-migration: superutilisateur
+-- Migration 006 : rôle applicatif dédié à l'API (volumes existants).
 --
 -- Avant cette migration, l'API se connectait avec le superutilisateur de
--- Patroni (POSTGRES_USER). Elle utilise désormais un rôle sans privilège
--- d'administration (ni SUPERUSER, ni CREATEDB, ni CREATEROLE), propriétaire de
--- la base, du schéma public et des objets applicatifs. Les nouveaux volumes
--- reçoivent ce rôle à leur création (database/patroni/post_bootstrap.sh).
+-- Patroni (POSTGRES_USER). Elle utilise depuis un rôle sans privilège
+-- d'administration (ni SUPERUSER, ni CREATEDB, ni CREATEROLE). Cette étape le
+-- rend propriétaire des objets ; la migration 009 transfère ensuite la
+-- propriété à facein_owner et ne lui laisse que l'accès aux données.
 --
--- À exécuter UNE FOIS, avec le superutilisateur, sur le nœud primaire Patroni,
--- avant de redémarrer l'API avec APP_DB_PASSWORD (voir database/README.md) :
---
---   docker compose cp database/migrations/04_role_applicatif.sql pg-1:/tmp/04_role_applicatif.sql
---   docker compose exec pg-1 sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 \
---     -U $POSTGRES_USER -d $POSTGRES_DB -v app_user=$APP_DB_USER \
---     -v app_password=$APP_DB_PASSWORD -f /tmp/04_role_applicatif.sql'
---
--- (-h 127.0.0.1 : le socket local impose l'authentification peer.)
--- (remplacer pg-1 par le primaire courant :
---  `docker compose exec pg-1 patronictl -c /tmp/patroni.yml list`)
+-- Appliquée par facein-migrer avec le superutilisateur, sur le primaire
+-- (database/README.md). Variables psql : app_user, app_password.
 
 \if :{?app_user}
 \else
