@@ -4,10 +4,10 @@ Route de génération de nonce anti-rejeu éphémère.
 Le nonce est UNIQUEMENT généré par le réseau de nœuds gRPC (autorité unique).
 L'API ne stocke jamais le nonce brut : elle conserve uniquement son condensat
 SHA-256 pour les compteurs d'exploitation du backoffice. Seul le nœud gère son
-cycle de vie cryptographique (émission, durée 60 s, consommation atomique).
+cycle de vie cryptographique (émission, durée 120 s, consommation atomique).
 
 Fournit au client un défi cryptographique aléatoire de 32 octets (64 caractères
-hexadécimaux) valide pendant 60 secondes pour la construction de la preuve ZKP,
+hexadécimaux) valide pendant 120 secondes pour la construction de la preuve ZKP,
 accompagné :
 - des défis de vie DÉRIVÉS de ce nonce (services/liveness.py) et de leur jeton HMAC ;
 - des paramètres d'assertion WebAuthn dont le challenge est dérivé du nonce
@@ -58,7 +58,7 @@ WEBAUTHN_TIMEOUT_MS = 60_000
     response_model=NonceResponse,
     summary="Génération d'un nonce anti-rejeu + défis de vie",
     description=(
-        "Génère un nonce 256 bits à usage unique valide 60 s, émis par le réseau "
+        "Génère un nonce 256 bits à usage unique valide 120 s, émis par le réseau "
         "de nœuds gRPC (autorité unique). Accompagné d'une liste aléatoire de défis "
         "de vie que le client doit exécuter devant la caméra."
     ),

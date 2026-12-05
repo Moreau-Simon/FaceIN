@@ -545,6 +545,19 @@ class FaceInCore {
     }
 
     /**
+     * Traduit une raison de refus technique de l'API en consigne utilisateur.
+     * @param {string} raison
+     * @returns {string}
+     */
+    messageRefus(raison) {
+        const texte = String(raison || "");
+        if (/nonce invalide ou expiré|Défis de vie expirés/i.test(texte)) {
+            return "Le délai de connexion (2 minutes) est dépassé ou ce défi a déjà servi. Recommencez la connexion.";
+        }
+        return texte;
+    }
+
+    /**
      * Si l'échec vient de la caméra, affiche la consigne courte et le bouton
      * de relance, puis indique à l'appelant qu'il n'y a rien d'autre à faire.
      * @param {Error} error
@@ -676,6 +689,16 @@ class FaceInCore {
                 );
                 return;
             }
+            // Le vecteur d'un compte local existant ne doit jamais être écrasé.
+            if (await window.StorageManager.hasVector(userId)) {
+                if (await cameraPromise) window.FaceCapture.stop();
+                this.updateStatus(
+                    "Cet identifiant est déjà utilisé par un compte sur cet appareil. Choisissez-en un autre.",
+                    true,
+                    'register',
+                );
+                return;
+            }
             if (!(await cameraPromise)) return;
 
             // Étape 1 : Test de vie local (mêmes défis que la connexion)
@@ -715,18 +738,16 @@ class FaceInCore {
             });
             this.log(`[Inscription] Descripteur 128D extrait avec succès.`);
 
-            // Étape 3 : Sauvegarde locale du vecteur dans IndexedDB
-            this.updateStatus("Sauvegarde locale du vecteur...", false, 'register');
-            await window.StorageManager.saveVector(userId, descriptor, { email });
-            this.log(`[Inscription] Vecteur stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
-
-            // Étape 4 : Calcul de l'engagement cryptographique Poseidon
+            // Étape 3 : Calcul de l'engagement cryptographique Poseidon.
+            // Le vecteur n'est sauvegardé localement qu'APRÈS l'acceptation du
+            // compte par l'API : un refus (409, 500, réseau) ne laisse aucune
+            // trace locale qui bloquerait une nouvelle tentative.
             this.updateStatus("Calcul de l'engagement cryptographique...", false, 'register');
             const scaledVector = window.ZkpEngine.scaleVector(descriptor);
             const commitment = await window.ZkpEngine.computeCommitment(scaledVector);
             this.log(`[Inscription] Engagement calculé: ${commitment}`);
 
-            // Étape 5 : Enregistrement du compte et de son engagement
+            // Étape 4 : Enregistrement du compte et de son engagement
             this.updateStatus("Enregistrement du compte sur FaceIN...", false, 'register');
             const apiUrl = `${window.CONFIG.API_BASE_URL}/register`;
             this.log(`[Inscription] POST ${apiUrl} avec identifiant, e-mail et engagement.`);
@@ -757,6 +778,20 @@ class FaceInCore {
 
             const responseData = await response.json().catch(() => ({}));
             this.log(`[Inscription] Réponse serveur: ${JSON.stringify(responseData)}`, "success");
+
+            // Étape 5 : Sauvegarde locale du vecteur, compte accepté par l'API
+            this.updateStatus("Sauvegarde locale du vecteur...", false, 'register');
+            try {
+                await window.StorageManager.saveVector(userId, descriptor, { email });
+            } catch (erreurLocale) {
+                // Compte créé côté serveur mais vecteur non conservé : la
+                // connexion sera impossible sur cet appareil. On le dit clairement.
+                throw new Error(
+                    `Compte créé, mais le vecteur n'a pas pu être enregistré sur cet appareil (${erreurLocale.message}). ` +
+                    "Contactez le support pour supprimer ce compte avant de vous réinscrire.",
+                );
+            }
+            this.log(`[Inscription] Vecteur stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
             this.updateStatus("✅ Inscription réussie !", false, 'register');
 
         } catch (error) {
@@ -832,7 +867,7 @@ class FaceInCore {
 
           // Étape 2 : Demande du nonce anti-rejeu + défis de vie auprès du serveur
           // (AVANT la capture : les défis doivent être imposés par le serveur,
-          //  aléatoires et frais — le nonce vit 60 s, et le test de vie, la preuve
+          //  aléatoires et frais — le nonce vit 120 s, et le test de vie, la preuve
           //  et l'appel /authenticate doivent tenir dans cette fenêtre)
           this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
           let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
@@ -1037,18 +1072,24 @@ class FaceInCore {
               }
             }
           } else {
-            const raison =
+            const raison = this.messageRefus(
               authResult.raison_refus ||
               authResult.message ||
-              "Authentification refusée par les nœuds.";
+              "Authentification refusée par les nœuds.",
+            );
             this.updateStatus(`❌ Échec: ${raison}`, true, "auth");
             this.log(`[Connexion] Rejet: ${raison}`, "error");
           }
         } catch (error) {
             console.error("[Connexion] Erreur:", error);
             if (this.gererErreurCamera(error)) return;
-            let displayMsg = error.message;
-            if (error.message && error.message.includes("FaceInVerifier_230 line: 145")) {
+            let displayMsg = this.messageRefus(error.message);
+            // Distance contrôlée en JS avant la preuve (zkp-engine.js) ; « Assert
+            // Failed » reste un filet si le témoin Circom échoue malgré tout.
+            if (
+                error.code === "DISTANCE_TROP_GRANDE" ||
+                /Assert Failed/i.test(error.message || "")
+            ) {
                 displayMsg = "Visage non reconnu (distance biométrique supérieure au seuil autorisé). Veuillez bien vous positionner face à la webcam avec un bon éclairage.";
             }
             this.log(`[Connexion] Erreur: ${displayMsg}`, "error");

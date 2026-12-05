@@ -28,6 +28,7 @@
 #
 # Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
+#   front-tests-client   Tests unitaires de la pop-up (client_api/tests, node:test)
 #   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
 #   front-references     Fichiers référencés par les pages HTML et config.js ;
 #                        avertissement pour les ressources CDN sans SRI
@@ -143,6 +144,7 @@ jobs:
           POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
           APP_DB_PASSWORD=ci-factice-app \
           FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
+          JWT_SECRET_KEY=ci-factice-jwt-0123456789abcdef0123456789abcdef \
             docker compose config --quiet
           echo "Configuration de développement valide."
 
@@ -152,6 +154,7 @@ jobs:
           REPLICATION_PASSWORD: ci-factice-repl
           APP_DB_PASSWORD: ci-factice-app
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          JWT_SECRET_KEY: ci-factice-jwt-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
           # Seuls nginx et les proxies publient, et uniquement depuis un réseau non
@@ -436,6 +439,7 @@ jobs:
       REPLICATION_PASSWORD: ci-e2e-replication
       APP_DB_PASSWORD: ci-e2e-app
       FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
+      JWT_SECRET_KEY: ci-e2e-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 
@@ -496,12 +500,18 @@ jobs:
             exit 1
           fi
 
-          for chemin in /popup/ /popup/circuit/distance.wasm /demo/; do
-            if ! https -o /dev/null "https://localhost$chemin"; then
-              echo "::error::https://localhost$chemin inaccessible via NGINX."
+          for url in https://localhost/popup/ https://localhost/popup/circuit/distance.wasm                      https://localhost:8443/demo/; do
+            if ! https -o /dev/null "$url"; then
+              echo "::error::$url inaccessible via NGINX."
               exit 1
             fi
           done
+          # La démo partenaire ne doit pas partager l'origine de la pop-up.
+          code=$(https -s -o /dev/null -w '%{http_code}' https://localhost/demo/ || true)
+          if [ "$code" != "308" ]; then
+            echo "::error::https://localhost/demo/ devrait rediriger vers l'origine :8443 (code $code)."
+            exit 1
+          fi
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
           if [ "$code" != "308" ]; then
             echo "::error::HTTP n'est pas redirigé vers HTTPS (code $code)."
@@ -793,6 +803,27 @@ jobs:
           done
 
   # ---------------------------------------------------------------------------
+  # Tests unitaires de la pop-up (node:test, sans navigateur) : ordre de
+  # l'inscription, contrôle de distance avant la preuve, test de vie, caméra.
+  front-tests-client:
+    name: Pop-up — tests unitaires JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: node --test
+        run: |
+          fichiers=$(git ls-files 'client_api/tests/*.test.cjs')
+          if [ -z "$fichiers" ]; then echo "::error::Aucun test client trouvé."; exit 1; fi
+          # shellcheck disable=SC2086
+          node --test $fichiers
+
+  # ---------------------------------------------------------------------------
   # Site vitrine React (frontend/) : un package-lock.json désynchronisé fait
   # échouer « npm ci » ; le build exécute aussi la vérification TypeScript.
   front-react:
@@ -1049,6 +1080,7 @@ jobs:
       REPLICATION_PASSWORD: ci-reseau-replication
       APP_DB_PASSWORD: ci-reseau-app
       FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
+      JWT_SECRET_KEY: ci-reseau-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 

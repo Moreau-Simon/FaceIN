@@ -165,7 +165,7 @@ class ZkpEngine {
             throw new Error("La bibliothèque snarkjs n'est pas chargée. Impossible de générer la preuve ZKP.");
         }
 
-        const seuil = threshold !== undefined ? threshold : ((window.CONFIG && window.CONFIG.DISTANCE_THRESHOLD) || 6000000);
+        const seuil = threshold !== undefined ? threshold : ((window.CONFIG && window.CONFIG.DISTANCE_THRESHOLD) || 16000000);
 
         let nonceHi = "0";
         let nonceLo = "0";
@@ -191,8 +191,13 @@ class ZkpEngine {
         }
         const floatDist = Math.sqrt(floatDistSq);
         console.log(`[ZkpEngine] Diagnostic distance : distance euclidienne réelle = ${floatDist.toFixed(4)}, dist^2 quantifiée = ${distSq}, seuilMax = ${seuil}`);
-        if (distSq > seuil) {
-            console.warn(`[ZkpEngine] ATTENTION : la distance mesurée (${distSq}) dépasse le seuil configuré (${seuil}). Le circuit ZKP va rejeter la preuve car les visages sont jugés trop différents.`);
+        if (distSq > Number(seuil)) {
+            // Même calcul que la contrainte du circuit : inutile de lancer
+            // fullProve, qui échouerait avec une erreur Circom illisible.
+            console.warn(`[ZkpEngine] Distance mesurée (${distSq}) supérieure au seuil (${seuil}) : visages jugés différents.`);
+            const erreur = new Error("Distance biométrique supérieure au seuil autorisé.");
+            erreur.code = "DISTANCE_TROP_GRANDE";
+            throw erreur;
         }
 
         // 2. Préparation du témoin / entrées du circuit Circom (avec liaison nonce anti-rejeu)

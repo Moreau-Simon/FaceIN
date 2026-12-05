@@ -86,16 +86,16 @@ def _ligne_racine(row) -> Dict[str, Any]:
         "calculee_le": row[4],
     }
 # Site partenaire de démonstration (partner-demo/) : servi par NGINX sur
-# https://localhost/demo/, par son propre backend (server.py, port 3001) ou par
-# une API lancée seule (port 8000).
+# https://localhost:8443/demo/ (origine distincte de la pop-up), par son propre
+# backend (server.py, port 3001) ou par une API lancée seule (port 8000).
 # Même valeur que l'insertion initiale de database/01_schema.sql.
 PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
     "novapay-demo": {
         "identifiant": "novapay-demo",
         "nom": "NovaPay (démonstration)",
         "origines": [
-            "https://localhost",
-            "https://127.0.0.1",
+            "https://localhost:8443",
+            "https://127.0.0.1:8443",
             "http://localhost:3001",
             "http://127.0.0.1:3001",
             "http://localhost:8000",
@@ -104,6 +104,18 @@ PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
         "actif": True,
     },
 }
+
+# Origines de la démo avant son passage sur l'origine :8443. Un volume créé avec
+# ces valeurs exactes est mis à jour au démarrage (hors production) ; une liste
+# modifiée depuis le backoffice n'est jamais touchée.
+ORIGINES_DEMO_AVANT_8443 = [
+    "https://localhost",
+    "https://127.0.0.1",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
 
 
 # Registre des partenaires : même définition que database/01_schema.sql (BLOC F).
@@ -726,6 +738,15 @@ class PostgresStore:
                             list(partenaire["origines"]),
                             bool(partenaire["actif"]),
                         ),
+                    )
+                if not en_production:
+                    demo = PARTENAIRES_PAR_DEFAUT["novapay-demo"]
+                    cur.execute(
+                        """
+                        UPDATE partenaires SET origines = %s
+                        WHERE identifiant = %s AND origines = %s::text[];
+                        """,
+                        (list(demo["origines"]), demo["identifiant"], ORIGINES_DEMO_AVANT_8443),
                     )
             self._partner_schema_ready = True
 

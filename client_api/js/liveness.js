@@ -32,7 +32,7 @@ class LivenessModule {
     this.DUREE_CALIBRATION_MAX_MS = 6000; // chargement du modèle + placement compris
     this.FRAMES_REFERENCE_MIN = 8; // frames valides minimales pour calibrer
     // Doit rester aligné sur DUREE_MAX_DEFI_MS côté serveur. Trois défis de 12 s
-    // maximum restent sous les 60 s de vie du nonce avec la démonstration incluse.
+    // maximum restent sous les 120 s de vie du nonce avec la démonstration incluse.
     this.DUREE_MAX_DEFI_MS = 12000; // délai accordé pour exécuter un défi
     // Marge de sécurité : la dernière détection peut dépasser l'échéance de
     // quelques dizaines de ms. Le serveur refuse un défi de plus de 12 s.

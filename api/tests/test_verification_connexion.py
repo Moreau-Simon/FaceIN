@@ -142,6 +142,53 @@ class TestBasculementNonce(unittest.TestCase):
 
         demande_nonce.assert_called_once_with(utilisateur_id="alice", service_cible=PARTENAIRE)
 
+    def _verifier_avec_erreur_grpc(self, code):
+        """verify_on_nodes quand chaque VerifierPreuve lève une RpcError de ce code."""
+        import grpc
+
+        class ErreurRpc(grpc.RpcError):
+            def code(self):
+                return code
+
+        appels = []
+        stub = Mock()
+
+        def verifier(*_a, **_k):
+            appels.append("appel")
+            raise ErreurRpc()
+
+        stub.VerifierPreuve.side_effect = verifier
+        with patch.object(grpc_bridge, "_creer_canal", return_value=object()), patch.object(
+            grpc_bridge,
+            "verification_pb2_grpc",
+            SimpleNamespace(VerificationServiceStub=Mock(return_value=stub)),
+        ):
+            res = grpc_bridge.verify_on_nodes(
+                "alice", "{}", NONCE, nodes=NOEUDS, public_signals=_signaux()
+            )
+        return res, appels
+
+    def test_delai_depasse_sur_le_coordinateur_sans_basculement(self):
+        # Le coordinateur a pu consommer le nonce : basculer donnerait un faux
+        # « nonce invalide ». Le refus est définitif et explicite.
+        import grpc
+
+        res, appels = self._verifier_avec_erreur_grpc(grpc.StatusCode.DEADLINE_EXCEEDED)
+        self.assertFalse(res["consensus"])
+        self.assertEqual(res["reason"], grpc_bridge.RAISON_DELAI_DEPASSE)
+        self.assertEqual(len(appels), 1)
+
+    def test_noeud_injoignable_declenche_le_basculement(self):
+        import grpc
+
+        res, appels = self._verifier_avec_erreur_grpc(grpc.StatusCode.UNAVAILABLE)
+        self.assertFalse(res["consensus"])
+        self.assertEqual(len(appels), len(NOEUDS))
+
+    def test_delai_de_verification_superieur_a_snarkjs(self):
+        # snarkjs dispose de 10 s côté nœud, plus le vote des pairs.
+        self.assertGreater(grpc_bridge.TIMEOUT_VERIFICATION_SECONDES, 10)
+
 
 class TestRouteNonceService(unittest.TestCase):
     def setUp(self):

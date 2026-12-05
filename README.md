@@ -27,15 +27,17 @@ le réseau reçoit une preuve, pas l’image du visage ni son vecteur biométriq
    docker compose up --build
    ```
 
-Seul NGINX est publié (HTTPS sur `localhost`) ; ses certificats doivent être
+Seul NGINX est publié (HTTPS sur `localhost`, ports 443 et 8443) ; ses certificats doivent être
 créés au préalable (voir [`nginx/README.md`](nginx/README.md)). `.env` doit
-définir au moins `POSTGRES_PASSWORD` et `FACEIN_CHALLENGE_SECRET`, sans quoi
+définir au moins `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `JWT_SECRET_KEY` et
+`FACEIN_CHALLENGE_SECRET`, sans quoi
 Docker Compose refuse de démarrer.
 
 Accès locaux :
 
 - Pop-up FaceIN : <https://localhost/popup/>
-- Site partenaire de démonstration (NovaPay) : <https://localhost/demo/>
+- Site partenaire de démonstration (NovaPay) : <https://localhost:8443/demo/>
+  (origine distincte de la pop-up : la démo ne peut pas lire ses données locales)
 - Backoffice : <https://localhost/backoffice/>
 - API : <https://localhost/api/health>
 

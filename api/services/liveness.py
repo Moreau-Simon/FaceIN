@@ -70,10 +70,10 @@ ANTI_SPOOF_PROFONDEUR_MIN_YAW = 0.20
 SERVICE_CIBLE = "FaceIn-Gateway"
 
 # Bornes de plausibilité temporelle (alignées sur client_api/js/liveness.js).
-# Trois défis de 12 s maximum laissent une marge dans les 60 s de vie du nonce.
+# Trois défis de 12 s maximum laissent une marge dans les 120 s de vie du nonce.
 DUREE_MIN_DEFI_MS = 150        # un défi réel prend au moins quelques images
 DUREE_MAX_DEFI_MS = 12_000     # DUREE_MAX_DEFI_MS du frontend
-DUREE_MAX_SEQUENCE_MS = 60_000  # durée de vie d'un nonce
+DUREE_MAX_SEQUENCE_MS = 120_000  # durée de vie d'un nonce (DUREE_NONCE_SECONDES du nœud)
 TAILLE_MAX_RAPPORT = 16         # nombre maximal d'entrées acceptées
 
 DOMAINE_DERIVATION = "FaceIN-liveness-derivation-v1"

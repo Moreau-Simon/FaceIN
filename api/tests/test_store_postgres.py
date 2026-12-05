@@ -462,6 +462,33 @@ class TestStorePostgresIntegration(unittest.TestCase):
                 cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
             neuf.close()
 
+    def test_postgres_origines_demo_migrees_vers_8443(self):
+        # Volume créé quand la démo partageait l'origine de la pop-up.
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "UPDATE partenaires SET origines = %s WHERE identifiant = 'novapay-demo';",
+                (store.ORIGINES_DEMO_AVANT_8443,),
+            )
+        neuf = store.PostgresStore(self.db_url)
+        try:
+            origines = neuf.get_partenaire("novapay-demo")["origines"]
+            self.assertIn("https://localhost:8443", origines)
+            self.assertNotIn("https://localhost", origines)
+
+            # Une liste modifiée depuis le backoffice n'est jamais remplacée.
+            neuf.save_partenaire("novapay-demo", "NovaPay", ["https://nova.example"])
+            autre = store.PostgresStore(self.db_url)
+            try:
+                self.assertEqual(
+                    autre.get_partenaire("novapay-demo")["origines"], ["https://nova.example"]
+                )
+            finally:
+                autre.close()
+        finally:
+            with self.pg.get_cursor() as cur:
+                cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+            neuf.close()
+
     def test_postgres_partenaire_demo_jamais_recree_en_production(self):
         with self.pg.get_cursor() as cur:
             cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")

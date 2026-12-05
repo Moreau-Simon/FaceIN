@@ -53,9 +53,11 @@ class StorageManager {
      * @param {string} userId - Identifiant pseudo de l'utilisateur
      * @param {Float32Array|Float64Array|number[]} vector - Vecteur 128D de référence
      * @param {{email?: string}} [profil] - Données de contact locales ; l'e-mail est aussi transmis à l'API à l'inscription, le vecteur reste local
+     * @param {{remplacer?: boolean}} [options] - remplacer=false (défaut) : refuse
+     *   d'écraser le vecteur d'un compte déjà présent sur cet appareil.
      * @returns {Promise<boolean>} Résout à true si la sauvegarde a réussi
      */
-    async saveVector(userId, vector, profil = {}) {
+    async saveVector(userId, vector, profil = {}, { remplacer = false } = {}) {
         const db = await this.init();
 
         return new Promise((resolve, reject) => {
@@ -83,13 +85,20 @@ class StorageManager {
             const email = String(profil.email ?? '').trim().toLowerCase();
             if (email) record.email = email;
 
-            const request = store.put(record);
+            // add() échoue (ConstraintError) si l'identifiant existe déjà : le
+            // vecteur d'un autre compte local n'est jamais écrasé par erreur.
+            const request = remplacer ? store.put(record) : store.add(record);
 
             request.onsuccess = () => {
                 resolve(true);
             };
 
             request.onerror = (event) => {
+                event.preventDefault();
+                if (event.target.error?.name === 'ConstraintError') {
+                    reject(new Error("Un compte avec cet identifiant existe déjà sur cet appareil."));
+                    return;
+                }
                 reject(new Error(`Erreur lors de la sauvegarde du vecteur: ${event.target.error?.message || event.target.error}`));
             };
         });

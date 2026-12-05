@@ -222,12 +222,12 @@ CREATE TABLE IF NOT EXISTS partenaires (
 );
 
 -- Site de démonstration (partner-demo/), servi par NGINX sur
--- https://localhost/demo/ ; les origines http:// servent à server.py (port
+-- https://localhost:8443/demo/ (origine distincte de la pop-up) ; les origines http:// servent à server.py (port
 -- 3001) ou à une API lancée seule (port 8000). À retirer en production.
 -- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
 INSERT INTO partenaires (identifiant, nom, origines)
 VALUES ('novapay-demo', 'NovaPay (démonstration)',
-        ARRAY['https://localhost', 'https://127.0.0.1',
+        ARRAY['https://localhost:8443', 'https://127.0.0.1:8443',
               'http://localhost:3001', 'http://127.0.0.1:3001',
               'http://localhost:8000', 'http://127.0.0.1:8000'])
 ON CONFLICT (identifiant) DO NOTHING;
@@ -266,4 +266,10 @@ ON CONFLICT (version) DO NOTHING;
 -- les volumes existants.
 INSERT INTO schema_migrations (version, description)
 VALUES ('006_role_applicatif', 'Rôle applicatif sans privilège d''administration pour l''API')
+ON CONFLICT (version) DO NOTHING;
+
+-- Démo partenaire sur une origine distincte de la pop-up (https://localhost:8443) ;
+-- database/migrations/05_origines_demo_8443.sql migre les volumes existants.
+INSERT INTO schema_migrations (version, description)
+VALUES ('007_origines_demo_8443', 'Démo partenaire sur une origine distincte de la pop-up')
 ON CONFLICT (version) DO NOTHING;
