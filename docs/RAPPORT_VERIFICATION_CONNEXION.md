@@ -187,7 +187,7 @@ Le coordinateur exécute d'abord sa propre vérification snarkjs (`validation.py
 
 ### C4 — Les pairs ne vérifient pas la fraîcheur (moyenne, non corrigé)
 
-Seul le coordinateur connaît le nonce. Un pair qui reçoit `DemanderVote` vérifie la preuve et sa liaison au nonce indiqué, mais pas que ce nonce a été émis, qu'il est récent ou qu'il n'a pas déjà servi. Le champ `timestamp` n'est pas contrôlé (et son unité diffère : secondes dans `grpc_bridge.py:192`, millisecondes dans `client_verification.py:86`).
+Seul le coordinateur connaît le nonce. Un pair qui reçoit `DemanderVote` vérifie la preuve et sa liaison au nonce indiqué, mais pas que ce nonce a été émis, qu'il est récent ou qu'il n'a pas déjà servi. Le champ `timestamp` n'est pas contrôlé (et son unité diffère : secondes dans `grpc_bridge.py:192`, millisecondes dans l'ancien `client_verification.py`, retiré depuis).
 
 Conséquence : un coordinateur compromis peut rejouer une ancienne preuve et obtenir le vote d'un pair honnête, donc atteindre 2/3. Le consensus ne protège pas contre le rejeu par un nœud malveillant.
 
@@ -237,7 +237,6 @@ Une connexion lance la même vérification Groth16 quatre fois : pré-filtre API
 | `api/services/grpc_bridge.py` | service transmis à `DemanderNonce` et `VerifierPreuve`, basculement sur nonce inconnu, `GRPC_VERIFY_TIMEOUT_SECONDS` |
 | `nodes/node/verification/nonces.py` | égalité stricte du service, docstring corrigée |
 | `nodes/node/network/server.py` | constante `RAISON_NONCE_INVALIDE`, docstring corrigée |
-| `nodes/node/client_verification.py` | le client de démonstration envoie le service dès la demande de nonce |
 | `client_api/` | popup liée au site partenaire, jeton transmis aux seules origines déclarées |
 | `partner-demo/` | vraie popup, filtrage de l'origine des messages, vérification du jeton par l'API |
 | `frontend/` | plus de `postMessage` vers `"*"`, page « Intégrer » à jour |

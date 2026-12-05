@@ -5,7 +5,7 @@
 const CONFIG = {
   // Version du client : elle est journalisée au démarrage pour distinguer
   // une ancienne copie mise en cache d'une version à jour (Safari notamment).
-  BUILD: "2026.12.05-03",
+  BUILD: "2026.12.05-04",
 
   // Version du texte de consentement de l'inscription (case « J'accepte… »).
   // À changer avec ce texte ; doit rester connue de l'API (models.py).
@@ -45,11 +45,6 @@ const CONFIG = {
   // Durée de la démonstration du geste, affichée en grand au centre de la
   // caméra avant de rejoindre la pastille (une fois par défi).
   GLYPH_DEMO_MS: 1800,
-
-  // L'inscription exécute elle aussi trois défis localement (contrôle de
-  // qualité anti-photo). La vérification serveur reste celle de /authenticate.
-  // Mettre à false uniquement pour un environnement de test sans webcam.
-  LIVENESS_ON_REGISTER: true,
 
   // Les origines autorisées à recevoir le jeton ne sont pas fixées ici : elles
   // sont déclarées par chaque site partenaire auprès de l'API

@@ -204,16 +204,11 @@ CREATE TABLE IF NOT EXISTS partenaires (
     date_creation TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Site de démonstration (partner-demo/), servi par NGINX sur
--- https://localhost:8443/demo/ (origine distincte de la pop-up) ; les origines http:// servent à server.py (port
--- 3001) ou à une API lancée seule (port 8000). À retirer en production.
--- Les partenaires se gèrent ensuite par l'API admin (/api/admin/partners).
-INSERT INTO partenaires (identifiant, nom, origines)
-VALUES ('novapay-demo', 'NovaPay (démonstration)',
-        ARRAY['https://localhost:8443', 'https://127.0.0.1:8443',
-              'http://localhost:3001', 'http://127.0.0.1:3001',
-              'http://localhost:8000', 'http://127.0.0.1:8000'])
-ON CONFLICT (identifiant) DO NOTHING;
+-- Aucun partenaire n'est inséré ici : ce script s'exécute aussi en production.
+-- Le site de démonstration novapay-demo (partner-demo/, https://localhost:8443/demo/)
+-- est déclaré par l'API au démarrage, uniquement hors production
+-- (PARTENAIRES_PAR_DEFAUT dans api/services/store.py). Les partenaires réels se
+-- gèrent par l'API admin (/api/admin/partners).
 
 -- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma

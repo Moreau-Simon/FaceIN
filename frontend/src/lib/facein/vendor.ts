@@ -13,6 +13,12 @@ type FaceApiDetectionChain = {
   };
 };
 
+type FaceApiAllDetectionsChain = {
+  withFaceLandmarks(): {
+    withFaceDescriptors(): Promise<FaceApiResult[]>;
+  };
+};
+
 export type FaceApi = {
   nets: {
     ssdMobilenetv1: { loadFromUri(uri: string): Promise<void> };
@@ -21,6 +27,7 @@ export type FaceApi = {
   };
   SsdMobilenetv1Options: new (options: FaceApiDetectionOptions) => unknown;
   detectSingleFace(video: HTMLVideoElement, options: unknown): FaceApiDetectionChain;
+  detectAllFaces(video: HTMLVideoElement, options: unknown): FaceApiAllDetectionsChain;
 };
 
 export type MediaPipeLandmark = { x: number; y: number; z: number };

@@ -6,7 +6,7 @@ import { RibbonArtwork } from "../../components/visuals/Artwork";
 import { FaceScanner, type MeshFrameRef, type ScannerState } from "../../components/auth/FaceScanner";
 import { closeCamera, describeCameraError, loadFaceModels, openCamera } from "../../lib/facein/camera";
 import { FACEIN_SPACE, getPartnerContext, recordConnection } from "../../lib/facein/connections";
-import { authenticateFlow, registerFlow, validateUserId, type FlowStep } from "../../lib/facein/flows";
+import { authenticateFlow, registerFlow, validateEmail, validateUserId, type FlowStep } from "../../lib/facein/flows";
 import { createSession } from "../../lib/facein/session";
 import { warmUpZkp } from "../../lib/facein/zkp";
 
@@ -15,6 +15,8 @@ type Stage = "form" | "scan" | "done";
 type LogEntry = { id: number; time: string; message: string; level: "info" | "success" | "warn" | "error" };
 
 const STEP_LABELS: Record<FlowStep, string> = {
+  prepare: "Réception des défis de présence…",
+  passkey: "Confirmez avec la passkey de cet appareil…",
   capture: "Lecture de votre visage…",
   "vault-save": "Enregistrement dans le coffre de cet appareil…",
   commitment: "Calcul de votre empreinte cryptographique…",
@@ -27,8 +29,8 @@ const STEP_LABELS: Record<FlowStep, string> = {
 };
 
 const STEP_PROGRESS: Record<Mode, Partial<Record<FlowStep, number>>> = {
-  register: { capture: 20, "vault-save": 45, commitment: 70, register: 90 },
-  login: { "vault-read": 5, nonce: 12, liveness: 18, capture: 70, proof: 82, verify: 92 },
+  register: { prepare: 5, liveness: 15, capture: 68, passkey: 75, commitment: 82, register: 90, "vault-save": 96 },
+  login: { "vault-read": 5, nonce: 10, passkey: 14, liveness: 18, capture: 70, proof: 82, verify: 92 },
 };
 
 const VERIFICATION_STEPS: FlowStep[] = ["liveness", "capture", "proof", "verify"];
@@ -44,6 +46,7 @@ export function ConnectionPage() {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [stage, setStage] = useState<Stage>("form");
   const [userId, setUserId] = useState("");
+  const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [scanner, setScanner] = useState<ScannerState>({ kind: "off" });
@@ -144,7 +147,7 @@ export function ConnectionPage() {
 
   function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const problem = validateUserId(userId);
+    const problem = validateUserId(userId) ?? (mode === "register" ? validateEmail(email) : null);
     if (problem) {
       setFormError(problem);
       return;
@@ -204,7 +207,7 @@ export function ConnectionPage() {
 
     try {
       if (mode === "register") {
-        await registerFlow(id, video, handlers, consent);
+        await registerFlow(id, email, video, handlers, consent);
         setProgress(100);
         setScanner({ kind: "success", label: "Votre visage est enregistré" });
         window.setTimeout(() => {
@@ -353,6 +356,22 @@ export function ConnectionPage() {
                   />
                   <small id="username-help">3 à 24 caractères : lettres, chiffres, tiret ou tiret bas.</small>
                 </label>
+                {mode === "register" && (
+                  <label className="field">
+                    <span>Adresse e-mail</span>
+                    <input
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      spellCheck={false}
+                      placeholder="ex. manon@exemple.fr"
+                      value={email}
+                      aria-describedby="email-help"
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                    <small id="email-help">Rattachée à votre compte. Une passkey de cet appareil vous sera aussi demandée.</small>
+                  </label>
+                )}
                 <label className="checkbox">
                   <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
                   <span>

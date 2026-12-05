@@ -95,29 +95,13 @@ les nonces inconnus et les consommations concurrentes. Les tests de
 libres et vérifie que le parcours atteint le quorum de deux nœuds lorsque le
 troisième est arrêté.
 
-## Client manuel avec Docker Compose
+## Parcours complet
 
-Après `docker compose up --build`, lancez depuis la racine :
-
-```bash
-docker compose exec -T api python - --utilisateur-id demo --preuve preuve-de-test < nodes/node/client_verification.py
-```
-
-`DemanderNonce` et `VerifierPreuve` sont réservés à l'identité `api-gateway`
-(section 7) : le client tourne donc dans le conteneur de l'API, qui possède ce
-certificat et le code gRPC généré. Lancé depuis un nœud, il reçoit
-`PERMISSION_DENIED`. Le client utilise le mTLS configuré dans le conteneur
-(`TLS_CA_CERT`, `TLS_CERT` et `TLS_KEY`) et se connecte à `node-a:50051`, nom
-correspondant au SAN du certificat. Ne remplacez pas cette adresse par `localhost` : le
-certificat du nœud ne couvre pas ce nom.
-
-`--preuve preuve-de-test` est uniquement une valeur fictive : le mock actuel
-l'accepte parce qu'elle n'est pas vide. N'utilisez pas ce client, le mock ou
-le token actuel pour protéger un service réel. Pour joindre un autre nœud ou
-utiliser d'autres valeurs, fournissez `--address`, `--utilisateur-id`,
-`--preuve` et éventuellement `--service-cible`.
-L'option `--insecure` ne doit être utilisée que pour un test où le serveur a
-explicitement désactivé TLS.
+Le parcours réel (nonce, défis, passkey, preuve Groth16, consensus) se teste de
+bout en bout avec `scripts/e2e_authentication.py`, lancé sur la pile Docker
+(voir la CI, job « Docker — stack complète »). L'ancien client manuel
+`client_verification.py`, qui envoyait une preuve non ZKP, a été retiré
+(audit Q3).
 
 ## Config partagée
 

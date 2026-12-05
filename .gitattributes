@@ -19,3 +19,10 @@ Makefile        text eol=lf
 # Bibliothèques tierces de la pop-up : octets figés (empreintes SRI et
 # SHA384SUMS). Aucune conversion de fin de ligne, pas de diff texte.
 client_api/vendor/** -text -diff
+
+# Artefacts du circuit : octets exacts (jamais de conversion de fin de ligne),
+# sinon leurs empreintes publiées dans client_api/circuit/SHA256SUMS changent.
+client_api/circuit/distance.*          -text -diff
+client_api/circuit/SHA256SUMS          -text
+frontend/public/facein/circuit/*       -text -diff
+nodes/shared/verification_key.json     -text

@@ -1,11 +1,30 @@
+/**
+ * Coffre local : base FaceInDB version 2, même format que la pop-up
+ * (client_api/js/storage.js). Le modèle facial n'y est jamais en clair :
+ *  - vectors : {userId, format: 2, protection, chiffre, prfSel?, credentialId?, email?} ;
+ *  - cles : clés AES non extractibles des comptes protégés par "cle-locale".
+ * Un enregistrement de la version 1 (vecteur en clair) est signalé obsolète.
+ */
+import type { ModeleChiffre, Octets } from "./template-crypto";
+
+export type Protection = "prf" | "cle-locale";
+
 export type FaceRecord = {
   userId: string;
-  vector: Float64Array;
+  format?: number;
+  protection?: Protection;
+  chiffre?: ModeleChiffre;
+  prfSel?: Octets;
+  credentialId?: string;
+  email?: string;
   dateEnregistrement: string;
+  obsolete?: boolean;
 };
 
 const DATABASE = "FaceInDB";
+const VERSION = 2;
 const STORE = "vectors";
+const STORE_CLES = "cles";
 let databasePromise: Promise<IDBDatabase> | null = null;
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -13,10 +32,11 @@ function openDatabase(): Promise<IDBDatabase> {
   if (!("indexedDB" in window)) return Promise.reject(new Error("Le stockage local sécurisé n’est pas disponible dans ce navigateur."));
 
   databasePromise = new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE, 1);
+    const opening = indexedDB.open(DATABASE, VERSION);
     opening.onupgradeneeded = () => {
       const database = opening.result;
       if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: "userId" });
+      if (!database.objectStoreNames.contains(STORE_CLES)) database.createObjectStore(STORE_CLES, { keyPath: "userId" });
     };
     opening.onsuccess = () => {
       const database = opening.result;
@@ -41,23 +61,39 @@ function validUserId(userId: string): string {
   return id;
 }
 
-export async function saveVector(userId: string, vector: Float32Array | Float64Array | number[]) {
+/** Enregistre le modèle chiffré ; refuse d'écraser un compte local existant. */
+export async function saveModele(
+  userId: string,
+  modele: { protection: Protection; chiffre: ModeleChiffre; prfSel?: Octets; credentialId?: string; email?: string },
+  cleLocale: CryptoKey | null,
+): Promise<void> {
   const id = validUserId(userId);
-  if (vector.length !== 128 || Array.from(vector).some((value) => !Number.isFinite(value))) {
-    throw new Error("Le descripteur facial local doit contenir 128 valeurs finies.");
-  }
+  if (modele.protection === "cle-locale" && !cleLocale) throw new Error("Clé locale manquante pour le modèle facial.");
   const database = await openDatabase();
   const record: FaceRecord = {
     userId: id,
-    vector: new Float64Array(vector),
+    format: 2,
+    protection: modele.protection,
+    chiffre: modele.chiffre,
     dateEnregistrement: new Date().toISOString(),
   };
+  if (modele.prfSel) record.prfSel = modele.prfSel;
+  if (modele.credentialId) record.credentialId = modele.credentialId;
+  const email = (modele.email ?? "").trim().toLowerCase();
+  if (email) record.email = email;
+
   await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE, "readwrite");
-    transaction.objectStore(STORE).put(record);
+    const stores = cleLocale ? [STORE, STORE_CLES] : [STORE];
+    const transaction = database.transaction(stores, "readwrite");
+    transaction.objectStore(STORE).add(record);
+    if (cleLocale) transaction.objectStore(STORE_CLES).put({ userId: id, cle: cleLocale });
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(new Error(`Impossible de sauvegarder le coffre local : ${transaction.error?.message ?? "erreur IndexedDB"}.`));
-    transaction.onabort = () => reject(new Error("La sauvegarde du coffre local a été annulée."));
+    transaction.onerror = transaction.onabort = () => {
+      const erreur = transaction.error;
+      reject(new Error(erreur?.name === "ConstraintError"
+        ? "Un compte avec cet identifiant existe déjà sur cet appareil."
+        : `Impossible de sauvegarder le coffre local : ${erreur?.message ?? "erreur IndexedDB"}.`));
+    };
   });
 }
 
@@ -68,25 +104,31 @@ export async function getRecord(userId: string): Promise<FaceRecord | null> {
     const request = database.transaction(STORE, "readonly").objectStore(STORE).get(id);
     request.onsuccess = () => {
       const record = request.result as FaceRecord | undefined;
-      if (!record || !record.vector) return resolve(null);
-      const vector = record.vector instanceof Float64Array ? record.vector : new Float64Array(record.vector);
-      if (vector.length !== 128) return reject(new Error("Le descripteur du coffre local est invalide."));
-      resolve({ ...record, vector });
+      if (!record) return resolve(null);
+      resolve(record.format === 2 ? record : { ...record, obsolete: true });
     };
     request.onerror = () => reject(new Error(`Impossible de lire le coffre local : ${request.error?.message ?? "erreur IndexedDB"}.`));
   });
 }
 
-export async function getVector(userId: string): Promise<Float64Array | null> {
-  return (await getRecord(userId))?.vector ?? null;
+export async function getCleLocale(userId: string): Promise<CryptoKey | null> {
+  const id = validUserId(userId);
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(STORE_CLES, "readonly").objectStore(STORE_CLES).get(id);
+    request.onsuccess = () => resolve((request.result as { cle?: CryptoKey } | undefined)?.cle ?? null);
+    request.onerror = () => reject(new Error(`Impossible de lire la clé locale : ${request.error?.message ?? "erreur IndexedDB"}.`));
+  });
 }
 
-export async function deleteVector(userId: string): Promise<void> {
+/** Efface le modèle et la clé locale d'un compte. */
+export async function deleteRecord(userId: string): Promise<void> {
   const id = validUserId(userId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE, "readwrite");
+    const transaction = database.transaction([STORE, STORE_CLES], "readwrite");
     transaction.objectStore(STORE).delete(id);
+    transaction.objectStore(STORE_CLES).delete(id);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(new Error(`Impossible d’effacer le coffre local : ${transaction.error?.message ?? "erreur IndexedDB"}.`));
     transaction.onabort = () => reject(new Error("L’effacement du coffre local a été annulé."));

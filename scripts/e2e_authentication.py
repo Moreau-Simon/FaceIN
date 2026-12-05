@@ -4,16 +4,20 @@ Test de bout en bout du parcours d'authentification FaceIN sur une stack réelle
 
 Parcours vérifié :
   1. /api/health : stockage, vérificateur ZKP et quorum disponibles
-  2. /api/register : inscription d'un engagement Poseidon
-  3. /api/nonce : nonce émis par un nœud + défis de vie
+  2. /api/inscription/preparer puis /api/register : défis de vie imposés par le
+     serveur, passkey (authentificateur logiciel, vraie attestation ES256) et
+     engagement Poseidon salé
+  3. /api/nonce : nonce émis par un nœud + défis de vie + challenge de passkey
   4. Preuve Groth16 réelle liée au nonce (snarkjs + WASM/zkey du circuit)
-  5. /api/authenticate : consensus des nœuds et émission d'un JWT
+  5. /api/authenticate : assertion de passkey, consensus des nœuds et JWT
   6. Site partenaire : nonce, défis et jeton liés au site, vérification du jeton
      par le site (POST /api/jetons/verifier)
 Puis les refus attendus :
   - même requête rejouée (nonce déjà consommé)
   - ancienne preuve présentée avec un nouveau nonce
   - authentification sans rapport de défis de vie
+  - authentification sans passkey
+  - inscription sans passkey ou sans défis de vie
   - seconde inscription du même identifiant (409)
 
 Le rapport de défis est construit à partir de la réponse de /api/nonce, comme le
@@ -27,7 +31,8 @@ Usage :
         --zkey circuits/build/distance.zkey
 
 Prérequis : Node.js, snarkjs (circuits/node_modules/.bin) et circomlibjs
-(cd circuits && npm ci). Code retour 0 si tout est conforme, 1 sinon.
+(cd circuits && npm ci) ; pip install cryptography cbor2 pour la passkey
+logicielle. Code retour 0 si tout est conforme, 1 sinon.
 """
 
 import argparse
@@ -42,6 +47,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+from passkey_logicielle import PasskeyLogicielle
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GENERATEUR = os.path.join(ROOT_DIR, "circuits", "test", "generate_test_input.js")
@@ -123,6 +130,7 @@ def prouver(dossier: str, wasm: str, zkey: str):
 
 
 def rapport_defis(reponse_nonce: dict) -> dict:
+    """Rapport de défis construit depuis /nonce ou /inscription/preparer (même format)."""
     debut = int(time.time() * 1000)
     return {
         "expires_at": reponse_nonce["expires_at"],
@@ -145,6 +153,10 @@ def main() -> int:
     parser.add_argument("--wasm", required=True)
     parser.add_argument("--zkey", required=True)
     parser.add_argument("--attente", type=int, default=120, help="délai max de disponibilité (s)")
+    parser.add_argument(
+        "--origine", default="https://localhost",
+        help="origine de la pop-up déclarée dans WEBAUTHN_ORIGINS (clientDataJSON des passkeys)",
+    )
     parser.add_argument(
         "--cafile",
         help="certificat PEM à approuver pour HTTPS (ex. certificat auto-signé de test de NGINX)",
@@ -180,16 +192,35 @@ def main() -> int:
         os.makedirs(s2)
 
         print("2. Inscription")
-        code, rep = appel("GET", f"{api}/nonce/{utilisateur}")
-        verifier(code == 200, "nonce de préparation", f"HTTP {code}")
-        entrees = generer_entrees(s1, rep["nonce"])  # crée aussi vecteurs.json
+        code, prep = appel("POST", f"{api}/inscription/preparer", {"user_id": utilisateur})
+        verifier(code == 200 and len(prep.get("defis", [])) > 0, "défis et passkey d'inscription émis",
+                 f"HTTP {code}")
+        if echecs:
+            return 1
+        passkey = PasskeyLogicielle(prep["passkey"]["options"]["rp"]["id"], args.origine)
+        entrees = generer_entrees(s1, prep["nonce"])  # crée aussi vecteurs.json (vecteur + sel)
         inscription = {
             "user_id": utilisateur,
             "email": f"{utilisateur}@example.com",
             "commitment": entrees["engagementAttendu"],
             # Consentement explicite exigé par l'API (RGPD, article 9)
             "consentement": True,
+            "nonce_inscription": prep["nonce"],
+            "liveness": rapport_defis(prep),
+            "passkey": {
+                "credential": passkey.creer(prep["passkey"]["options"]),
+                "challenge": prep["passkey"]["challenge"],
+                "expires_at": prep["passkey"]["expires_at"],
+                "jeton": prep["passkey"]["jeton"],
+            },
         }
+        sans_passkey = dict(inscription, passkey=None)
+        code, _ = appel("POST", f"{api}/register", sans_passkey)
+        verifier(code == 400, "inscription sans passkey refusée (400)", f"HTTP {code}")
+        sans_defis = dict(inscription, liveness=None)
+        code, _ = appel("POST", f"{api}/register", sans_defis)
+        verifier(code == 400, "inscription sans défis de vie refusée (400)", f"HTTP {code}")
+
         code, rep = appel("POST", f"{api}/register", inscription)
         verifier(code == 200 and rep.get("success") is True, "inscription acceptée", f"HTTP {code} {rep}")
         code, _ = appel("POST", f"{api}/register", inscription)
@@ -203,6 +234,7 @@ def main() -> int:
         requete1 = {
             "user_id": utilisateur, "proof": preuve1, "public_signals": signaux1,
             "nonce": nonce1["nonce"], "liveness": rapport_defis(nonce1),
+            "webauthn": passkey.signer(nonce1["webauthn"]["challenge"]),
         }
         code, rep = appel("POST", f"{api}/authenticate", requete1)
         verifier(code == 200 and rep.get("authenticated") is True and bool(rep.get("token")),
@@ -214,7 +246,8 @@ def main() -> int:
         verifier(rep.get("authenticated") is False, "rejeu de la même requête refusé", str(rep))
 
         code, nonce2 = appel("GET", f"{api}/nonce/{utilisateur}")
-        rejeu = dict(requete1, nonce=nonce2["nonce"], liveness=rapport_defis(nonce2))
+        rejeu = dict(requete1, nonce=nonce2["nonce"], liveness=rapport_defis(nonce2),
+                     webauthn=passkey.signer(nonce2["webauthn"]["challenge"]))
         code, rep = appel("POST", f"{api}/authenticate", rejeu)
         verifier(rep.get("authenticated") is False, "ancienne preuve avec un nouveau nonce refusée", str(rep))
 
@@ -223,11 +256,20 @@ def main() -> int:
         preuve3, signaux3 = prouver(s2, args.wasm, args.zkey)
         code, rep = appel("POST", f"{api}/authenticate", {
             "user_id": utilisateur, "proof": preuve3, "public_signals": signaux3, "nonce": nonce3["nonce"],
+            "webauthn": passkey.signer(nonce3["webauthn"]["challenge"]),
         })
         # Refus générique : l'API ne révèle pas quel contrôle de présence a échoué
         verifier(rep.get("authenticated") is False
                  and "présence" in str(rep.get("raison_refus", "")),
                  "authentification sans rapport de défis refusée", str(rep))
+        # Le nonce n'a pas été consommé (refus avant les nœuds) : on le réutilise.
+        code, rep = appel("POST", f"{api}/authenticate", {
+            "user_id": utilisateur, "proof": preuve3, "public_signals": signaux3, "nonce": nonce3["nonce"],
+            "liveness": rapport_defis(nonce3),
+        })
+        verifier(rep.get("authenticated") is False
+                 and "présence" in str(rep.get("raison_refus", "")),
+                 "authentification sans passkey refusée", str(rep))
 
         print("5. Connexion pour un site partenaire")
         s3 = os.path.join(tmp, "s3")
@@ -244,6 +286,7 @@ def main() -> int:
         requete4 = {
             "user_id": utilisateur, "proof": preuve4, "public_signals": signaux4,
             "nonce": nonce4["nonce"], "liveness": rapport_defis(nonce4),
+            "webauthn": passkey.signer(nonce4["webauthn"]["challenge"]),
         }
         code, rep = appel("POST", f"{api}/authenticate", requete4)
         verifier(rep.get("authenticated") is False,

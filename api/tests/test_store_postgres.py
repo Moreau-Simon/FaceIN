@@ -31,6 +31,11 @@ class TestStorePostgresUnit(unittest.TestCase):
     """Tests unitaires du backend PostgresStore avec pool simulé."""
 
     def setUp(self):
+        # Pool simulé : la validation SELECT 1 des connexions (R11) est testée
+        # sur une vraie base ; ici, seules les requêtes métier sont comptées.
+        validation = patch.object(store.PostgresStore, "_connexion_valide", lambda pg: pg._pool.getconn())
+        validation.start()
+        self.addCleanup(validation.stop)
         # Assure un état propre
         store.reset_store()
 
@@ -62,12 +67,17 @@ class TestStorePostgresUnit(unittest.TestCase):
                 minconn=2,
                 maxconn=20,
                 dsn="postgresql://test:test@localhost:5432/testdb",
+                connect_timeout=5,
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=3,
             )
             self.assertEqual(instance._pool, mock_threaded_pool)
 
     def test_postgres_store_ping_success(self):
         """Vérifie que ping() renvoie True lorsque la DB répond."""
-        mock_conn = MagicMock()
+        mock_conn = MagicMock(closed=0)
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = (1,)
         mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
@@ -81,7 +91,7 @@ class TestStorePostgresUnit(unittest.TestCase):
             inst = store.PostgresStore()
             self.assertTrue(inst.ping())
             mock_cursor.execute.assert_called_with("SELECT 1;")
-            mock_pool.putconn.assert_called_with(mock_conn)
+            mock_pool.putconn.assert_called_with(mock_conn, close=False)
 
     def test_postgres_store_registration_inserts_normalized_email(self):
         mock_conn = MagicMock()
@@ -299,6 +309,19 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.pg.set_service_authorization("pg_alice", "facein-web", "revoque")
         self.assertFalse(self.pg.is_service_authorized("pg_alice", "facein-web"))
 
+    def test_postgres_connexion_morte_remplacee_par_le_pool(self):
+        """Après une bascule, une connexion coupée du pool est remplacée (R11)."""
+        conn = self.pg._pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_backend_pid();")
+            pid = cur.fetchone()[0]
+        conn.rollback()
+        with self.pg.get_cursor() as cur:  # coupe la connexion depuis une autre
+            cur.execute("SELECT pg_terminate_backend(%s);", (pid,))
+        self.pg._pool.putconn(conn)  # remise dans le pool, morte
+        for _ in range(4):  # toutes les connexions du pool passent par la validation
+            self.assertTrue(self.pg.ping())
+
     def test_postgres_creation_utilisateur_en_double_refusee(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_bob", "111"))
         self.assertFalse(self.pg.create_user_with_engagement("pg_bob", "222"))
@@ -408,6 +431,17 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.assertTrue(self.pg.update_webauthn_sign_count("cred-1", 0, 5))
         self.assertFalse(self.pg.update_webauthn_sign_count("cred-1", 0, 6))  # valeur périmée
         self.assertEqual(self.pg.get_webauthn_credentials("pg_henri")[0]["sign_count"], 5)
+
+    def test_postgres_inscription_avec_passkey_atomique(self):
+        """Compte, engagement et passkey sont créés ensemble, ou pas du tout (C1)."""
+        passkey = {"credential_id": "cred-insc", "public_key": b"", "sign_count": 0, "transports": ["internal"]}
+        self.assertTrue(self.pg.create_user_with_engagement("pg_ines", "41", passkey=passkey))
+        self.assertEqual([c["credential_id"] for c in self.pg.get_webauthn_credentials("pg_ines")], ["cred-insc"])
+        # La même passkey présentée pour un autre compte : tout est annulé
+        self.assertFalse(self.pg.create_user_with_engagement("pg_jules", "42", passkey=passkey))
+        self.assertFalse(self.pg.user_exists("pg_jules"))
+        self.assertIsNone(self.pg.get_engagement("pg_jules"))
+        self.assertEqual(len(self.pg.get_webauthn_credentials("pg_ines")), 1)
 
     def test_postgres_passkeys_utilisations_concurrentes_une_seule_reussit(self):
         self.pg.save_engagement("pg_iris", "1")
@@ -571,6 +605,30 @@ class TestStorePostgresIntegration(unittest.TestCase):
                 self.assertIsNone(prod.get_partenaire("novapay-demo"))
             finally:
                 prod.close()
+
+    def test_postgres_partenaire_demo_herite_desactive_en_production(self):
+        """Volume créé par un ancien schéma qui insérait la démo (origines http) : D6."""
+        self.assertIsNotNone(self.pg.get_partenaire("novapay-demo"))  # ajouté hors production
+        with patch.dict(os.environ, {"FACEIN_ENV": "production"}):
+            prod = store.PostgresStore(self.db_url)
+            try:
+                self.assertIsNone(prod.get_partenaire("novapay-demo"))
+                # Un partenaire réel du même nom, aux origines modifiées, n'est pas touché
+                prod.save_partenaire("novapay-demo", "NovaPay", ["https://nova.example"])
+                autre = store.PostgresStore(self.db_url)
+                try:
+                    self.assertIsNotNone(autre.get_partenaire("novapay-demo"))
+                finally:
+                    autre.close()
+            finally:
+                prod.close()
+                with self.pg.get_cursor() as cur:
+                    cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+
+    def test_postgres_schema_n_insere_aucun_partenaire(self):
+        chemin = os.path.join(os.path.dirname(API_DIR), "database", "01_schema.sql")
+        with open(chemin, encoding="utf-8") as f:
+            self.assertNotIn("INSERT INTO partenaires", f.read())
 
     def test_postgres_suppression_utilisateur_droit_a_l_effacement(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_efface", "111"))

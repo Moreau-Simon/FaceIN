@@ -86,9 +86,10 @@ def _ligne_racine(row) -> Dict[str, Any]:
         "calculee_le": row[4],
     }
 # Site partenaire de démonstration (partner-demo/) : servi par NGINX sur
-# https://localhost:8443/demo/ (origine distincte de la pop-up), par son propre
-# backend (server.py, port 3001) ou par une API lancée seule (port 8000).
-# Même valeur que l'insertion initiale de database/01_schema.sql.
+# https://localhost:8443/demo/ (origine distincte de la pop-up) ou par son propre
+# backend (server.py, port 3001). Les origines :8000 datent du temps où l'API le
+# servait aussi ; elles restent pour ne pas rompre la migration des anciens volumes.
+# Déclaré par l'API au démarrage hors production ; jamais par le schéma SQL.
 PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
     "novapay-demo": {
         "identifiant": "novapay-demo",
@@ -120,6 +121,10 @@ ORIGINES_DEMO_AVANT_8443 = [
 
 # Finalité du consentement recueilli à l'inscription (table consentements).
 FINALITE_CONSENTEMENT_INSCRIPTION = "biometrie_locale_inscription"
+
+class _InscriptionAnnulee(Exception):
+    """Annule la transaction d'inscription (passkey déjà enregistrée)."""
+
 
 # Tables ajoutées après la première version du schéma : vérifiées au démarrage,
 # car un volume ancien peut ne pas les avoir (database/migrations/).
@@ -248,18 +253,32 @@ class MemoryStore:
         commitment: str,
         email: Optional[str] = None,
         consentement_version: Optional[str] = None,
+        passkey: Optional[Dict[str, Any]] = None,
     ) -> bool:
         """
-        Crée atomiquement un nouvel utilisateur et son engagement actif.
+        Crée atomiquement un nouvel utilisateur, son engagement actif et, le cas
+        échéant, sa passkey.
 
-        Retourne False (sans rien modifier) si l'identifiant ou l'e-mail existe déjà.
+        Retourne False (sans rien modifier) si l'identifiant, l'e-mail ou la
+        passkey existe déjà.
         """
         with self._lock:
             if self.user_exists(user_id) or (
                 email is not None and self.user_exists_by_email(email)
             ):
                 return False
+            if passkey is not None and passkey["credential_id"] in self.webauthn_credentials:
+                return False
             self.save_engagement(user_id, commitment, email)
+            if passkey is not None:
+                self.webauthn_credentials[passkey["credential_id"]] = {
+                    "user_id": user_id,
+                    "credential_id": passkey["credential_id"],
+                    "public_key": bytes(passkey["public_key"]),
+                    "sign_count": int(passkey["sign_count"]),
+                    "transports": list(passkey.get("transports") or []),
+                    "statut": "actif",
+                }
             if consentement_version is not None:
                 self.consentements.setdefault(user_id, []).append(
                     {
@@ -657,6 +676,9 @@ class MemoryStore:
 # =====================================================================
 # Backend 2 : PostgreSQL
 # =====================================================================
+POOL_MAX_CONNEXIONS = 20
+
+
 class PostgresStore:
     """Store persistant branché sur le schéma PostgreSQL 16 de FaceIn."""
 
@@ -669,8 +691,19 @@ class PostgresStore:
             "DATABASE_URL",
             "postgresql://facein_user:facein_password@localhost:5432/facein",
         )
-        # ThreadedConnectionPool pour accès multithread concurrent sécurisé
-        self._pool = pool.ThreadedConnectionPool(minconn=2, maxconn=20, dsn=self.database_url)
+        # ThreadedConnectionPool pour accès multithread concurrent sécurisé.
+        # Keepalives TCP : une connexion vers un ancien primaire (bascule
+        # Patroni) est détectée en ~1 min au lieu de rester bloquée (R11).
+        self._pool = pool.ThreadedConnectionPool(
+            minconn=2,
+            maxconn=POOL_MAX_CONNEXIONS,
+            dsn=self.database_url,
+            connect_timeout=5,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=3,
+        )
         self._partner_schema_ready = False
         self._partner_schema_lock = threading.Lock()
 
@@ -715,14 +748,34 @@ class PostgresStore:
     def get_cursor(self) -> Generator:
         if self._pool is None:
             raise RuntimeError("Le pool de connexions PostgreSQL est fermé.")
-        conn = self._pool.getconn()
+        conn = self._connexion_valide()
         try:
             with conn:
                 with conn.cursor() as cursor:
                     yield cursor
         finally:
             if self._pool is not None:
-                self._pool.putconn(conn)
+                # Une connexion fermée pendant l'usage n'est pas remise dans le pool.
+                self._pool.putconn(conn, close=bool(conn.closed))
+
+    def _connexion_valide(self):
+        """
+        Connexion du pool vérifiée par un SELECT 1 (R11). Après une bascule
+        Patroni, les connexions vers l'ancien primaire sont mortes : elles sont
+        fermées et remplacées ici, au lieu de faire échouer une requête chacune.
+        """
+        derniere_erreur = None
+        for _ in range(POOL_MAX_CONNEXIONS + 1):
+            conn = self._pool.getconn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1;")
+                conn.rollback()
+                return conn
+            except psycopg2.Error as exc:
+                derniere_erreur = exc
+                self._pool.putconn(conn, close=True)
+        raise psycopg2.OperationalError(f"Aucune connexion PostgreSQL valide : {derniere_erreur}")
 
     def _ensure_partner_schema(self) -> None:
         """
@@ -735,7 +788,9 @@ class PostgresStore:
         modification faite depuis le backoffice n'est jamais écrasée.
         Jamais en production (FACEIN_ENV=production) : le partenaire de
         démonstration doit y être retiré, et il ne doit pas réapparaître au
-        redémarrage suivant.
+        redémarrage suivant. Un volume créé par une ancienne version du schéma
+        (qui l'insérait) le contient encore : en production, il est désactivé
+        tant que ses origines sont celles de la démo (http://localhost…).
         """
         if self._partner_schema_ready:
             return
@@ -758,8 +813,25 @@ class PostgresStore:
                             bool(partenaire["actif"]),
                         ),
                     )
-                if not en_production:
-                    demo = PARTENAIRES_PAR_DEFAUT["novapay-demo"]
+                demo = PARTENAIRES_PAR_DEFAUT["novapay-demo"]
+                if en_production:
+                    cur.execute(
+                        """
+                        UPDATE partenaires SET actif = false
+                        WHERE identifiant = %s AND actif
+                          AND origines && %s::text[];
+                        """,
+                        (
+                            demo["identifiant"],
+                            list(demo["origines"]) + list(ORIGINES_DEMO_AVANT_8443),
+                        ),
+                    )
+                    if cur.rowcount:
+                        logger.warning(
+                            "Partenaire de démonstration '%s' désactivé : interdit en production.",
+                            demo["identifiant"],
+                        )
+                else:
                     cur.execute(
                         """
                         UPDATE partenaires SET origines = %s
@@ -863,41 +935,66 @@ class PostgresStore:
         commitment: str,
         email: Optional[str] = None,
         consentement_version: Optional[str] = None,
+        passkey: Optional[Dict[str, Any]] = None,
     ) -> bool:
         """
         Crée atomiquement un nouvel utilisateur et son engagement actif.
 
-        Le consentement (version du texte accepté) est enregistré dans la même
-        transaction : un compte n'existe jamais sans sa preuve de consentement.
+        Le consentement (version du texte accepté) et la passkey créée pendant
+        l'inscription sont enregistrés dans la même transaction : un compte
+        n'existe jamais sans sa preuve de consentement ni sans sa passkey.
         L'INSERT ... ON CONFLICT DO NOTHING s'appuie sur la contrainte UNIQUE de
         utilisateurs.nom et utilisateurs.email : en cas d'inscriptions concurrentes,
         une seule transaction crée la ligne, les autres ne modifient rien.
         Retourne False si l'identifiant ou l'adresse e-mail existe déjà.
         """
         normalized_email = email.strip().lower() if email is not None else None
-        with self.get_cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO utilisateurs (nom, email)
-                VALUES (%s, %s)
-                ON CONFLICT DO NOTHING
-                RETURNING id;
-                """,
-                (user_id, normalized_email),
-            )
-            row = cur.fetchone()
-            if row is None:
-                return False
-            cur.execute(_SQL_CREATION_ENGAGEMENT, (row[0], commitment))
-            if consentement_version is not None:
+        try:
+            with self.get_cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO consentements (utilisateur_id, finalite, version)
-                    VALUES (%s, %s, %s);
+                    INSERT INTO utilisateurs (nom, email)
+                    VALUES (%s, %s)
+                    ON CONFLICT DO NOTHING
+                    RETURNING id;
                     """,
-                    (row[0], FINALITE_CONSENTEMENT_INSCRIPTION, consentement_version),
+                    (user_id, normalized_email),
                 )
-            return True
+                row = cur.fetchone()
+                if row is None:
+                    return False
+                cur.execute(_SQL_CREATION_ENGAGEMENT, (row[0], commitment))
+                if consentement_version is not None:
+                    cur.execute(
+                        """
+                        INSERT INTO consentements (utilisateur_id, finalite, version)
+                        VALUES (%s, %s, %s);
+                        """,
+                        (row[0], FINALITE_CONSENTEMENT_INSCRIPTION, consentement_version),
+                    )
+                if passkey is not None:
+                    cur.execute(
+                        """
+                        INSERT INTO cles_webauthn
+                            (utilisateur_id, credential_id, cle_publique, compteur, transports)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (credential_id) DO NOTHING
+                        RETURNING id;
+                        """,
+                        (
+                            row[0],
+                            passkey["credential_id"],
+                            psycopg2.Binary(bytes(passkey["public_key"])),
+                            int(passkey["sign_count"]),
+                            ",".join(passkey.get("transports") or []),
+                        ),
+                    )
+                    if cur.fetchone() is None:
+                        # Passkey déjà associée à un autre compte : rien n'est créé.
+                        raise _InscriptionAnnulee()
+                return True
+        except _InscriptionAnnulee:
+            return False
 
     def list_consentements(self, user_id: str) -> List[Dict[str, Any]]:
         with self.get_cursor() as cur:
@@ -1688,10 +1785,11 @@ def register_new_commitment(
     commitment: str,
     email: Optional[str] = None,
     consentement_version: Optional[str] = None,
+    passkey: Optional[Dict[str, Any]] = None,
 ) -> bool:
-    """Inscription atomique : False si l'identifiant ou l'e-mail est déjà enregistré."""
+    """Inscription atomique : False si l'identifiant, l'e-mail ou la passkey est déjà enregistré."""
     return get_store().create_user_with_engagement(
-        user_id, commitment, email, consentement_version=consentement_version
+        user_id, commitment, email, consentement_version=consentement_version, passkey=passkey
     )
 
 

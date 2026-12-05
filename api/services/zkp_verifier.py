@@ -6,11 +6,13 @@ la validité mathématique de la preuve soumise par le client et applique
 des contrôles stricts sur les signaux publics et les composantes de la preuve.
 """
 
+import importlib.util
 import hashlib
 import json
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 from typing import Any, List, Optional, Tuple
 
@@ -34,6 +36,15 @@ DEFAULT_VK_PATH = os.path.normpath(
     os.path.join(API_DIR, "..", "circuits", "build", "verification_key.json")
 )
 
+
+
+def masquer_engagement(valeur) -> str:
+    """Forme abrégée d'un engagement pour les journaux (audit C8) : assez pour
+    corréler deux lignes, jamais la valeur complète."""
+    texte = str(valeur or "").strip()
+    if len(texte) < 16:
+        return "<masqué>"
+    return f"{texte[:6]}…{texte[-4:]}"
 
 def est_environnement_production() -> bool:
     """Indique si l'API s'exécute en production (FACEIN_ENV=production)."""
@@ -136,8 +147,8 @@ def validate_public_signals_integrity(
     if str(public_signals[0]).strip() != str(expected_commitment).strip():
         logger.warning(
             "Incohérence d'engagement ZKP : signal[0]=%s vs enregistré=%s",
-            public_signals[0],
-            expected_commitment,
+            masquer_engagement(public_signals[0]),
+            masquer_engagement(expected_commitment),
         )
         return False, "L'engagement biométrique de référence ne correspond pas à l'utilisateur"
 
@@ -229,6 +240,49 @@ def get_verification_key_fingerprint(vk_path: Optional[str] = None) -> str:
     return h.hexdigest()
 
 
+
+
+def _module_persistant():
+    """
+    Module partagé nodes/shared/zkp/verificateur_persistant.py (audit C11),
+    chargé une fois par processus ; None s'il n'est pas livré avec ce service.
+    """
+    module = sys.modules.get("facein_zkp_persistant")
+    if module is not None:
+        return module
+    ici = os.path.dirname(os.path.abspath(__file__))
+    candidats = [
+        os.getenv("FACEIN_ZKP_PARTAGE_DIR", ""),
+        "/app/zkp",          # image de l'API
+        "/app/shared/zkp",   # image des nœuds
+        os.path.join(ici, "..", "..", "nodes", "shared", "zkp"),  # dépôt
+    ]
+    for dossier in candidats:
+        chemin = os.path.join(dossier, "verificateur_persistant.py") if dossier else ""
+        if chemin and os.path.isfile(chemin):
+            spec = importlib.util.spec_from_file_location("facein_zkp_persistant", chemin)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["facein_zkp_persistant"] = module
+            spec.loader.exec_module(module)
+            return module
+    return None
+
+
+def _verifier_persistant(vk_path, proof, public_signals, delai_s):
+    """
+    True/False si le vérificateur persistant a tranché ; None s'il est
+    indisponible (Node.js ou module absent) : l'appelant utilise alors la CLI.
+    """
+    module = _module_persistant()
+    if module is None or not module.mode_persistant():
+        return None
+    try:
+        return module.instance().verifier(vk_path, proof, public_signals, delai_s)
+    except module.VerificateurIndisponible as exc:
+        logger.warning("Vérificateur persistant indisponible (%s) : repli sur la CLI snarkjs.", exc)
+        return None
+
+
 def verify_proof(
     proof: dict[str, Any],
     public_signals: list[str],
@@ -278,6 +332,12 @@ def verify_proof(
             vk_path,
         )
         return False
+
+    verdict = _verifier_persistant(vk_path, proof, public_signals, SNARKJS_TIMEOUT_SECONDS)
+    if verdict is not None:
+        if verdict:
+            logger.info("Vérification locale ZKP Groth16 réussie (vérificateur persistant).")
+        return verdict
 
     with tempfile.TemporaryDirectory() as tmpdir:
         proof_file = os.path.join(tmpdir, "proof.json")

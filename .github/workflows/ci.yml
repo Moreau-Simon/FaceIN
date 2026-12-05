@@ -144,6 +144,8 @@ jobs:
           POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
           APP_DB_PASSWORD=ci-factice-app \
           FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
+          ETCD_ROOT_PASSWORD=ci-factice-etcd-root-0123 ETCD_PATRONI_PASSWORD=ci-factice-etcd-patroni-0123 \
+          PATRONI_RESTAPI_PASSWORD=ci-factice-patroni-api-0123 \
           JWT_SECRET_KEY=ci-factice-jwt-0123456789abcdef0123456789abcdef \
             docker compose config --quiet
           echo "Configuration de développement valide."
@@ -154,6 +156,9 @@ jobs:
           REPLICATION_PASSWORD: ci-factice-repl
           APP_DB_PASSWORD: ci-factice-app
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ETCD_ROOT_PASSWORD: ci-factice-etcd-root-0123
+          ETCD_PATRONI_PASSWORD: ci-factice-etcd-patroni-0123
+          PATRONI_RESTAPI_PASSWORD: ci-factice-patroni-api-0123
           JWT_SECRET_KEY: ci-factice-jwt-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
@@ -175,6 +180,9 @@ jobs:
           APP_DB_PASSWORD: ci-factice-app
           JWT_SECRET_KEY: ci-factice-0123456789abcdef0123456789abcdef
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ETCD_ROOT_PASSWORD: ci-factice-etcd-root-0123
+          ETCD_PATRONI_PASSWORD: ci-factice-etcd-patroni-0123
+          PATRONI_RESTAPI_PASSWORD: ci-factice-patroni-api-0123
           WEBAUTHN_RP_ID: facein.example
           WEBAUTHN_ORIGINS: https://facein.example
           MONITORING_DB_PASSWORD: ci-factice-monitor
@@ -322,10 +330,7 @@ jobs:
         env:
           MOCK_ZKP_VERIFICATION: "false"
         run: |
-          cibles="api/tests"
-          if [ -f api/services/test_store.py ]; then cibles="$cibles api/services/test_store.py"; fi
-          # shellcheck disable=SC2086
-          python -m pytest $cibles -v --ignore=api/tests/test_zkp_crypto.py \
+          python -m pytest api/tests -v --ignore=api/tests/test_zkp_crypto.py \
             --cov=api --cov-report=term-missing
 
   # ---------------------------------------------------------------------------
@@ -439,6 +444,9 @@ jobs:
       REPLICATION_PASSWORD: ci-e2e-replication
       APP_DB_PASSWORD: ci-e2e-app
       FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
+      ETCD_ROOT_PASSWORD: ci-e2e-etcd-root-0123
+      ETCD_PATRONI_PASSWORD: ci-e2e-etcd-patroni-0123
+      PATRONI_RESTAPI_PASSWORD: ci-e2e-patroni-api-0123
       JWT_SECRET_KEY: ci-e2e-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
@@ -553,6 +561,8 @@ jobs:
         if: needs.circuits.result == 'success' && needs.detect.outputs.api == 'true'
         run: |
           (cd circuits && npm ci)
+          # Passkey logicielle (scripts/passkey_logicielle.py) : inscription et connexion
+          python -m pip install --quiet "cryptography>=42" "cbor2>=5.4"
           python scripts/e2e_authentication.py \
             --api https://localhost/api \
             --cafile certs/nginx/fullchain.pem \
@@ -594,7 +604,7 @@ jobs:
           print("Collecte de supervision conforme.")
           EOF
           # Aucun port interne (base, API, nœuds, Patroni, etcd, HAProxy) joignable depuis l'hôte
-          for port in 5000 5001 7000 8000 8008 8404 2379 50051 9101 18000 18404 15051 19101; do
+          for port in 5000 5001 7000 8000 8008 8404 2379 2381 50051 9101 18000 18404 15051 19101; do
             if timeout 2 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null; then
               echo "::error::Port $port joignable depuis l'hôte"; exit 1
             fi
@@ -1096,6 +1106,9 @@ jobs:
       REPLICATION_PASSWORD: ci-reseau-replication
       APP_DB_PASSWORD: ci-reseau-app
       FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
+      ETCD_ROOT_PASSWORD: ci-reseau-etcd-root-0123
+      ETCD_PATRONI_PASSWORD: ci-reseau-etcd-patroni-0123
+      PATRONI_RESTAPI_PASSWORD: ci-reseau-patroni-api-0123
       JWT_SECRET_KEY: ci-reseau-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4

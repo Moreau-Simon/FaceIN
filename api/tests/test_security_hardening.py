@@ -134,7 +134,7 @@ class TestProductionAntiMockGuards(unittest.TestCase):
         charger.assert_not_called()
 
     def test_zkp_verifier_rejects_without_mock_flag(self):
-        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}):
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false", "FACEIN_ZKP_VERIFICATEUR": "cli"}):
             with patch("services.zkp_verifier.subprocess.run", side_effect=FileNotFoundError("snarkjs")):
                 ok = zkp_verifier.verify_proof(
                     proof={"pi_a": ["1", "2"], "pi_b": [["1", "2"], ["3", "4"]], "pi_c": ["1", "2"]},
@@ -187,7 +187,7 @@ class TestBackendConcurrency(unittest.TestCase):
                 email=f"conc_user_{idx}@example.fr",
                 commitment=str(100000 + idx),
             )
-            with patch("routes.register.propagate_commitment_to_nodes", return_value={"propagated": 3, "total": 3}):
+            with patch("routes.register.propagate_commitment_to_nodes", return_value={"quorum": True, "majority": "3/3"}):
                 res = register(req)
             with lock:
                 results.append(res.success)

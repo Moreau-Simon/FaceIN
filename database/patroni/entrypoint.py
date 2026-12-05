@@ -25,6 +25,18 @@ authentication["replication"] = {
     "password": required_env("PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD"),
 }
 
+# etcd avec authentification (service etcd-auth, audit R3) : utilisateur
+# « patroni » limité au namespace /service/.
+config["etcd3"]["username"] = os.environ.get("ETCD_PATRONI_USERNAME", "patroni")
+config["etcd3"]["password"] = required_env("ETCD_PATRONI_PASSWORD")
+# API REST : les méthodes qui modifient le cluster (switchover, restart,
+# reinitialize, config) exigent ce compte ; les GET (santé, rôle) restent libres
+# pour HAProxy et la supervision.
+config["restapi"]["authentication"] = {
+    "username": os.environ.get("PATRONI_RESTAPI_USERNAME", "patroni-admin"),
+    "password": required_env("PATRONI_RESTAPI_PASSWORD"),
+}
+
 config_path = Path("/tmp/patroni.yml")
 config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 config_path.chmod(0o600)

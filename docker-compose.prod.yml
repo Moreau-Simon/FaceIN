@@ -5,8 +5,10 @@
 #
 # Exigences :
 # - Toutes les variables sensibles (POSTGRES_PASSWORD, REPLICATION_PASSWORD,
-#   APP_DB_PASSWORD, JWT_SECRET_KEY, FACEIN_CHALLENGE_SECRET, MONITORING_DB_PASSWORD) et WebAuthn
+#   APP_DB_PASSWORD, JWT_SECRET_KEY, FACEIN_CHALLENGE_SECRET, MONITORING_DB_PASSWORD,
+#   ETCD_ROOT_PASSWORD, ETCD_PATRONI_PASSWORD, PATRONI_RESTAPI_PASSWORD) et WebAuthn
 #   sont obligatoires.
+# - Passkey et défis de vie de l'inscription toujours exigés (FACEIN_ENV=production).
 # - PostgreSQL n'est accessible que via HAProxy.
 # - Aucun mode mock ZKP n'est autorisé : FACEIN_ENV=production fait refuser le
 #   démarrage de l'API et des nœuds si MOCK_ZKP_VERIFICATION est actif.

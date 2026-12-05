@@ -1,21 +1,29 @@
-// Inscription : le vecteur n'est sauvegardé localement qu'après l'acceptation
-// du compte par l'API, et jamais par-dessus un compte local existant.
+// Inscription : défis et passkey tirés par le serveur, modèle facial chiffré
+// sauvegardé seulement après l'acceptation du compte par l'API, jamais par-dessus
+// un compte local existant, et aucune donnée secrète envoyée au serveur.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const coreSource = fs.readFileSync(
-  path.join(__dirname, "../js/facein-core.js"),
-  "utf8",
-);
+const lire = (fichier) => fs.readFileSync(path.join(__dirname, "../js", fichier), "utf8");
 
-function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, corps = [] }) {
+const PREPARATION = {
+  success: true,
+  nonce: "ab".repeat(32),
+  expires_at: 1900000000,
+  defis: ["blink", "turn_left", "smile"],
+  defis_jeton: "cd".repeat(32),
+  passkey: { options: { rp: { id: "localhost" } }, challenge: "c".repeat(43), expires_at: 1900000000, jeton: "ef".repeat(32) },
+};
+
+function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, corps = [], sortiePrf = null, sauvegardes = [] }) {
   const statuts = [];
   const sandbox = {
     window: {
-      CONFIG: { API_BASE_URL: "/api", LIVENESS_ON_REGISTER: false, CONSENT_VERSION: "2026-12-05" },
+      crypto: globalThis.crypto,
+      CONFIG: { API_BASE_URL: "/api", CONSENT_VERSION: "2026-12-05" },
       StorageManager: {
         async getUserIdByEmail() {
           events.push("lookup-email");
@@ -25,28 +33,44 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, co
           events.push("lookup-id");
           return vecteurLocalExistant;
         },
-        async saveVector() {
+        async saveModele(userId, modele, cleLocale) {
           events.push("save");
+          sauvegardes.push({ userId, modele, cleLocale });
           return true;
         },
       },
       FaceCapture: {
+        dernierRapportLiveness: [{ type: "blink", debut_ms: 1, fin_ms: 500 }],
         stop() {
           events.push("stop");
         },
-        async captureDescriptor() {
-          events.push("capture");
-          return new Float64Array(128);
+        async captureDescriptor({ defis }) {
+          events.push(`capture:${defis.join(",")}`);
+          return new Float64Array(128).fill(0.01);
+        },
+      },
+      PasskeyManager: {
+        _memoriser() {},
+        async creerPourInscription(demande, prfSel) {
+          events.push("passkey");
+          assert.equal(demande.jeton, PREPARATION.passkey.jeton);
+          assert.equal(prfSel.length, 32);
+          return {
+            credentialId: "cred-1",
+            sortiePrf,
+            passkey: { credential: { id: "cred-1" }, challenge: demande.challenge, expires_at: demande.expires_at, jeton: demande.jeton },
+          };
         },
       },
       ZkpEngine: {
-        scaleVector: (v) => Array.from(v, () => "0"),
-        async computeCommitment() {
-          events.push("commitment");
+        scaleVector: (v) => Array.from(v, () => "100"),
+        genererSel: () => "777",
+        async computeCommitment(_v, sel) {
+          events.push(`commitment:${sel}`);
           return "123";
         },
       },
-      LivenessModule: { tirerDefisLocaux: () => [] },
+      LivenessModule: { dernierRapportAntiSpoof: { score: 0.9, frames: 40 } },
     },
     document: {
       addEventListener() {},
@@ -54,24 +78,34 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, co
         return id === "consent-register" ? { checked: true } : null;
       },
     },
-    async fetch(_url, options = {}) {
+    async fetch(url, options = {}) {
+      const corpsRequete = options.body ? JSON.parse(options.body) : null;
+      if (url.endsWith("/inscription/preparer")) {
+        events.push("preparer");
+        return { ok: true, status: 200, json: async () => PREPARATION, text: async () => "" };
+      }
       events.push("register");
-      if (options.body) corps.push(JSON.parse(options.body));
+      if (corpsRequete) corps.push(corpsRequete);
       return {
         ok: statusHttp >= 200 && statusHttp < 300,
         status: statusHttp,
         async json() {
-          return statusHttp === 409 ? { message: "Un compte existe déjà" } : { success: true };
+          return statusHttp === 409 ? { detail: "Un compte existe déjà" } : { success: true };
         },
         async text() {
           return "";
         },
       };
     },
+    TextEncoder,
+    TextDecoder,
+    Uint8Array,
+    Float64Array,
     console: { error() {}, log() {}, warn() {} },
   };
   vm.createContext(sandbox);
-  vm.runInContext(coreSource, sandbox);
+  vm.runInContext(lire("template-crypto.js"), sandbox);
+  vm.runInContext(lire("facein-core.js"), sandbox);
 
   const core = sandbox.window.FaceInCore;
   core.validerInscription = () => ({ email: "person@example.com", userId: "person" });
@@ -85,43 +119,83 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, co
   return { core, statuts };
 }
 
-test("le vecteur est sauvegardé après l'acceptation du compte par l'API", async () => {
+test("ordre : défis du serveur, capture, passkey, engagement, compte, puis sauvegarde", async () => {
   const events = [];
   const { core, statuts } = createCore({ events });
   await core.register();
-  assert.ok(events.includes("save"), "le vecteur doit être sauvegardé");
-  assert.ok(
-    events.indexOf("register") < events.indexOf("save"),
-    `ordre attendu register puis save, obtenu : ${events.join(", ")}`,
-  );
+  assert.deepEqual(events, [
+    "lookup-email",
+    "lookup-id",
+    "preparer",
+    "capture:blink,turn_left,smile",
+    "passkey",
+    "commitment:777",
+    "register",
+    "save",
+  ]);
   assert.match(statuts.at(-1).msg, /Inscription réussie/);
 });
 
-test("un refus de l'API (409) ne laisse aucun vecteur local", async () => {
+test("un refus de l'API (409) ne laisse aucun modèle local", async () => {
   const events = [];
   const { core, statuts } = createCore({ events, statusHttp: 409 });
   await core.register();
   assert.ok(events.includes("register"));
   assert.ok(!events.includes("save"), `aucune sauvegarde attendue : ${events.join(", ")}`);
   assert.equal(statuts.at(-1).erreur, true);
+  assert.match(statuts.at(-1).msg, /existe déjà/);
 });
 
 test("un identifiant déjà présent sur l'appareil arrête l'inscription avant la capture", async () => {
   const events = [];
   const { core, statuts } = createCore({ events, vecteurLocalExistant: true });
   await core.register();
-  assert.ok(!events.includes("capture"));
+  assert.ok(!events.some((e) => e.startsWith("capture")));
+  assert.ok(!events.includes("preparer"));
   assert.ok(!events.includes("register"));
-  assert.ok(!events.includes("save"));
   assert.match(statuts.at(-1).msg, /identifiant est déjà utilisé/);
 });
 
-test("l'inscription transmet le consentement et sa version", async () => {
+test("l'inscription transmet consentement, défis et passkey, jamais le modèle ni le sel", async () => {
   const events = [];
   const corps = [];
   const { core } = createCore({ events, corps });
   await core.register();
   assert.equal(corps.length, 1);
-  assert.equal(corps[0].consentement, true);
-  assert.equal(corps[0].version_consentement, "2026-12-05");
+  const envoye = corps[0];
+  assert.equal(envoye.consentement, true);
+  assert.equal(envoye.version_consentement, "2026-12-05");
+  assert.equal(envoye.nonce_inscription, PREPARATION.nonce);
+  assert.equal(envoye.liveness.jeton, PREPARATION.defis_jeton);
+  assert.equal(envoye.passkey.jeton, PREPARATION.passkey.jeton);
+  assert.equal(envoye.commitment, "123");
+  const texte = JSON.stringify(envoye);
+  assert.ok(!texte.includes("777"), "le sel ne doit jamais être envoyé");
+  assert.ok(!("vecteur" in envoye) && !("descriptor" in envoye));
+});
+
+test("sans PRF, le modèle est chiffré avec une clé locale non extractible", async () => {
+  const sauvegardes = [];
+  const { core } = createCore({ events: [], sauvegardes });
+  await core.register();
+  const { modele, cleLocale } = sauvegardes[0];
+  assert.equal(modele.protection, "cle-locale");
+  assert.equal(cleLocale.extractable, false);
+  assert.equal(modele.credentialId, "cred-1");
+  const relu = await globalThis.crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: modele.chiffre.iv, additionalData: new TextEncoder().encode("person") },
+    cleLocale,
+    modele.chiffre.donnees,
+  );
+  assert.equal(JSON.parse(new TextDecoder().decode(relu)).sel, "777");
+});
+
+test("avec PRF, aucune clé n'est stockée : elle vient de la passkey", async () => {
+  const sauvegardes = [];
+  const { core } = createCore({ events: [], sauvegardes, sortiePrf: new Uint8Array(32).fill(3).buffer });
+  await core.register();
+  const { modele, cleLocale } = sauvegardes[0];
+  assert.equal(modele.protection, "prf");
+  assert.equal(cleLocale, null);
+  assert.equal(modele.prfSel.length, 32);
 });

@@ -96,6 +96,26 @@ class RegisterRequest(BaseModel):
         VERSION_CONSENTEMENT_COURANTE,
         description="Version du texte de consentement accepté",
     )
+    nonce_inscription: Optional[str] = Field(
+        None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Nonce reçu de POST /inscription/preparer (défis de vie de l'inscription)",
+    )
+    liveness: Optional["LivenessReport"] = Field(
+        None,
+        description=(
+            "Rapport des défis de vie imposés par /inscription/preparer "
+            "(obligatoire si FACEIN_VIVACITE_INSCRIPTION est actif, défaut)"
+        ),
+    )
+    passkey: Optional["PasskeyInscription"] = Field(
+        None,
+        description=(
+            "Passkey créée pendant l'inscription (obligatoire si "
+            "FACEIN_PASSKEY_OBLIGATOIRE est actif, défaut) : elle est exigée à "
+            "chaque connexion"
+        ),
+    )
 
     @field_validator("consentement")
     @classmethod
@@ -128,6 +148,36 @@ class RegisterRequest(BaseModel):
     @classmethod
     def check_commitment(cls, v: str) -> str:
         return validate_bn254_element(v, "commitment")
+
+
+class PasskeyInscription(BaseModel):
+    """Réponse de navigator.credentials.create et contexte signé reçu de /inscription/preparer."""
+
+    credential: Dict[str, Any] = Field(..., description="Réponse de navigator.credentials.create (JSON)")
+    challenge: str = Field(..., pattern=r"^[A-Za-z0-9_-]{16,128}$")
+    expires_at: int = Field(..., ge=0)
+    jeton: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
+
+
+class InscriptionPreparerRequest(BaseModel):
+    user_id: str = Field(..., description="Identifiant choisi pour le nouveau compte")
+
+    @field_validator("user_id")
+    @classmethod
+    def check_user_id(cls, v: str) -> str:
+        return validate_user_id_format(v)
+
+
+class InscriptionPreparerResponse(BaseModel):
+    success: bool = Field(True)
+    nonce: str = Field(..., description="Nonce d'inscription (aléa serveur de 256 bits)")
+    expires_at: int = Field(..., description="Expiration des défis et de la demande de passkey")
+    defis: List[str] = Field(..., description="Défis de vie imposés par le serveur, dans l'ordre")
+    defis_jeton: str = Field(..., description="Jeton HMAC liant les défis à l'identifiant et au nonce")
+    passkey: Dict[str, Any] = Field(
+        ...,
+        description="Options de création de passkey (options, challenge, expires_at, jeton)",
+    )
 
 
 class RegisterResponse(BaseModel):
@@ -493,3 +543,7 @@ class HealthResponse(BaseModel):
     noeuds_configures: int = Field(..., description="Nombre de noeuds de vérification configurés")
     noeuds_disponibles: int = Field(0, description="Nombre de noeuds joignables")
     quorum_atteint: bool = Field(False, description="Indique si le quorum minimal (2/3) est disponible")
+
+
+# RegisterRequest référence LivenessReport et PasskeyInscription, définis plus bas.
+RegisterRequest.model_rebuild()

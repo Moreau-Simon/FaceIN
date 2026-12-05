@@ -1,11 +1,15 @@
 /**
  * FaceIn - Passkeys WebAuthn (attestation matérielle)
  *
- * - Association d'une passkey au compte : uniquement après une connexion FaceIN
- *   réussie (le JWT obtenu est exigé par l'API).
- * - Dès qu'un compte possède une passkey, l'API l'exige à chaque connexion :
- *   le navigateur signe le challenge dérivé du nonce de session, après
- *   vérification de l'utilisateur par l'appareil (Windows Hello, Face ID…).
+ * - Une passkey est créée PENDANT l'inscription (options signées par
+ *   /api/inscription/preparer) : l'API l'exige à chaque connexion. La preuve
+ *   ZKP seule ne prouve pas qu'un visage a été capturé ; la passkey apporte
+ *   la vérification de l'utilisateur par l'appareil (Windows Hello, Face ID…).
+ * - Extension PRF : quand l'authentificateur la prend en charge, sa sortie
+ *   (secret propre à la passkey et au sel prfSel) sert de clé au modèle facial
+ *   chiffré (template-crypto.js). Cette sortie reste dans le navigateur : les
+ *   résultats d'extension ne sont JAMAIS transmis à l'API.
+ * - D'autres passkeys peuvent être ajoutées après une connexion réussie (JWT).
  * - Aucune image ni aucun vecteur facial n'est transmis : seule la signature
  *   de l'authentificateur quitte l'appareil.
  */
@@ -55,38 +59,134 @@ class PasskeyManager {
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
+  /** Sortie PRF d'un résultat d'extension (ArrayBuffer) ou null. */
+  _sortiePrf(credential) {
+    const resultats = credential.getClientExtensionResults
+      ? credential.getClientExtensionResults()
+      : {};
+    return resultats?.prf?.results?.first || null;
+  }
+
+  /** Une passkey dont l'extension PRF est active ? */
+  _prfActive(credential) {
+    const resultats = credential.getClientExtensionResults
+      ? credential.getClientExtensionResults()
+      : {};
+    return resultats?.prf?.enabled === true || !!resultats?.prf?.results?.first;
+  }
+
   /**
    * Signe le challenge de session (paramètres `webauthn` renvoyés par /api/nonce).
-   * @returns {Promise<Object>} Assertion JSON attendue par /api/authenticate
+   * @param {Object} parametres - challenge, rpId, timeout, userVerification
+   * @param {Object} [options]
+   * @param {Uint8Array} [options.prfSel] - Évalue l'extension PRF (clé du modèle)
+   * @param {string} [options.credentialId] - Passkey attendue (base64url)
+   * @returns {Promise<{assertion: Object, sortiePrf: ArrayBuffer|null}>}
+   *   assertion : JSON attendu par /api/authenticate, SANS résultat d'extension
    */
-  async obtenirAssertion(parametres) {
+  async obtenirAssertion(parametres, { prfSel = null, credentialId = null } = {}) {
     if (!this.estDisponible()) {
       throw new Error("Ce navigateur ne prend pas en charge les passkeys (WebAuthn).");
     }
-    const credential = await navigator.credentials.get({
-      publicKey: {
-        challenge: this._versBuffer(parametres.challenge),
-        rpId: parametres.rpId,
-        timeout: parametres.timeout,
-        userVerification: parametres.userVerification || "required",
-        allowCredentials: [], // passkeys découvrables : aucune liste exposée par le serveur
-      },
-    });
+    const publicKey = {
+      challenge: this._versBuffer(parametres.challenge),
+      rpId: parametres.rpId,
+      timeout: parametres.timeout,
+      userVerification: parametres.userVerification || "required",
+      // Passkeys découvrables : aucune liste exposée par le serveur. Le client
+      // désigne celle de l'inscription quand elle protège le modèle (PRF).
+      allowCredentials: credentialId
+        ? [{ type: "public-key", id: this._versBuffer(credentialId) }]
+        : [],
+    };
+    if (prfSel) publicKey.extensions = { prf: { eval: { first: prfSel } } };
+    const credential = await navigator.credentials.get({ publicKey });
     if (!credential) throw new Error("Vérification par passkey annulée.");
     const r = credential.response;
     return {
-      id: credential.id,
-      rawId: this._versB64url(credential.rawId),
-      type: credential.type,
-      response: {
-        clientDataJSON: this._versB64url(r.clientDataJSON),
-        authenticatorData: this._versB64url(r.authenticatorData),
-        signature: this._versB64url(r.signature),
-        userHandle: r.userHandle ? this._versB64url(r.userHandle) : null,
+      assertion: {
+        id: credential.id,
+        rawId: this._versB64url(credential.rawId),
+        type: credential.type,
+        response: {
+          clientDataJSON: this._versB64url(r.clientDataJSON),
+          authenticatorData: this._versB64url(r.authenticatorData),
+          signature: this._versB64url(r.signature),
+          userHandle: r.userHandle ? this._versB64url(r.userHandle) : null,
+        },
+        // La sortie PRF est un secret de l'appareil : jamais envoyée.
+        clientExtensionResults: {},
       },
-      clientExtensionResults: credential.getClientExtensionResults
-        ? credential.getClientExtensionResults()
-        : {},
+      sortiePrf: this._sortiePrf(credential),
+    };
+  }
+
+  /**
+   * Crée la passkey du compte pendant l'inscription.
+   * @param {Object} demande - champ `passkey` de /api/inscription/preparer
+   *   (options, challenge, expires_at, jeton)
+   * @param {Uint8Array} prfSel - Entrée PRF qui protégera le modèle facial
+   * @returns {Promise<{passkey: Object, credentialId: string, sortiePrf: ArrayBuffer|null}>}
+   *   passkey : objet `passkey` attendu par /api/register
+   */
+  async creerPourInscription(demande, prfSel) {
+    if (!this.estDisponible()) {
+      throw new Error(
+        "Une passkey est nécessaire pour créer un compte FaceIN : ce navigateur ne prend pas en charge WebAuthn.",
+      );
+    }
+    const o = demande.options;
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        ...o,
+        challenge: this._versBuffer(o.challenge),
+        user: { ...o.user, id: this._versBuffer(o.user.id) },
+        excludeCredentials: (o.excludeCredentials || []).map((c) => ({
+          ...c,
+          id: this._versBuffer(c.id),
+        })),
+        extensions: { ...(o.extensions || {}), prf: { eval: { first: prfSel } } },
+      },
+    });
+    if (!credential) throw new Error("Création de la passkey annulée.");
+
+    const credentialId = this._versB64url(credential.rawId);
+    let sortiePrf = this._sortiePrf(credential);
+    if (!sortiePrf && this._prfActive(credential)) {
+      // Certains navigateurs n'évaluent PRF qu'à l'authentification : une
+      // seconde vérification de l'utilisateur fournit la clé du modèle. Le
+      // challenge est local, cette assertion n'est pas envoyée au serveur.
+      const evaluation = await this.obtenirAssertion(
+        {
+          challenge: this._versB64url(window.ModeleChiffre.octetsAleatoires(32)),
+          rpId: o.rp?.id,
+          timeout: o.timeout,
+        },
+        { prfSel, credentialId },
+      );
+      sortiePrf = evaluation.sortiePrf;
+    }
+
+    const r = credential.response;
+    return {
+      credentialId,
+      sortiePrf,
+      passkey: {
+        challenge: demande.challenge,
+        expires_at: demande.expires_at,
+        jeton: demande.jeton,
+        credential: {
+          id: credential.id,
+          rawId: credentialId,
+          type: credential.type,
+          response: {
+            clientDataJSON: this._versB64url(r.clientDataJSON),
+            attestationObject: this._versB64url(r.attestationObject),
+            transports: r.getTransports ? r.getTransports() : [],
+          },
+          clientExtensionResults: {},
+        },
+      },
     };
   }
 
@@ -147,9 +247,7 @@ class PasskeyManager {
             attestationObject: this._versB64url(r.attestationObject),
             transports: r.getTransports ? r.getTransports() : [],
           },
-          clientExtensionResults: credential.getClientExtensionResults
-            ? credential.getClientExtensionResults()
-            : {},
+          clientExtensionResults: {},
         },
       }),
     });

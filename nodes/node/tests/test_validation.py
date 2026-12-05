@@ -39,6 +39,7 @@ class TestValidationZKP(unittest.TestCase):
         )
         self.assertFalse(res)
 
+    @patch.dict(os.environ, {"FACEIN_ZKP_VERIFICATEUR": "cli"})  # chemin CLI simulé
     @patch("subprocess.run")
     def test_verifier_preuve_succes_snarkjs(self, mock_subproc):
         mock_subproc.return_value = MagicMock(
@@ -63,6 +64,7 @@ class TestValidationZKP(unittest.TestCase):
             if os.path.exists(temp_vkey):
                 os.unlink(temp_vkey)
 
+    @patch.dict(os.environ, {"FACEIN_ZKP_VERIFICATEUR": "cli"})  # chemin CLI simulé
     @patch("subprocess.run")
     def test_verifier_preuve_echec_snarkjs(self, mock_subproc):
         mock_subproc.return_value = MagicMock(

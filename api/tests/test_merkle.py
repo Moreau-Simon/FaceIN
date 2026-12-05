@@ -382,6 +382,11 @@ class TestPersistanceMemoire(_StoreMemoire):
 # =====================================================================
 class TestPostgresStoreSimule(unittest.TestCase):
     def setUp(self):
+        # Pool simulé : la validation SELECT 1 des connexions (R11) est testée
+        # sur une vraie base ; ici, seules les requêtes métier sont comptées.
+        validation = patch.object(store.PostgresStore, "_connexion_valide", lambda pg: pg._pool.getconn())
+        validation.start()
+        self.addCleanup(validation.stop)
         self.cursor = MagicMock()
         self.conn = MagicMock()
         self.conn.cursor.return_value.__enter__.return_value = self.cursor

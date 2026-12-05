@@ -13,6 +13,8 @@ ENV PGDATA="/var/lib/postgresql/pgdata"
 COPY patroni/patroni.yml /etc/patroni.yml
 COPY patroni/post_bootstrap.sh /usr/local/bin/facein-post-bootstrap
 COPY patroni/entrypoint.py /usr/local/bin/facein-patroni-entrypoint.py
+# Activation de l'authentification etcd (service etcd-auth de docker-compose.yml)
+COPY patroni/etcd_auth.py /usr/local/bin/facein-etcd-auth.py
 COPY 01_schema.sql /usr/local/share/facein/01_schema.sql
 # Migrations des volumes existants et commande facein-migrer (database/README.md)
 COPY migrations/ /usr/local/share/facein/migrations/
@@ -24,6 +26,7 @@ RUN sed -i 's/\r$//' \
         /etc/patroni.yml \
         /usr/local/bin/facein-post-bootstrap \
         /usr/local/bin/facein-patroni-entrypoint.py \
+        /usr/local/bin/facein-etcd-auth.py \
         /usr/local/bin/facein-migrer \
         /usr/local/share/facein/01_schema.sql \
         /usr/local/share/facein/migrations/*.sql \

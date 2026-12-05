@@ -60,7 +60,7 @@ DEFAUTS = {
     "FACEIN_NODES": "node-a=node-a:50051,node-b=node-b:50052,node-c=node-c:50053",
     "FACEIN_NODE_STATUS_PORT": "9101",
     "FACEIN_PATRONI_URLS": "pg-1=http://pg-1:8008,pg-2=http://pg-2:8008,pg-3=http://pg-3:8008",
-    "FACEIN_ETCD_URLS": "etcd-1=http://etcd-1:2379,etcd-2=http://etcd-2:2379,etcd-3=http://etcd-3:2379",
+    "FACEIN_ETCD_URLS": "etcd-1=http://etcd-1:2381,etcd-2=http://etcd-2:2381,etcd-3=http://etcd-3:2381",
     "FACEIN_HAPROXY_STATS": "db=http://haproxy:7000/;csv,api=http://haproxy-api:8404/;csv",
     "FACEIN_PG_HOST": "haproxy",
     "FACEIN_PG_PORT": "5000",

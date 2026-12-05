@@ -129,39 +129,6 @@ class LivenessModule {
     };
   }
 
-  /**
-   * Tire des défis pour l'inscription, quand aucun nonce serveur n'existe.
-   *
-   * L'authentification utilise toujours les défis DÉRIVÉS DU NONCE par l'API
-   * (`/api/nonce/{user_id}`). Pour l'inscription, ce tirage local sert de
-   * contrôle anti-présentation : les gestes et l'analyse passive compliquent
-   * l'usage d'une photo ou d'un écran, sans garantir le rejet de tout rejeu.
-   * Il n'est pas transmis comme preuve serveur et ne vérifie pas l'identité.
-   *
-   * Trois défis distincts parmi six ; chaque tirage comprend au moins un
-   * mouvement de tête, car seuls deux défis sont des expressions.
-   *
-   * @param {number} [nombre=3]
-   * @returns {string[]}
-   */
-  tirerDefisLocaux(nombre = 3) {
-    const cles = this.DEFIS_DISPONIBLES;
-    const melange = [...cles];
-    const hasard = new Uint32Array(1);
-
-    for (let i = melange.length - 1; i > 0; i -= 1) {
-      if (window.crypto?.getRandomValues) {
-        window.crypto.getRandomValues(hasard);
-      } else {
-        hasard[0] = Math.floor(Math.random() * 0xffffffff);
-      }
-      const j = hasard[0] % (i + 1);
-      [melange[i], melange[j]] = [melange[j], melange[i]];
-    }
-
-    return melange.slice(0, Math.min(nombre, melange.length));
-  }
-
   /* ============== Outils ============== */
 
   _attendre(ms) {
