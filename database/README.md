@@ -84,6 +84,7 @@ nom exact de sa version.
 | `008_tokens_revoques` | jetons révoqués |
 | `009_roles_proprietaire_application` | rôle propriétaire `facein_owner` ; `facein_app` limité aux données |
 | `010_consentements_tables_inutilisees` | consentement horodaté ; suppression des tables jamais utilisées |
+| `011_racines_merkle_contraintes` | racine de Merkle en hexadécimal minuscule ; nombre de feuilles positif ou nul |
 
 ### Mettre à jour un volume existant
 
@@ -115,6 +116,11 @@ La migration `010` supprime les tables `sessions`, `appareils_connus`,
 `patterns_utilisateur` et `tokens_par_service`, que l'application n'a jamais
 utilisées. Sauvegardez le volume avant de l'appliquer si elles contiennent des
 données que vous voulez garder.
+
+La migration `011` ne modifie aucune ligne. Si `racines_merkle` contient une
+racine invalide (autre chose que 64 caractères hexadécimaux minuscules) ou un
+nombre de feuilles négatif, elle s'arrête sans rien changer ; son message
+donne la requête qui liste les lignes en cause.
 
 ## Durées de conservation
 
