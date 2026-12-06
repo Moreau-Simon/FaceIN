@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 
 try:
     from models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
+    from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from services.rate_limiter import enforce_rate_limit
     from services.partenaires import normaliser_origines
@@ -21,6 +22,7 @@ try:
     )
 except ImportError:
     from api.models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
+    from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.partenaires import normaliser_origines
@@ -74,12 +76,16 @@ router = APIRouter(dependencies=[Depends(_limiter_admin), Depends(exiger_jeton_a
 def _restaurer_engagement(store, user_id: str) -> None:
     """Compense une révocation locale lorsque le réseau ne la confirme pas."""
     try:
-        store.restore_engagement(user_id)
+        restaure = store.restore_engagement(user_id)
     except Exception:
         logger.exception(
             "Impossible de restaurer l'engagement local de '%s' après échec de propagation.",
             user_id,
         )
+        return
+    if restaure:
+        # L'engagement est de nouveau actif : la racine de Merkle doit le contenir.
+        declencher_recalcul_merkle("révocation administrative annulée")
 
 
 def _motif_categorie(reason: str) -> str:
@@ -152,6 +158,9 @@ def revoke_engagement(user_id: str) -> dict:
             status_code=status.HTTP_409_CONFLICT,
             detail="L'engagement a changé pendant la révocation; actualisez les données.",
         )
+
+    # La racine de Merkle ne doit plus contenir l'engagement révoqué (non bloquant).
+    declencher_recalcul_merkle("révocation administrative")
 
     try:
         propagation = propagate_revocation_to_nodes(
