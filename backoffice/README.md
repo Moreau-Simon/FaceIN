@@ -39,6 +39,13 @@ HTTPS hors d'un environnement local.
 Une révocation n'est confirmée dans l'interface qu'après atteinte du quorum
 des nœuds et mise à jour du stockage API.
 
+Le bouton « Révoquer » ouvre d'abord une fenêtre de confirmation ; « Annuler »
+ou la touche Échap ne révoque rien. Une seule révocation peut être en cours :
+les autres boutons sont désactivés jusqu'à la réponse. L'interface attend la
+réponse 20 secondes, car l'API contacte les nœuds l'un après l'autre. Passé
+ce délai, la révocation peut encore aboutir ou être annulée côté API : actualiser
+pour connaître le statut réel.
+
 Docker Compose configure PostgreSQL. Hors Compose, `STORE_BACKEND` vaut
 `memory` par défaut : les données disparaissent au redémarrage tant que
 `STORE_BACKEND=postgres` et `DATABASE_URL` ne sont pas configurés.

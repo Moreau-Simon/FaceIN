@@ -13,18 +13,13 @@
     <header class="site-header">
       <div class="site-header__inner">
         <div class="header-brand">
-          <a href="#overview" class="brand" data-tab-link="overview">
-            <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-              <rect x="2" y="2" width="24" height="24" rx="7" fill="currentColor" fill-opacity="0.12" />
-              <path
-                d="M9 11V9.5C9 8.67 9.67 8 10.5 8H12M19 11V9.5C19 8.67 18.33 8 17.5 8H16M9 17V18.5C9 19.33 9.67 20 10.5 20H12M19 17V18.5C19 19.33 18.33 20 17.5 20H16"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-              />
-              <circle cx="14" cy="14" r="2.6" fill="#533afd" />
+          <a href="#overview" class="brand" data-tab-link="overview" aria-label="FaceIN — vue d’ensemble">
+            <!-- Logo officiel (frontend/src/components/ui/BrandMark.tsx) -->
+            <svg class="brand-mark" viewBox="56 30 281 317" aria-hidden="true" focusable="false">
+              <path d="M190 37L256 73L125 150V224L192 264L128 301L63 264V109Z" fill="#0D1B31" />
+              <path d="M266 80L330 116V267L203 340L139 303L270 228V152L205 115Z" fill="#3369F6" />
             </svg>
-            <span>FaceIN</span>
+            <span>Face<b>IN</b></span>
           </a>
           <span class="admin-badge">Backoffice</span>
         </div>
@@ -53,16 +48,19 @@
       </div>
     </header>
 
-    <main id="main-content" class="container admin-main">
-      <div class="page-toolbar">
+    <section class="admin-hero">
+      <div class="container admin-hero__inner">
         <div>
-          <p class="eyebrow">Console d’administration</p>
+          <p class="lead-label">Console d’administration</p>
           <h1 id="page-title" class="page-title">Vue d’ensemble</h1>
+          <p class="admin-hero__lead">
+            Engagements, authentifications ZKP et nœuds de vérification, en données réelles.
+          </p>
         </div>
 
-        <div class="toolbar-controls">
-          <form id="admin-auth-form" class="admin-auth-form">
-            <label class="sr-only" for="admin-token">Jeton d’administration</label>
+        <form id="admin-auth-form" class="session-card admin-auth-form">
+          <label class="session-card__label" for="admin-token">Jeton d’administration</label>
+          <div class="session-card__row">
             <input
               type="password"
               id="admin-token"
@@ -72,18 +70,23 @@
               required
             />
             <button type="submit" class="button button-primary button-small">Se connecter</button>
-          </form>
-          <label class="sr-only" for="search-input">Rechercher un utilisateur ou un hash</label>
-          <input
-            type="search"
-            id="search-input"
-            class="field-input"
-            placeholder="Filtrer par utilisateur ou hash 0x..."
-          />
-          <button type="button" id="refresh-btn" class="button button-secondary button-small">
-            Actualiser
-          </button>
-        </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <main id="main-content" class="container admin-main">
+      <div class="page-toolbar">
+        <label class="sr-only" for="search-input">Rechercher un utilisateur, un engagement ou un nœud</label>
+        <input
+          type="search"
+          id="search-input"
+          class="field-input field-input--search"
+          placeholder="Filtrer par utilisateur, engagement ou nœud"
+        />
+        <button type="button" id="refresh-btn" class="button button-secondary button-small">
+          Actualiser
+        </button>
       </div>
       <p id="admin-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
 
@@ -308,6 +311,32 @@
         </article>
       </section>
     </main>
+
+    <!-- Confirmation avant révocation : Échap ou « Annuler » ne révoque rien -->
+    <dialog
+      id="revoke-dialog"
+      class="confirm-dialog"
+      aria-labelledby="revoke-dialog-title"
+      aria-describedby="revoke-dialog-text"
+    >
+      <form method="dialog" class="confirm-dialog__body">
+        <h2 id="revoke-dialog-title">Révoquer l’engagement ?</h2>
+        <p id="revoke-dialog-text">
+          L’engagement de <strong id="revoke-dialog-user"></strong> sera révoqué sur l’API
+          puis propagé aux nœuds de vérification. Cet utilisateur ne pourra plus
+          s’authentifier avec cet engagement ; le backoffice ne permet pas d’annuler
+          cette action.
+        </p>
+        <div class="confirm-dialog__actions">
+          <button type="submit" value="annuler" class="button button-secondary button-small" autofocus>
+            Annuler
+          </button>
+          <button type="submit" value="confirmer" class="button button-danger button-small">
+            Révoquer
+          </button>
+        </div>
+      </form>
+    </dialog>
 
     <footer class="site-footer-mini">
       <div class="container site-footer-mini__inner">

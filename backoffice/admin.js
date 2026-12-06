@@ -1,4 +1,7 @@
 const API_BASE_URL = `${window.location.origin}/api`;
+// La révocation contacte les nœuds un par un (jusqu'à 3 s chacun côté API) :
+// 6 s ne suffisent pas toujours.
+const REVOKE_TIMEOUT_MS = 20000;
 let adminToken = "";
 
 const state = {
@@ -9,7 +12,9 @@ const state = {
   nonces: { active: 0, expired: 0 },
   searchQuery: "",
   statusFilter: "all",
-  apiConnected: false
+  apiConnected: false,
+  // Utilisateur en cours de révocation : tous les boutons « Révoquer » sont désactivés
+  revokingUser: null
 };
 
 function formatHash(hash) {
@@ -45,10 +50,10 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 1500) {
   }
 }
 
-function adminFetch(path, options = {}) {
+function adminFetch(path, options = {}, timeoutMs = 6000) {
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", `Bearer ${adminToken}`);
-  return fetchWithTimeout(`${API_BASE_URL}${path}`, { ...options, headers }, 6000);
+  return fetchWithTimeout(`${API_BASE_URL}${path}`, { ...options, headers }, timeoutMs);
 }
 
 async function responseError(response) {
@@ -337,7 +342,11 @@ function renderAll() {
       .map((user) => {
         const isActive = user.statut === "actif";
         const isRevoked = user.statut === "revoque";
+        const isRevoking = state.revokingUser === user.user_id;
         const statusLabel = isActive ? "Actif" : isRevoked ? "Révoqué" : "Sans engagement";
+        const actionLabel = isRevoking
+          ? "Révocation…"
+          : isActive ? "Révoquer" : isRevoked ? "Révoqué" : "Indisponible";
         return `
           <tr>
             <td class="user-cell">${escapeHtml(user.user_id)}</td>
@@ -358,9 +367,9 @@ function renderAll() {
                 type="button"
                 class="button-danger-outline"
                 data-revoke-user="${escapeHtml(user.user_id)}"
-                ${isActive ? "" : "disabled"}
+                ${isActive && state.revokingUser === null ? "" : "disabled"}
               >
-                ${isActive ? "Révoquer" : isRevoked ? "Révoqué" : "Indisponible"}
+                ${actionLabel}
               </button>
             </td>
           </tr>
@@ -404,23 +413,57 @@ function activateTab(tabName) {
   });
 }
 
+// Résout true seulement si l'administrateur clique sur « Révoquer »
+// (« Annuler » et la touche Échap renvoient false).
+function confirmRevocation(userId) {
+  const dialog = document.getElementById("revoke-dialog");
+  if (typeof dialog.showModal !== "function") {
+    return Promise.resolve(window.confirm(`Révoquer l’engagement de ${userId} ?`));
+  }
+  document.getElementById("revoke-dialog-user").textContent = userId;
+  dialog.returnValue = "";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirmer"), {
+      once: true
+    });
+    dialog.showModal();
+  });
+}
+
 async function revokeUser(userId) {
   const user = state.users.find((u) => u.user_id === userId);
-  if (!user || user.statut === "revoque") return;
+  if (!user || user.statut !== "actif" || state.revokingUser !== null) return;
+  if (!(await confirmRevocation(userId))) return;
 
+  const feedback = document.getElementById("admin-feedback");
+  state.revokingUser = userId;
+  renderAll();
+  feedback.textContent = `Révocation de ${userId} en cours…`;
+
+  let message;
   try {
     const res = await adminFetch(
       `/admin/engagements/${encodeURIComponent(userId)}/revoke`,
-      { method: "POST" }
+      { method: "POST" },
+      REVOKE_TIMEOUT_MS
     );
     if (!res.ok) throw new Error(await responseError(res));
-    document.getElementById("admin-feedback").textContent =
-      `L’engagement de ${userId} a été révoqué.`;
-    await syncFromApi();
+    message = `L’engagement de ${userId} a été révoqué.`;
   } catch (error) {
-    document.getElementById("admin-feedback").textContent =
-      error instanceof Error ? error.message : "La révocation a échoué.";
+    if (error instanceof DOMException && error.name === "AbortError") {
+      message =
+        `Pas de réponse de l’API après ${REVOKE_TIMEOUT_MS / 1000} s : la révocation de ${userId} ` +
+        "peut encore aboutir ou être annulée. Actualisez dans quelques instants pour vérifier son statut.";
+    } else {
+      message = error instanceof Error ? error.message : "La révocation a échoué.";
+    }
+  } finally {
+    state.revokingUser = null;
   }
+
+  // L'actualisation efface le message : il est affiché après elle.
+  await syncFromApi();
+  feedback.textContent = message;
 }
 
 document.querySelectorAll(".nav-tab").forEach((btn) => {
