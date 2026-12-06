@@ -44,6 +44,15 @@ _SQL_CREATION_ENGAGEMENT = """
     SELECT utilisateur_id, id, 'creation' FROM nouvel;
 """
 
+# Remise à zéro des tests (clear() et reset_store(), si ALLOW_DESTRUCTIVE_STORE_RESET).
+# Mêmes données que MemoryStore.clear() : noeuds_verification compris, sinon un
+# nœud de test resterait actif sans racine et fausserait le consensus suivant.
+# CASCADE vide aussi les tables qui en dépendent (historique, révocations, propagation).
+_SQL_REMISE_A_ZERO = (
+    "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs, "
+    "racines_merkle, noeuds_verification CASCADE;"
+)
+
 # --- Racines de Merkle des engagements actifs ---
 MERKLE_NOEUD_ID_PAR_DEFAUT = "api-gateway"
 # Clé du verrou consultatif PostgreSQL ("FACEIN" en ASCII) : sérialise les recalculs.
@@ -877,9 +886,7 @@ class PostgresStore:
             )
             return
         with self.get_cursor() as cur:
-            cur.execute(
-                "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs, racines_merkle CASCADE;"
-            )
+            cur.execute(_SQL_REMISE_A_ZERO)
 
     # --- Engagements atomiques ---
     def save_engagement(
@@ -1762,10 +1769,7 @@ def reset_store() -> None:
                     conn = psycopg2.connect(db_url)
                     with conn:
                         with conn.cursor() as cur:
-                            cur.execute(
-                                "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs, "
-                                "racines_merkle CASCADE;"
-                            )
+                            cur.execute(_SQL_REMISE_A_ZERO)
                     conn.close()
             except Exception as e:
                 logger.debug("Erreur lors de la purge PostgreSQL : %s", e)
