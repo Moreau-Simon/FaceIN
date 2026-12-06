@@ -2,7 +2,14 @@
  * FaceIn - Moteur Zero-Knowledge Proof (ZKP)
  * Génération de preuves Groth16 côté client avec snarkjs et calcul d'engagements Poseidon avec circomlibjs.
  * Garantit que l'image et les descripteurs restent confidentiels sur le terminal utilisateur.
+ *
+ * Engagement = Poseidon(arbre(vecteur quantifié), sel) : le sel (248 bits
+ * aléatoires, tiré à l'inscription et chiffré avec le modèle) rend
+ * l'engagement masquant. Les composantes quantifiées doivent rester dans
+ * [COMPOSANTE_MIN, COMPOSANTE_MAX], la plage contrôlée par le circuit.
  */
+const COMPOSANTE_MIN = -16384;
+const COMPOSANTE_MAX = 16383;
 class ZkpEngine {
     constructor() {
         this.wasmPath = (window.CONFIG && window.CONFIG.WASM_PATH) || './circuit/distance.wasm';
@@ -46,7 +53,7 @@ class ZkpEngine {
         }
 
         if (typeof window.circomlibjs === 'undefined' || typeof window.circomlibjs.buildPoseidon !== 'function') {
-            throw new Error("La bibliothèque circomlibjs n'est pas chargée. Vérifiez l'inclusion du script CDN dans index.html.");
+            throw new Error("La bibliothèque circomlibjs n'est pas chargée. Vérifiez l'inclusion de vendor/circomlibjs dans index.html.");
         }
 
         this.poseidonInitPromise = window.circomlibjs.buildPoseidon().then(pos => {
@@ -74,19 +81,42 @@ class ZkpEngine {
         }
 
         const factor = (window.CONFIG && window.CONFIG.SCALE_FACTOR) || 10000;
-        return Array.from(floatVector).map(val => Math.round(val * factor).toString());
+        return Array.from(floatVector).map(val => {
+            const entier = Math.round(val * factor);
+            if (!Number.isFinite(entier) || entier < COMPOSANTE_MIN || entier > COMPOSANTE_MAX) {
+                throw new Error("Descripteur facial hors plage : recommencez la capture.");
+            }
+            return entier.toString();
+        });
+    }
+
+    /**
+     * Sel de l'engagement : 31 octets aléatoires (248 bits, toujours inférieur
+     * au module BN254), en décimal.
+     * @returns {string}
+     */
+    genererSel() {
+        const octets = new Uint8Array(31);
+        crypto.getRandomValues(octets);
+        let hex = "";
+        for (const o of octets) hex += o.toString(16).padStart(2, "0");
+        return BigInt("0x" + hex).toString();
     }
 
     /**
      * Calcule l'engagement cryptographique Poseidon d'un vecteur mis à l'échelle.
      * Reproduit fidèlement la structure arborescente du circuit Circom :
-     * 128 entrées -> 8x Poseidon(16) -> 2x Poseidon(4) -> 1x Poseidon(2).
+     * 128 entrées -> 8x Poseidon(16) -> 2x Poseidon(4) -> 1x Poseidon(3) avec le sel.
      * @param {string[]|number[]|BigInt[]} scaledVector - Tableau de 128 entiers mis à l'échelle
+     * @param {string} sel - Sel de l'engagement (genererSel)
      * @returns {Promise<string>} Valeur décimale de l'engagement (racine Poseidon)
      */
-    async computeCommitment(scaledVector) {
+    async computeCommitment(scaledVector, sel) {
         if (!scaledVector || scaledVector.length !== 128) {
             throw new Error(`Le vecteur pour le calcul de l'engagement doit avoir 128 éléments (${scaledVector ? scaledVector.length : 0} fournis).`);
+        }
+        if (!/^[0-9]{1,80}$/.test(String(sel ?? ""))) {
+            throw new Error("Le sel de l'engagement est requis.");
         }
 
         const poseidon = await this.ensurePoseidon();
@@ -117,8 +147,8 @@ class ZkpEngine {
             F.toObject(poseidon(layer1.slice(4, 8)))
         ];
 
-        // Étage 3 : 1 bloc de 2 éléments -> 1 engagement final
-        const rootHash = poseidon(layer2);
+        // Étage 3 : les 2 condensats et le sel -> 1 engagement final
+        const rootHash = poseidon([layer2[0], layer2[1], toField(sel)]);
 
         const commitmentStr = F.toString(rootHash);
         console.log(`[ZkpEngine] Engagement Poseidon calculé : ${commitmentStr}`);
@@ -139,10 +169,9 @@ class ZkpEngine {
         if (cleanHex.startsWith("0x") || cleanHex.startsWith("0X")) {
             cleanHex = cleanHex.slice(2);
         }
-        if (cleanHex.length < 64) {
-            cleanHex = cleanHex.padStart(64, '0');
-        } else if (cleanHex.length > 64) {
-            throw new Error(`Le nonce doit comporter au maximum 64 caractères hexadécimaux (${cleanHex.length} reçus).`);
+        if (!/^[0-9a-fA-F]{64}$/.test(cleanHex)) {
+            // Même règle que l'API et les nœuds : jamais de complément silencieux.
+            throw new Error("Le nonce doit comporter exactement 64 caractères hexadécimaux.");
         }
         const hiHex = cleanHex.slice(0, 32);
         const loHex = cleanHex.slice(32);
@@ -157,24 +186,23 @@ class ZkpEngine {
      * @param {Float32Array|Float64Array|number[]} currentVector - Vecteur actuel capturé (privé)
      * @param {string} commitment - Engagement attendu (signal public)
      * @param {number|string} [threshold] - Seuil de distance au carré (signal public)
-     * @param {string} [nonce] - Nonce anti-rejeu 256 bits (64 hex chars) lié à la session
+     * @param {string} nonce - Nonce anti-rejeu 256 bits (64 hex chars) lié à la session
+     * @param {string} sel - Sel de l'engagement, conservé avec le modèle
      * @returns {Promise<{ proof: object, publicSignals: string[] }>}
      */
-    async generateProof(originalVector, currentVector, commitment, threshold, nonce) {
+    async generateProof(originalVector, currentVector, commitment, threshold, nonce, sel) {
         if (typeof window.snarkjs === 'undefined' || !window.snarkjs.groth16) {
             throw new Error("La bibliothèque snarkjs n'est pas chargée. Impossible de générer la preuve ZKP.");
         }
 
-        const seuil = threshold !== undefined ? threshold : ((window.CONFIG && window.CONFIG.DISTANCE_THRESHOLD) || 6000000);
-
-        let nonceHi = "0";
-        let nonceLo = "0";
-        if (nonce) {
-            const decomposed = this.decomposeNonce(nonce);
-            nonceHi = decomposed.nonceHi;
-            nonceLo = decomposed.nonceLo;
-            console.log(`[ZkpEngine] Nonce décomposé en signaux publics: nonceHi=${nonceHi}, nonceLo=${nonceLo}`);
+        // Le seuil est imposé par le serveur (CONFIG.DISTANCE_THRESHOLD) : aucune
+        // valeur de repli, qui divergerait silencieusement de l'API.
+        const seuil = threshold !== undefined ? threshold : window.CONFIG?.DISTANCE_THRESHOLD;
+        if (seuil === undefined || seuil === null) {
+            throw new Error("Seuil de distance non configuré (CONFIG.DISTANCE_THRESHOLD).");
         }
+
+        const { nonceHi, nonceLo } = this.decomposeNonce(nonce);
 
         // 1. Mise à l'échelle des vecteurs flottants
         const scaledOriginal = this.scaleVector(originalVector);
@@ -191,14 +219,20 @@ class ZkpEngine {
         }
         const floatDist = Math.sqrt(floatDistSq);
         console.log(`[ZkpEngine] Diagnostic distance : distance euclidienne réelle = ${floatDist.toFixed(4)}, dist^2 quantifiée = ${distSq}, seuilMax = ${seuil}`);
-        if (distSq > seuil) {
-            console.warn(`[ZkpEngine] ATTENTION : la distance mesurée (${distSq}) dépasse le seuil configuré (${seuil}). Le circuit ZKP va rejeter la preuve car les visages sont jugés trop différents.`);
+        if (distSq > Number(seuil)) {
+            // Même calcul que la contrainte du circuit : inutile de lancer
+            // fullProve, qui échouerait avec une erreur Circom illisible.
+            console.warn(`[ZkpEngine] Distance mesurée (${distSq}) supérieure au seuil (${seuil}) : visages jugés différents.`);
+            const erreur = new Error("Distance biométrique supérieure au seuil autorisé.");
+            erreur.code = "DISTANCE_TROP_GRANDE";
+            throw erreur;
         }
 
         // 2. Préparation du témoin / entrées du circuit Circom (avec liaison nonce anti-rejeu)
         const circuitInput = {
             vecteurOriginal: scaledOriginal,
             vecteurDuJour: scaledCurrent,
+            sel: String(sel),
             engagementAttendu: commitment.toString(),
             seuilMax: seuil.toString(),
             nonceHi: nonceHi,

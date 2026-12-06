@@ -222,3 +222,101 @@ def test_mtls_reel_noeud_refuse_api_acceptee(monkeypatch, store, tmp_path):
     finally:
         serveur.stop(None)
     assert server_module.CLIENTS_ENGAGEMENTS_DEFAUT == "api-gateway"
+
+
+# ---------------------------------------------------------------------------
+# Parcours de connexion (API) et échanges entre pairs (nœuds)
+# ---------------------------------------------------------------------------
+
+import consensus_pb2  # noqa: E402
+import revocation_pb2  # noqa: E402
+from network.server import ConsensusService, RevocationService  # noqa: E402
+
+
+def _demande_vote():
+    return consensus_pb2.DemandeVote(
+        id_demande="v1", utilisateur_id="alice", preuve_zkp=b"{}", nonce="ab" * 32
+    )
+
+
+def test_vote_refuse_a_la_passerelle_accepte_pour_un_pair(monkeypatch):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    appels = []
+
+    def verifier(*args):
+        appels.append(args)
+        return True
+
+    service = ConsensusService("node-a", verifier)
+    ctx = ContexteFactice(cn="api-gateway")
+    with pytest.raises(PermissionError):
+        service.DemanderVote(_demande_vote(), ctx)
+    assert ctx.code == grpc.StatusCode.PERMISSION_DENIED
+    assert appels == []
+
+    reponse = service.DemanderVote(_demande_vote(), ContexteFactice(cn="node-b"))
+    assert reponse.vote == consensus_pb2.VOTE_POUR
+    assert len(appels) == 1
+
+
+def test_vote_sans_contexte_refuse_sans_exception(monkeypatch):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    reponse = ConsensusService("node-a", lambda *a: True).DemanderVote(_demande_vote(), None)
+    assert reponse.vote == consensus_pb2.VOTE_CONTRE
+
+
+def test_nonce_reserve_a_la_passerelle(monkeypatch, store):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    demande = verification_pb2.DemandeNonce(utilisateur_id="alice", service_cible="facein-web")
+    ctx = ContexteFactice(cn="node-b")
+    with pytest.raises(PermissionError):
+        _service(store).DemanderNonce(demande, ctx)
+    assert ctx.code == grpc.StatusCode.PERMISSION_DENIED
+
+    reponse = _service(store).DemanderNonce(demande, ContexteFactice(cn="api-gateway"))
+    assert len(reponse.nonce) == 64
+
+
+def test_preuve_refusee_a_un_noeud_sans_consommer_le_nonce(monkeypatch, store):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    nonces = NonceStore()
+    nonce, _ = nonces.emettre("alice", "facein-web")
+    service = VerificationService("node-a", nonces, lambda demande: True, store=store)
+    demande = verification_pb2.DemandeVerification(
+        utilisateur_id="alice", nonce=nonce, service_cible="facein-web", preuve_zkp=b"{}"
+    )
+    with pytest.raises(PermissionError):
+        service.VerifierPreuve(demande, ContexteFactice(cn="node-b"))
+    # Le nonce reste utilisable par la passerelle.
+    assert nonces.consommer("alice", nonce, "facein-web")
+
+
+def test_engagement_lu_seulement_par_la_passerelle(monkeypatch, store):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    store.save("alice", "123")
+    demande = verification_pb2.DemandeDonneeAide(utilisateur_id="alice")
+    with pytest.raises(PermissionError):
+        _service(store).RecupererDonneeAide(demande, ContexteFactice(cn="intrus"))
+    reponse = _service(store).RecupererDonneeAide(demande, ContexteFactice(cn="api-gateway"))
+    assert reponse.trouve is True
+
+
+def test_propagation_de_revocation_reservee_aux_pairs(monkeypatch, store):
+    monkeypatch.setenv("TLS_ENABLED", "true")
+    store.save("alice", "123")
+    service = RevocationService("node-a", store=store)
+    demande = revocation_pb2.DemandeRevocation(
+        utilisateur_id="alice", raison="test", timestamp_revocation=1, noeud_origine="node-b"
+    )
+    ctx = ContexteFactice(cn="api-gateway")
+    with pytest.raises(PermissionError):
+        service.PropagerRevocation(demande, ctx)
+    assert store.get("alice") == "123"
+
+    assert service.PropagerRevocation(demande, ContexteFactice(cn="node-b")).recu is True
+    assert store.get("alice") is None
+
+
+def test_identites_par_defaut():
+    assert server_module.CLIENTS_VERIFICATION_DEFAUT == "api-gateway"
+    assert server_module.CLIENTS_PAIRS_DEFAUT == "node-a,node-b,node-c"

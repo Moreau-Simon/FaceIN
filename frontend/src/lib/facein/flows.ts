@@ -1,16 +1,30 @@
-import { authenticate, registerIdentity, requestNonce } from "./api";
-import { captureFaceDescriptor } from "./camera";
+/**
+ * Parcours d'inscription et de connexion du frontend, alignés sur la pop-up
+ * (client_api/js/facein-core.js) : même contrat d'API et même coffre local.
+ *
+ * Inscription : défis imposés par le serveur (/inscription/preparer), capture
+ * multi-images, passkey obligatoire, engagement Poseidon salé, modèle chiffré
+ * sauvegardé seulement après l'acceptation du compte.
+ * Connexion : passkey (qui déverrouille aussi le modèle), défis du nonce,
+ * capture, preuve Groth16 liée au nonce.
+ */
+import { authenticate, prepareRegistration, registerIdentity, requestNonce } from "./api";
+import { captureSingleFace, captureStableDescriptor } from "./camera";
 import { runLiveness } from "./liveness";
-import { deleteVector, getVector, saveVector } from "./storage";
-import { computeCommitment, generateProof, warmUpZkp } from "./zkp";
+import { createForRegistration, getAssertion } from "./passkey";
+import { getCleLocale, getRecord, saveModele, type Protection } from "./storage";
+import { chiffrer, cleDepuisPrf, dechiffrer, genererCleLocale, octetsAleatoires } from "./template-crypto";
+import { computeCommitment, generateProof, genererSel, warmUpZkp } from "./zkp";
 import type { FaceApiResult } from "./vendor";
 import type { LivenessChallenge } from "./api";
 
 export type FlowStep =
+  | "prepare"
   | "capture"
-  | "vault-save"
+  | "passkey"
   | "commitment"
   | "register"
+  | "vault-save"
   | "vault-read"
   | "nonce"
   | "liveness"
@@ -27,8 +41,8 @@ export type FlowHandlers = {
   onFrame?: (detection: FaceApiResult | null) => void;
 };
 
-const PASSKEY_HINT_PREFIX = "facein.passkey.";
 const USER_ID_PATTERN = /^[A-Za-z0-9_-]{3,24}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function ensureConsent(consent: boolean): void {
   if (!consent) throw new Error("Votre consentement est nécessaire avant toute capture du visage.");
@@ -43,8 +57,23 @@ export function validateUserId(userId: string): string | null {
   return null;
 }
 
+export function validateEmail(email: string): string | null {
+  const value = email.trim();
+  if (value.length > 254 || !EMAIL_PATTERN.test(value)) return "Saisissez une adresse e-mail valide.";
+  return null;
+}
+
+/** Visage pris avant les défis : la capture finale doit être la même personne. */
+async function initialFace(video: HTMLVideoElement, handlers: FlowHandlers): Promise<Float32Array> {
+  const detection = await captureSingleFace(video);
+  if (!detection) throw new Error("Aucun visage détecté. Regardez la caméra dans un endroit bien éclairé.");
+  handlers.onFrame?.(detection);
+  return detection.descriptor;
+}
+
 export async function registerFlow(
   userId: string,
+  email: string,
   video: HTMLVideoElement,
   handlers: FlowHandlers,
   consent: boolean,
@@ -52,80 +81,66 @@ export async function registerFlow(
   ensureConsent(consent);
   ensureActive(handlers.signal);
   const id = userId.trim();
-  handlers.onStep?.("capture");
-  const detection = await captureFaceDescriptor(video);
-  handlers.onFrame?.(detection);
+  const problem = validateEmail(email);
+  if (problem) throw new Error(problem);
+  if (await getRecord(id)) throw new Error("Cet identifiant est déjà utilisé sur cet appareil.");
+
+  handlers.onStep?.("prepare");
+  const preparation = await prepareRegistration(id, handlers.signal);
   ensureActive(handlers.signal);
 
+  handlers.onStep?.("liveness");
+  const initial = await initialFace(video, handlers);
+  const liveness = await runLiveness(video, preparation, handlers);
+  ensureActive(handlers.signal);
+
+  handlers.onStep?.("capture");
+  const descriptor = await captureStableDescriptor(video, initial, handlers.onFrame);
+  ensureActive(handlers.signal);
+
+  handlers.onStep?.("passkey");
+  const prfSalt = octetsAleatoires(32);
+  const created = await createForRegistration(preparation.passkey, prfSalt);
+  ensureActive(handlers.signal);
+
+  handlers.onStep?.("commitment");
+  const sel = genererSel();
+  const commitment = await computeCommitment(descriptor, sel);
+  let protection: Protection;
+  let cle: CryptoKey;
+  let cleLocale: CryptoKey | null = null;
+  if (created.prfOutput) {
+    protection = "prf";
+    cle = await cleDepuisPrf(created.prfOutput);
+  } else {
+    protection = "cle-locale";
+    cleLocale = await genererCleLocale();
+    cle = cleLocale;
+    handlers.onLog?.("Passkey sans extension PRF : modèle chiffré avec une clé locale non extractible.", "warn");
+  }
+  const chiffre = await chiffrer(cle, id, { vecteur: descriptor, sel });
+
+  handlers.onStep?.("register");
+  const response = await registerIdentity(
+    { userId: id, email: email.trim(), commitment, nonce: preparation.nonce, liveness, passkey: created.passkey },
+    handlers.signal,
+  );
+  if (!response.success) throw new Error(response.message || "L’inscription a été refusée.");
+
+  // Sauvegarde après l'acceptation du compte : un refus ne laisse rien en local.
   handlers.onStep?.("vault-save");
-  await saveVector(id, detection.descriptor);
-  try {
-    handlers.onStep?.("commitment");
-    const commitment = await computeCommitment(detection.descriptor);
-    ensureActive(handlers.signal);
-    handlers.onStep?.("register");
-    const response = await registerIdentity(id, commitment, handlers.signal);
-    if (!response.success) throw new Error(response.message || "L’inscription a été refusée.");
-    handlers.onLog?.("Identité FaceIN enregistrée.", "success");
-  } catch (error) {
-    try {
-      await deleteVector(id);
-    } catch (cleanupError) {
-      const detail = cleanupError instanceof Error ? cleanupError.message : "erreur inconnue";
-      throw new Error(`${error instanceof Error ? error.message : "Échec de l’inscription."} Le vecteur local n’a pas pu être effacé : ${detail}`);
-    }
-    throw error;
-  }
-}
-
-function hasPasskeyHint(userId: string): boolean {
-  try {
-    return window.localStorage.getItem(`${PASSKEY_HINT_PREFIX}${userId}`) === "1";
-  } catch {
-    throw new Error("Impossible de vérifier la disponibilité de votre passkey sur cet appareil.");
-  }
-}
-
-function base64UrlToBuffer(value: string): ArrayBuffer {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0)).buffer;
-}
-
-function bufferToBase64Url(value: ArrayBuffer): string {
-  const bytes = new Uint8Array(value);
-  let binary = "";
-  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-async function getPasskeyAssertion(options: NonNullable<Awaited<ReturnType<typeof requestNonce>>["webauthn"]>) {
-  if (!navigator.credentials || !window.PublicKeyCredential) {
-    throw new Error("Ce navigateur ne prend pas en charge les passkeys WebAuthn.");
-  }
-  const credential = await navigator.credentials.get({
-    publicKey: {
-      challenge: base64UrlToBuffer(options.challenge),
-      rpId: options.rpId,
-      timeout: options.timeout,
-      userVerification: options.userVerification,
-      allowCredentials: [],
+  await saveModele(
+    id,
+    {
+      protection,
+      chiffre,
+      credentialId: created.credentialId,
+      email,
+      ...(protection === "prf" ? { prfSel: prfSalt } : {}),
     },
-  });
-  if (!(credential instanceof PublicKeyCredential)) throw new Error("La vérification par passkey a été annulée.");
-  const response = credential.response as AuthenticatorAssertionResponse;
-  return {
-    id: credential.id,
-    rawId: bufferToBase64Url(credential.rawId),
-    type: credential.type,
-    response: {
-      clientDataJSON: bufferToBase64Url(response.clientDataJSON),
-      authenticatorData: bufferToBase64Url(response.authenticatorData),
-      signature: bufferToBase64Url(response.signature),
-      userHandle: response.userHandle ? bufferToBase64Url(response.userHandle) : null,
-    },
-    clientExtensionResults: credential.getClientExtensionResults(),
-  };
+    cleLocale,
+  );
+  handlers.onLog?.("Identité FaceIN enregistrée.", "success");
 }
 
 export async function authenticateFlow(
@@ -139,33 +154,53 @@ export async function authenticateFlow(
   const id = userId.trim();
 
   handlers.onStep?.("vault-read");
-  const reference = await getVector(id);
-  if (!reference) throw new Error("Aucun visage de référence n’est enregistré sur cet appareil pour ce pseudo.");
+  const record = await getRecord(id);
+  if (!record) throw new Error("Aucun visage de référence n’est enregistré sur cet appareil pour ce pseudo.");
+  if (record.obsolete || !record.chiffre) {
+    throw new Error("Ce compte a été créé avec une ancienne version de FaceIN : supprimez-le puis réinscrivez-vous.");
+  }
 
   handlers.onStep?.("nonce");
   const nonce = await requestNonce(id, handlers.signal);
   ensureActive(handlers.signal);
-  if (!nonce.success || !nonce.nonce) throw new Error("Le service n’a pas fourni de défi de sécurité valide.");
+  if (!nonce.success || !/^[0-9a-f]{64}$/i.test(nonce.nonce ?? "")) {
+    throw new Error("Le service n’a pas fourni de défi de sécurité valide.");
+  }
+
+  // La passkey prouve la présence de l'appareil et déverrouille le modèle (PRF).
+  handlers.onStep?.("passkey");
+  const { assertion, prfOutput } = await getAssertion(nonce.webauthn, {
+    prfSalt: record.protection === "prf" ? record.prfSel : undefined,
+    credentialId: record.credentialId,
+  });
+  let cle: CryptoKey | null;
+  if (record.protection === "prf") {
+    if (!prfOutput) throw new Error("Cette passkey n’a pas pu déverrouiller le modèle facial de cet appareil.");
+    cle = await cleDepuisPrf(prfOutput);
+  } else {
+    cle = await getCleLocale(id);
+    if (!cle) throw new Error("Clé du modèle facial introuvable sur cet appareil.");
+  }
+  const reference = await dechiffrer(cle, id, record.chiffre);
+  ensureActive(handlers.signal);
 
   handlers.onStep?.("liveness");
+  const initial = await initialFace(video, handlers);
   const liveness = await runLiveness(video, nonce, handlers);
   ensureActive(handlers.signal);
 
   handlers.onStep?.("capture");
-  const detection = await captureFaceDescriptor(video);
-  handlers.onFrame?.(detection);
-  const commitment = await computeCommitment(reference);
+  const descriptor = await captureStableDescriptor(video, initial, handlers.onFrame);
+  const commitment = await computeCommitment(reference.vecteur, reference.sel);
 
   handlers.onStep?.("proof");
   await warmUpZkp();
-  const { proof, publicSignals } = await generateProof(reference, detection.descriptor, commitment, nonce.nonce);
+  const { proof, publicSignals } = await generateProof(reference.vecteur, descriptor, commitment, nonce.nonce, reference.sel);
   ensureActive(handlers.signal);
-
-  const webauthn = hasPasskeyHint(id) ? await getPasskeyAssertion(nonce.webauthn) : null;
   if (nonce.expires_at * 1000 <= Date.now()) throw new Error("Le défi a expiré. Recommencez la connexion.");
 
   handlers.onStep?.("verify");
-  const result = await authenticate(id, nonce.nonce, proof, publicSignals, liveness, webauthn, handlers.signal);
+  const result = await authenticate(id, nonce.nonce, proof, publicSignals, liveness, assertion, handlers.signal);
   if (!result.success || !result.authenticated) {
     throw new Error(result.raison_refus || result.reason || result.message || "Authentification refusée par le réseau FaceIN.");
   }

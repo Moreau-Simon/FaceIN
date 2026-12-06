@@ -98,12 +98,18 @@ def charger_credentials_serveur():
 # ---------------------------------------------------------------------------
 # Autorisation par identité du certificat client (mTLS)
 # ---------------------------------------------------------------------------
-# Le mTLS garantit seulement que le certificat est signé par la CA. Les méthodes
-# qui modifient le magasin d'engagements sont en plus réservées à certaines
-# identités (CN ou SAN DNS du certificat), configurables par variable
-# d'environnement (liste séparée par des virgules).
+# Le mTLS garantit seulement que le certificat est signé par la CA. Chaque
+# méthode sensible est en plus réservée à certaines identités (CN ou SAN DNS
+# du certificat), configurables par variable d'environnement (liste séparée
+# par des virgules) :
+#  - parcours de connexion (nonce, preuve, engagement) : la passerelle API ;
+#  - vote et propagation de révocation : les nœuds pairs uniquement. Un pair
+#    vote sans consommer de nonce (seul l'initiateur le consomme) : sans ce
+#    filtre, tout certificat de la CA obtiendrait des votes « pour ».
 CLIENTS_ENGAGEMENTS_DEFAUT = "api-gateway"
 CLIENTS_SYNCHRONISATION_DEFAUT = "api-gateway,node-a,node-b,node-c"
+CLIENTS_VERIFICATION_DEFAUT = "api-gateway"
+CLIENTS_PAIRS_DEFAUT = "node-a,node-b,node-c"
 
 
 def _identites_autorisees(variable: str, defaut: str) -> set[str]:
@@ -247,7 +253,22 @@ class RevocationService(_RevocationServicer):
             return set(self._accuses.get((utilisateur_id, int(ts_ms)), set()))
 
     def PropagerRevocation(self, request, context):
-        """Applique une révocation reçue d'un pair de façon idempotente et renvoie un accusé."""
+        """Applique une révocation reçue d'un pair de façon idempotente et renvoie un accusé.
+
+        Réservé aux nœuds (GRPC_CLIENTS_PAIRS) : l'API révoque par
+        RevoquerEngagement, qui propage ensuite aux pairs.
+        """
+        if not client_autorise(context, "GRPC_CLIENTS_PAIRS", CLIENTS_PAIRS_DEFAUT):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "PropagerRevocation",
+                lambda message: (
+                    revocation_pb2.AccuseReception(recu=False, noeud_id=self.node_id)
+                    if revocation_pb2
+                    else SimpleNamespace(recu=False, noeud_id=self.node_id)
+                ),
+            )
         utilisateur_id = getattr(request, "utilisateur_id", "") or ""
         if not utilisateur_id:
             if context and grpc:
@@ -291,6 +312,23 @@ class RevocationService(_RevocationServicer):
             )
         return SimpleNamespace(derniere_revocation_connue=derniere, a_jour=True)
 
+def _reponse_vote(node_id: str, id_demande: str, accepte: bool, raison: str):
+    """ReponseVote (ou équivalent sans protobuf) pour ce nœud."""
+    if consensus_pb2:
+        return consensus_pb2.ReponseVote(
+            noeud_id=node_id,
+            id_demande=id_demande,
+            vote=consensus_pb2.VOTE_POUR if accepte else consensus_pb2.VOTE_CONTRE,
+            raison=raison,
+        )
+    return SimpleNamespace(
+        noeud_id=node_id,
+        id_demande=id_demande,
+        vote=1 if accepte else 2,
+        raison=raison,
+    )
+
+
 class ConsensusService(_ConsensusServicer):
     def __init__(self, node_id, verifier, max_cache: int = 1000):
         self.node_id = node_id
@@ -300,6 +338,16 @@ class ConsensusService(_ConsensusServicer):
         self._max_cache = max_cache
 
     def DemanderVote(self, request, context):
+        """Vote d'un pair sur une preuve. Réservé aux nœuds (GRPC_CLIENTS_PAIRS)."""
+        if not client_autorise(context, "GRPC_CLIENTS_PAIRS", CLIENTS_PAIRS_DEFAUT):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "DemanderVote",
+                lambda message: _reponse_vote(
+                    self.node_id, request.id_demande, False, message
+                ),
+            )
         if request.id_demande:
             with self._lock:
                 if request.id_demande in self._cache_votes:
@@ -322,21 +370,7 @@ class ConsensusService(_ConsensusServicer):
             logger.exception("[%s] Erreur de vérification", self.node_id)
             accepte, raison = False, f"erreur de vérification : {exc}"
 
-        if consensus_pb2:
-            reponse = consensus_pb2.ReponseVote(
-                noeud_id=self.node_id,
-                id_demande=request.id_demande,
-                vote=consensus_pb2.VOTE_POUR if accepte
-                     else consensus_pb2.VOTE_CONTRE,
-                raison=raison,
-            )
-        else:
-            reponse = SimpleNamespace(
-                noeud_id=self.node_id,
-                id_demande=request.id_demande,
-                vote=1 if accepte else 2,
-                raison=raison,
-            )
+        reponse = _reponse_vote(self.node_id, request.id_demande, accepte, raison)
 
         if request.id_demande:
             with self._lock:
@@ -375,7 +409,17 @@ class VerificationService(_VerificationServicer):
         """Retourne l'engagement cryptographique (Poseidon) de l'utilisateur.
 
         Nom de méthode conservé pour rétro-compatibilité avec le protocole initial.
+        Réservé à la passerelle API (GRPC_CLIENTS_VERIFICATION).
         """
+        if not client_autorise(
+            context, "GRPC_CLIENTS_VERIFICATION", CLIENTS_VERIFICATION_DEFAUT
+        ):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "RecupererDonneeAide",
+                lambda message: verification_pb2.ReponseDonneeAide(trouve=False),
+            )
         engagement = (
             self._store.get(request.utilisateur_id)
             if self._store is not None
@@ -400,7 +444,17 @@ class VerificationService(_VerificationServicer):
 
         Le service_cible est enregistré avec le nonce : un nonce émis pour
         "facein-web" ne peut pas être consommé pour "facein-mobile".
+        Réservé à la passerelle API (GRPC_CLIENTS_VERIFICATION).
         """
+        if not client_autorise(
+            context, "GRPC_CLIENTS_VERIFICATION", CLIENTS_VERIFICATION_DEFAUT
+        ):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "DemanderNonce",
+                lambda message: verification_pb2.ReponseNonce(),
+            )
         if not request.utilisateur_id:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "utilisateur_id requis")
         service = request.service_cible or ""
@@ -421,7 +475,20 @@ class VerificationService(_VerificationServicer):
 
         Le nonce n'existe que sur le nœud qui l'a émis : la raison de refus
         RAISON_NONCE_INVALIDE permet à l'API de tenter le nœud suivant.
+
+        Réservé à la passerelle API (GRPC_CLIENTS_VERIFICATION).
         """
+        if not client_autorise(
+            context, "GRPC_CLIENTS_VERIFICATION", CLIENTS_VERIFICATION_DEFAUT
+        ):
+            return _refuser_client(
+                context,
+                self.node_id,
+                "VerifierPreuve",
+                lambda message: verification_pb2.ReponseVerification(
+                    accepte=False, raison_refus=message
+                ),
+            )
         # Validation de format et consommation atomique
         nonce = request.nonce or ""
         if (

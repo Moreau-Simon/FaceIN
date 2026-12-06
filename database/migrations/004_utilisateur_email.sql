@@ -1,4 +1,6 @@
--- Migration idempotente pour les volumes PostgreSQL créés avant l'ajout de l'e-mail.
+-- Migration 004 : adresse e-mail unique et normalisée (insensible à la casse).
+-- Appliquée par facein-migrer (database/README.md) sur un volume créé avant
+-- cette version ; un nouveau volume la reçoit par 01_schema.sql.
 BEGIN;
 
 ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS email VARCHAR(254);

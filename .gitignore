@@ -244,6 +244,8 @@ circuits/test/public.json
 circuits/test/witness_imposteur.wtns
 circuits/test/input.json
 circuits/test/input_impostor.json
+circuits/test/input_mauvais_sel.json
+circuits/test/input_hors_plage.json
 circuits/test/vecteurs.json
 
 # Code Python généré depuis les fichiers .proto (scripts/run_backend_tests.py, CI, Docker)

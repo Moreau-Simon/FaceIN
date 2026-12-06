@@ -16,6 +16,7 @@ Couvre :
 - Mauvaise version de circuit (ancien circuit à 2 signaux publics)
 - Mauvaise clé de vérification (autre cérémonie)
 - Imposteur : impossible de calculer un témoin pour l'engagement d'autrui
+- Bon visage mais mauvais sel, composante hors plage : aucun témoin
 - Cohérence des clés du dépôt (client_api/circuit vs nodes/shared)
 
 Les cas d'erreur d'exécution (timeout, snarkjs absent) restent testés par
@@ -255,20 +256,87 @@ class TestZkpGroth16Reel(unittest.TestCase):
         "WASM de test absent",
     )
     def test_imposteur_ne_peut_pas_calculer_de_temoin(self):
+        self._temoin_refuse("input_impostor.json", "le vecteur d'un imposteur")
+
+    @unittest.skipUnless(
+        os.path.isfile(os.path.join(ARTEFACTS_DIR, "session1", "input_mauvais_sel.json")),
+        "Entrée « mauvais sel » absente : régénérer les artefacts de test",
+    )
+    def test_bon_visage_mauvais_sel_ne_peut_pas_calculer_de_temoin(self):
+        """Le sel privé fait partie de l'engagement : le visage seul ne suffit pas (C10)."""
+        self._temoin_refuse("input_mauvais_sel.json", "un sel différent de celui de l'engagement")
+
+    @unittest.skipUnless(
+        os.path.isfile(os.path.join(ARTEFACTS_DIR, "session1", "input_hors_plage.json")),
+        "Entrée « hors plage » absente : régénérer les artefacts de test",
+    )
+    def test_composante_hors_plage_ne_peut_pas_calculer_de_temoin(self):
+        """Les composantes sont bornées : pas de débordement modulo p sur la distance (C2)."""
+        self._temoin_refuse("input_hors_plage.json", "une composante hors de [-16384, 16383]")
+
+    def _temoin_refuse(self, entree, description):
         with tempfile.TemporaryDirectory() as tmp:
             res = subprocess.run(
                 [
                     "snarkjs", "wtns", "calculate",
                     os.path.join(ARTEFACTS_DIR, "distance_js", "distance.wasm"),
-                    os.path.join(ARTEFACTS_DIR, "session1", "input_impostor.json"),
+                    os.path.join(ARTEFACTS_DIR, "session1", entree),
                     os.path.join(tmp, "w.wtns"),
                 ],
                 capture_output=True, text=True, timeout=60, check=False,
             )
             self.assertFalse(
                 res.returncode == 0 and os.path.isfile(os.path.join(tmp, "w.wtns")),
-                "Le circuit a accepté le vecteur d'un imposteur",
+                "Le circuit a accepté %s" % description,
             )
+
+
+@unittest.skipUnless(DISPONIBLES, RAISON_ABSENCE)
+class TestVerificateurPersistant(unittest.TestCase):
+    """C11 : le vérificateur persistant rend les mêmes verdicts que la CLI snarkjs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.vk = os.path.join(ARTEFACTS_DIR, "vk_a.json")
+        cls.proof = _lire_json("session1", "proof.json")
+        cls.public = _lire_json("session1", "public.json")
+        cls.module = zkp_verifier._module_persistant()
+
+    def setUp(self):
+        if self.module is None:
+            self.skipTest("nodes/shared/zkp absent")
+        self._env = patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+
+    def _verdicts(self, proof, public):
+        resultats = {}
+        for mode in ("persistant", "cli"):
+            with patch.dict(os.environ, {"FACEIN_ZKP_VERIFICATEUR": mode}):
+                resultats[mode] = zkp_verifier.verify_proof(proof, public, verification_key_path=self.vk)
+        return resultats
+
+    def test_memes_verdicts_que_la_cli(self):
+        alteree = copy.deepcopy(self.proof)
+        alteree["pi_a"][0] = str(int(alteree["pi_a"][0]) + 1)
+        nonce_reecrit = self.public[:2] + ["1", "2"]
+        self.assertEqual(self._verdicts(self.proof, self.public), {"persistant": True, "cli": True})
+        self.assertEqual(self._verdicts(alteree, self.public), {"persistant": False, "cli": False})
+        self.assertEqual(self._verdicts(self.proof, nonce_reecrit), {"persistant": False, "cli": False})
+
+    def test_processus_reutilise_puis_relance_apres_arret(self):
+        verificateur = self.module.instance()
+        self.assertTrue(verificateur.verifier(self.vk, self.proof, self.public, 10))
+        pid = verificateur._processus.pid
+        self.assertTrue(verificateur.verifier(self.vk, self.proof, self.public, 10))
+        self.assertEqual(verificateur._processus.pid, pid, "un seul processus pour plusieurs preuves")
+        verificateur._processus.kill()
+        verificateur._processus.wait()
+        self.assertTrue(verificateur.verifier(self.vk, self.proof, self.public, 10))
+        self.assertNotEqual(verificateur._processus.pid, pid)
+
+    def test_cle_absente_refusee(self):
+        self.assertFalse(self.module.instance().verifier("/inexistant/vk.json", self.proof, self.public, 10))
 
 
 @unittest.skipUnless(shutil.which("snarkjs"), "snarkjs introuvable (cd circuits && npm ci)")
@@ -329,21 +397,21 @@ class TestZkpErreursExecution(unittest.TestCase):
         os.unlink(self.vk)
 
     def test_timeout_snarkjs_refuse(self):
-        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), patch(
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false", "FACEIN_ZKP_VERIFICATEUR": "cli"}), patch(
             "services.zkp_verifier.subprocess.run",
             side_effect=subprocess.TimeoutExpired(cmd="snarkjs", timeout=10),
         ):
             self.assertFalse(zkp_verifier.verify_proof(self.PREUVE, self.SIGNAUX, verification_key_path=self.vk))
 
     def test_snarkjs_absent_refuse(self):
-        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), patch(
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false", "FACEIN_ZKP_VERIFICATEUR": "cli"}), patch(
             "services.zkp_verifier.subprocess.run", side_effect=FileNotFoundError("snarkjs")
         ):
             self.assertFalse(zkp_verifier.verify_proof(self.PREUVE, self.SIGNAUX, verification_key_path=self.vk))
 
     def test_sortie_snarkjs_sans_ok_refusee(self):
         """Un code retour 0 sans message OK n'est pas une validation."""
-        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), patch(
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false", "FACEIN_ZKP_VERIFICATEUR": "cli"}), patch(
             "services.zkp_verifier.subprocess.run",
             return_value=subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr=""),
         ):

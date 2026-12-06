@@ -1,7 +1,55 @@
 /* FaceIN authentication panel, aligned with frontend/styles/site.css. */
 /* Camera frames and face landmarks are processed locally. */
 
-@import url("https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap");
+/* Polices servies localement (vendor/fonts, sous-ensemble latin) : aucune
+   requête vers un tiers depuis la pop-up biométrique (CSP font-src 'self'). */
+@font-face {
+    font-family: "Familjen Grotesk";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 500;
+    src: url("../vendor/fonts/familjen-grotesk-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Familjen Grotesk";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 600;
+    src: url("../vendor/fonts/familjen-grotesk-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "IBM Plex Sans";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 400;
+    src: url("../vendor/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "IBM Plex Sans";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 500;
+    src: url("../vendor/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 400;
+    src: url("../vendor/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 500;
+    src: url("../vendor/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+}
 
 :root {
     color-scheme: light;

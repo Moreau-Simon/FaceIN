@@ -5,6 +5,7 @@ Expose les endpoints REST pour le frontend et orchestre les vérifications
 avec le moteur ZKP local et le réseau de pairs gRPC.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 import os
@@ -30,11 +31,13 @@ try:
     from routes.nonce import router as nonce_router  # noqa: E402
     from routes.partenaires import router as partenaires_router  # noqa: E402
     from routes.register import router as register_router  # noqa: E402
+    from routes.inscription import router as inscription_router  # noqa: E402
     from routes.revoke import router as revoke_router  # noqa: E402
     from routes.webauthn import router as webauthn_router  # noqa: E402
     from services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
     from services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from services.retention import boucle_purge  # noqa: E402
     from services.store import close_store, get_store  # noqa: E402
     from services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
@@ -51,11 +54,13 @@ except ImportError:
     from api.routes.nonce import router as nonce_router  # noqa: E402
     from api.routes.partenaires import router as partenaires_router  # noqa: E402
     from api.routes.register import router as register_router  # noqa: E402
+    from api.routes.inscription import router as inscription_router  # noqa: E402
     from api.routes.revoke import router as revoke_router  # noqa: E402
     from api.routes.webauthn import router as webauthn_router  # noqa: E402
     from api.services.challenge_secret import verifier_configuration_secret  # noqa: E402
     from api.services.webauthn_service import verifier_configuration_webauthn  # noqa: E402
     from api.services.grpc_bridge import DEFAULT_NODES, fermer_canaux, verifier_sante_noeuds  # noqa: E402
+    from api.services.retention import boucle_purge  # noqa: E402
     from api.services.store import close_store, get_store  # noqa: E402
     from api.services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
@@ -102,13 +107,33 @@ async def lifespan(app: FastAPI):
             logger.warning("Attention : Le backend de stockage n'a pas répondu au ping initial.")
         else:
             logger.info("Backend de stockage initialisé et opérationnel.")
+            if hasattr(st, "tables_manquantes"):
+                manquantes = st.tables_manquantes()
+                if manquantes:
+                    # La vérification des jetons échouera tant que la migration
+                    # n'est pas appliquée : l'API ne crée plus de table.
+                    logger.error(
+                        "Schéma PostgreSQL incomplet (tables manquantes : %s). "
+                        "Lancer « docker compose exec <primaire> facein-migrer » "
+                        "(voir database/README.md).",
+                        ", ".join(manquantes),
+                    )
     except Exception as exc:
         logger.warning("Avertissement lors de l'initialisation du store : %s", exc)
+
+    # Durées de conservation (RGPD) : purge périodique, voir services/retention.py
+    arret_purge = asyncio.Event()
+    tache_purge = asyncio.create_task(boucle_purge(arret_purge))
 
     logger.info("Passerelle API FaceIn prête.")
     try:
         yield
     finally:
+        arret_purge.set()
+        try:
+            await asyncio.wait_for(tache_purge, timeout=5)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            tache_purge.cancel()
         close_store()
         fermer_canaux()
         logger.info("Arrêt de la passerelle API FaceIn.")
@@ -122,11 +147,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configuration CORS dynamique et sécurisée par variable d'environnement
-raw_origins = os.getenv(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000,http://localhost:3001,http://127.0.0.1:3001",
-)
+# CORS : aucune origine par défaut. Derrière NGINX, la pop-up et l'API partagent
+# la même origine ; une autre origine (frontend Vite lancé seul…) doit être
+# déclarée explicitement dans CORS_ALLOWED_ORIGINS.
+raw_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
 cors_origins = [orig.strip() for orig in raw_origins.split(",") if orig.strip()]
 allow_credentials = "*" not in cors_origins
 
@@ -253,6 +277,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 # Enregistrement des routeurs préfixés par /api
 app.include_router(register_router, prefix="/api", tags=["Enregistrement"])
+app.include_router(inscription_router, prefix="/api", tags=["Enregistrement"])
 app.include_router(nonce_router, prefix="/api", tags=["Nonce"])
 app.include_router(authenticate_router, prefix="/api", tags=["Authentification"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Administration"])
@@ -326,22 +351,21 @@ def health_check():
     )
 
 
-# Service du frontend de démonstration partenaire (port 8000 unifié)
+# Pages statiques du backoffice (servies via NGINX sur /backoffice/). La démo
+# partenaire n'est pas servie ici : NGINX la sert sur https://localhost:8443/demo/
+# et partner-demo/server.py en local ; une seule copie, aucune divergence (K3).
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
-PARTNER_DEMO_DIR = os.path.join(PROJECT_ROOT, "partner-demo")
 BACKOFFICE_DIR = os.path.join(PROJECT_ROOT, "backoffice")
 if not os.path.isdir(BACKOFFICE_DIR):
     BACKOFFICE_DIR = os.path.join(BASE_DIR, "backoffice")
 
 if os.path.isdir(BACKOFFICE_DIR):
     app.mount("/backoffice", StaticFiles(directory=BACKOFFICE_DIR, html=True), name="backoffice")
-if os.path.isdir(PARTNER_DEMO_DIR):
-    app.mount("/demo", StaticFiles(directory=PARTNER_DEMO_DIR, html=True), name="partner-demo-alias")
-    app.mount("/", StaticFiles(directory=PARTNER_DEMO_DIR, html=True), name="partner-demo")
-else:
-    @app.get("/", tags=["Statut"])
-    def root_status():
-        return health_check()
+
+
+@app.get("/", tags=["Statut"])
+def root_status():
+    return health_check()
 
 
 if __name__ == "__main__":

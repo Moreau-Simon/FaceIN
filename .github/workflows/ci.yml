@@ -28,6 +28,7 @@
 #
 # Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
+#   front-tests-client   Tests unitaires de la pop-up (client_api/tests, node:test)
 #   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
 #   front-references     Fichiers référencés par les pages HTML et config.js ;
 #                        avertissement pour les ressources CDN sans SRI
@@ -143,6 +144,9 @@ jobs:
           POSTGRES_PASSWORD=ci-factice REPLICATION_PASSWORD=ci-factice-repl \
           APP_DB_PASSWORD=ci-factice-app \
           FACEIN_CHALLENGE_SECRET=ci-factice-0123456789abcdef0123456789abcdef \
+          ETCD_ROOT_PASSWORD=ci-factice-etcd-root-0123 ETCD_PATRONI_PASSWORD=ci-factice-etcd-patroni-0123 \
+          PATRONI_RESTAPI_PASSWORD=ci-factice-patroni-api-0123 \
+          JWT_SECRET_KEY=ci-factice-jwt-0123456789abcdef0123456789abcdef \
             docker compose config --quiet
           echo "Configuration de développement valide."
 
@@ -152,6 +156,10 @@ jobs:
           REPLICATION_PASSWORD: ci-factice-repl
           APP_DB_PASSWORD: ci-factice-app
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ETCD_ROOT_PASSWORD: ci-factice-etcd-root-0123
+          ETCD_PATRONI_PASSWORD: ci-factice-etcd-patroni-0123
+          PATRONI_RESTAPI_PASSWORD: ci-factice-patroni-api-0123
+          JWT_SECRET_KEY: ci-factice-jwt-0123456789abcdef0123456789abcdef
           MONITORING_DB_PASSWORD: ci-factice-monitor
         run: |
           # Seuls nginx et les proxies publient, et uniquement depuis un réseau non
@@ -172,6 +180,9 @@ jobs:
           APP_DB_PASSWORD: ci-factice-app
           JWT_SECRET_KEY: ci-factice-0123456789abcdef0123456789abcdef
           FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ETCD_ROOT_PASSWORD: ci-factice-etcd-root-0123
+          ETCD_PATRONI_PASSWORD: ci-factice-etcd-patroni-0123
+          PATRONI_RESTAPI_PASSWORD: ci-factice-patroni-api-0123
           WEBAUTHN_RP_ID: facein.example
           WEBAUTHN_ORIGINS: https://facein.example
           MONITORING_DB_PASSWORD: ci-factice-monitor
@@ -319,10 +330,7 @@ jobs:
         env:
           MOCK_ZKP_VERIFICATION: "false"
         run: |
-          cibles="api/tests"
-          if [ -f api/services/test_store.py ]; then cibles="$cibles api/services/test_store.py"; fi
-          # shellcheck disable=SC2086
-          python -m pytest $cibles -v --ignore=api/tests/test_zkp_crypto.py \
+          python -m pytest api/tests -v --ignore=api/tests/test_zkp_crypto.py \
             --cov=api --cov-report=term-missing
 
   # ---------------------------------------------------------------------------
@@ -436,6 +444,10 @@ jobs:
       REPLICATION_PASSWORD: ci-e2e-replication
       APP_DB_PASSWORD: ci-e2e-app
       FACEIN_CHALLENGE_SECRET: ci-e2e-0123456789abcdef0123456789abcdef
+      ETCD_ROOT_PASSWORD: ci-e2e-etcd-root-0123
+      ETCD_PATRONI_PASSWORD: ci-e2e-etcd-patroni-0123
+      PATRONI_RESTAPI_PASSWORD: ci-e2e-patroni-api-0123
+      JWT_SECRET_KEY: ci-e2e-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 
@@ -496,12 +508,18 @@ jobs:
             exit 1
           fi
 
-          for chemin in /popup/ /popup/circuit/distance.wasm /demo/; do
-            if ! https -o /dev/null "https://localhost$chemin"; then
-              echo "::error::https://localhost$chemin inaccessible via NGINX."
+          for url in https://localhost/popup/ https://localhost/popup/circuit/distance.wasm                      https://localhost:8443/demo/; do
+            if ! https -o /dev/null "$url"; then
+              echo "::error::$url inaccessible via NGINX."
               exit 1
             fi
           done
+          # La démo partenaire ne doit pas partager l'origine de la pop-up.
+          code=$(https -s -o /dev/null -w '%{http_code}' https://localhost/demo/ || true)
+          if [ "$code" != "308" ]; then
+            echo "::error::https://localhost/demo/ devrait rediriger vers l'origine :8443 (code $code)."
+            exit 1
+          fi
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
           if [ "$code" != "308" ]; then
             echo "::error::HTTP n'est pas redirigé vers HTTPS (code $code)."
@@ -517,6 +535,17 @@ jobs:
             echo "::error::Cluster Patroni incomplet (attendu : 1 leader et 2 réplicas)."
             exit 1
           fi
+
+          # etcd-auth configure l'authentification etcd puis s'arrête (R3) :
+          # il doit être terminé avec le code 0, pas en cours d'exécution.
+          code_auth=$(docker inspect -f '{{.State.ExitCode}} {{.State.Status}}' "$(docker compose ps -a -q etcd-auth)")
+          if [ "$code_auth" != "0 exited" ]; then
+            echo "::error::etcd-auth n'a pas terminé correctement (état : $code_auth)."
+            docker compose logs etcd-auth
+            exit 1
+          fi
+          echo "etcd-auth : authentification etcd configurée."
+          services=$(echo "$services" | grep -vx etcd-auth)
 
           attendus=$(echo "$services" | wc -l)
           actifs=$(docker compose ps --status running --services | sort -u | wc -l)
@@ -543,6 +572,8 @@ jobs:
         if: needs.circuits.result == 'success' && needs.detect.outputs.api == 'true'
         run: |
           (cd circuits && npm ci)
+          # Passkey logicielle (scripts/passkey_logicielle.py) : inscription et connexion
+          python -m pip install --quiet "cryptography>=42" "cbor2>=5.4"
           python scripts/e2e_authentication.py \
             --api https://localhost/api \
             --cafile certs/nginx/fullchain.pem \
@@ -584,7 +615,7 @@ jobs:
           print("Collecte de supervision conforme.")
           EOF
           # Aucun port interne (base, API, nœuds, Patroni, etcd, HAProxy) joignable depuis l'hôte
-          for port in 5000 5001 7000 8000 8008 8404 2379 50051 9101 18000 18404 15051 19101; do
+          for port in 5000 5001 7000 8000 8008 8404 2379 2381 50051 9101 18000 18404 15051 19101; do
             if timeout 2 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null; then
               echo "::error::Port $port joignable depuis l'hôte"; exit 1
             fi
@@ -666,6 +697,22 @@ jobs:
           if [ "$declarees" != "$appliquees" ]; then
             echo "::error::Migrations déclarées ($declarees) ≠ appliquées ($appliquees)"; erreurs=1
           fi
+          exit $erreurs
+
+      - name: Fichiers de migration cohérents avec le schéma
+        if: hashFiles('database/01_schema.sql') != ''
+        run: |
+          # Chaque database/migrations/NNN_nom.sql porte le nom de sa version,
+          # enregistrée aussi par 01_schema.sql (sinon facein-migrer la rejouerait).
+          erreurs=0
+          for fichier in database/migrations/[0-9][0-9][0-9]_*.sql; do
+            version=$(basename "$fichier" .sql)
+            grep -q "'$version'" "$fichier" || { echo "::error file=$fichier::version $version non enregistrée par le fichier"; erreurs=1; }
+            grep -q "'$version'" database/01_schema.sql || { echo "::error file=$fichier::version $version absente de 01_schema.sql"; erreurs=1; }
+          done
+          # Une base neuve n'a aucune migration en attente.
+          POSTGRES_USER=facein_test POSTGRES_DB=facein_schema POSTGRES_PASSWORD="$PGPASSWORD"             FACEIN_MIGRATIONS_DIR=database/migrations sh database/patroni/migrer.sh --liste             | tee /tmp/attente.txt
+          grep -q "^0 migration" /tmp/attente.txt || erreurs=1
           exit $erreurs
 
   # ---------------------------------------------------------------------------
@@ -791,6 +838,27 @@ jobs:
             echo "-> $fichier"
             node --check "$fichier"
           done
+
+  # ---------------------------------------------------------------------------
+  # Tests unitaires de la pop-up (node:test, sans navigateur) : ordre de
+  # l'inscription, contrôle de distance avant la preuve, test de vie, caméra.
+  front-tests-client:
+    name: Pop-up — tests unitaires JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: node --test
+        run: |
+          fichiers=$(git ls-files 'client_api/tests/*.test.cjs')
+          if [ -z "$fichiers" ]; then echo "::error::Aucun test client trouvé."; exit 1; fi
+          # shellcheck disable=SC2086
+          node --test $fichiers
 
   # ---------------------------------------------------------------------------
   # Site vitrine React (frontend/) : un package-lock.json désynchronisé fait
@@ -1049,6 +1117,10 @@ jobs:
       REPLICATION_PASSWORD: ci-reseau-replication
       APP_DB_PASSWORD: ci-reseau-app
       FACEIN_CHALLENGE_SECRET: ci-reseau-0123456789abcdef0123456789abcdef
+      ETCD_ROOT_PASSWORD: ci-reseau-etcd-root-0123
+      ETCD_PATRONI_PASSWORD: ci-reseau-etcd-patroni-0123
+      PATRONI_RESTAPI_PASSWORD: ci-reseau-patroni-api-0123
+      JWT_SECRET_KEY: ci-reseau-jwt-0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 

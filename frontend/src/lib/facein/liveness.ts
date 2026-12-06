@@ -294,7 +294,8 @@ function buildAntiSpoof(samples: PassiveSample[]) {
 
 export async function runLiveness(
   video: HTMLVideoElement,
-  nonce: NonceResponse,
+  // Défis de /nonce (connexion) ou de /inscription/preparer (inscription)
+  nonce: Pick<NonceResponse, "defis" | "defis_jeton" | "expires_at">,
   handlers: LivenessHandlers,
 ): Promise<LivenessReport> {
   if (!Array.isArray(nonce.defis) || nonce.defis.length < 1 || nonce.defis.length > 16) {

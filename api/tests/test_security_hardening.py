@@ -134,7 +134,7 @@ class TestProductionAntiMockGuards(unittest.TestCase):
         charger.assert_not_called()
 
     def test_zkp_verifier_rejects_without_mock_flag(self):
-        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}):
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false", "FACEIN_ZKP_VERIFICATEUR": "cli"}):
             with patch("services.zkp_verifier.subprocess.run", side_effect=FileNotFoundError("snarkjs")):
                 ok = zkp_verifier.verify_proof(
                     proof={"pi_a": ["1", "2"], "pi_b": [["1", "2"], ["3", "4"]], "pi_c": ["1", "2"]},
@@ -182,11 +182,12 @@ class TestBackendConcurrency(unittest.TestCase):
 
         def do_register(idx: int):
             req = RegisterRequest(
+                consentement=True,
                 user_id=f"conc_user_{idx}",
                 email=f"conc_user_{idx}@example.fr",
                 commitment=str(100000 + idx),
             )
-            with patch("routes.register.propagate_commitment_to_nodes", return_value={"propagated": 3, "total": 3}):
+            with patch("routes.register.propagate_commitment_to_nodes", return_value={"quorum": True, "majority": "3/3"}):
                 res = register(req)
             with lock:
                 results.append(res.success)
@@ -217,6 +218,7 @@ class TestBackendConcurrency(unittest.TestCase):
 
         def do_register(idx: int):
             req = RegisterRequest(
+                consentement=True,
                 user_id="same_user",
                 email="same_user@example.fr",
                 commitment=str(700000 + idx),
@@ -269,8 +271,11 @@ class TestBackendConcurrency(unittest.TestCase):
             service_cible="facein-web",
         )
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            resps = list(pool.map(lambda _: svc.DemanderVote(req, None), range(8)))
+        # Sans contexte mTLS : l'autorisation par identité (réservée aux pairs)
+        # est testée dans nodes/node/tests/test_autorisation_clients.py.
+        with patch.dict(os.environ, {"TLS_ENABLED": "false"}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                resps = list(pool.map(lambda _: svc.DemanderVote(req, None), range(8)))
 
         self.assertEqual(len(resps), 8)
         self.assertTrue(all(r.vote == 1 for r in resps))

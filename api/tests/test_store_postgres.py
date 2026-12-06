@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
@@ -30,6 +31,11 @@ class TestStorePostgresUnit(unittest.TestCase):
     """Tests unitaires du backend PostgresStore avec pool simulé."""
 
     def setUp(self):
+        # Pool simulé : la validation SELECT 1 des connexions (R11) est testée
+        # sur une vraie base ; ici, seules les requêtes métier sont comptées.
+        validation = patch.object(store.PostgresStore, "_connexion_valide", lambda pg: pg._pool.getconn())
+        validation.start()
+        self.addCleanup(validation.stop)
         # Assure un état propre
         store.reset_store()
 
@@ -61,12 +67,17 @@ class TestStorePostgresUnit(unittest.TestCase):
                 minconn=2,
                 maxconn=20,
                 dsn="postgresql://test:test@localhost:5432/testdb",
+                connect_timeout=5,
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=3,
             )
             self.assertEqual(instance._pool, mock_threaded_pool)
 
     def test_postgres_store_ping_success(self):
         """Vérifie que ping() renvoie True lorsque la DB répond."""
-        mock_conn = MagicMock()
+        mock_conn = MagicMock(closed=0)
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = (1,)
         mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
@@ -80,7 +91,7 @@ class TestStorePostgresUnit(unittest.TestCase):
             inst = store.PostgresStore()
             self.assertTrue(inst.ping())
             mock_cursor.execute.assert_called_with("SELECT 1;")
-            mock_pool.putconn.assert_called_with(mock_conn)
+            mock_pool.putconn.assert_called_with(mock_conn, close=False)
 
     def test_postgres_store_registration_inserts_normalized_email(self):
         mock_conn = MagicMock()
@@ -298,6 +309,19 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.pg.set_service_authorization("pg_alice", "facein-web", "revoque")
         self.assertFalse(self.pg.is_service_authorized("pg_alice", "facein-web"))
 
+    def test_postgres_connexion_morte_remplacee_par_le_pool(self):
+        """Après une bascule, une connexion coupée du pool est remplacée (R11)."""
+        conn = self.pg._pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_backend_pid();")
+            pid = cur.fetchone()[0]
+        conn.rollback()
+        with self.pg.get_cursor() as cur:  # coupe la connexion depuis une autre
+            cur.execute("SELECT pg_terminate_backend(%s);", (pid,))
+        self.pg._pool.putconn(conn)  # remise dans le pool, morte
+        for _ in range(4):  # toutes les connexions du pool passent par la validation
+            self.assertTrue(self.pg.ping())
+
     def test_postgres_creation_utilisateur_en_double_refusee(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_bob", "111"))
         self.assertFalse(self.pg.create_user_with_engagement("pg_bob", "222"))
@@ -408,6 +432,17 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.assertFalse(self.pg.update_webauthn_sign_count("cred-1", 0, 6))  # valeur périmée
         self.assertEqual(self.pg.get_webauthn_credentials("pg_henri")[0]["sign_count"], 5)
 
+    def test_postgres_inscription_avec_passkey_atomique(self):
+        """Compte, engagement et passkey sont créés ensemble, ou pas du tout (C1)."""
+        passkey = {"credential_id": "cred-insc", "public_key": b"", "sign_count": 0, "transports": ["internal"]}
+        self.assertTrue(self.pg.create_user_with_engagement("pg_ines", "41", passkey=passkey))
+        self.assertEqual([c["credential_id"] for c in self.pg.get_webauthn_credentials("pg_ines")], ["cred-insc"])
+        # La même passkey présentée pour un autre compte : tout est annulé
+        self.assertFalse(self.pg.create_user_with_engagement("pg_jules", "42", passkey=passkey))
+        self.assertFalse(self.pg.user_exists("pg_jules"))
+        self.assertIsNone(self.pg.get_engagement("pg_jules"))
+        self.assertEqual(len(self.pg.get_webauthn_credentials("pg_ines")), 1)
+
     def test_postgres_passkeys_utilisations_concurrentes_une_seule_reussit(self):
         self.pg.save_engagement("pg_iris", "1")
         self.pg.add_webauthn_credential("pg_iris", "cred-conc", b"\x01", 3, [])
@@ -462,6 +497,105 @@ class TestStorePostgresIntegration(unittest.TestCase):
                 cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
             neuf.close()
 
+    def test_postgres_origines_demo_migrees_vers_8443(self):
+        # Volume créé quand la démo partageait l'origine de la pop-up.
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "UPDATE partenaires SET origines = %s WHERE identifiant = 'novapay-demo';",
+                (store.ORIGINES_DEMO_AVANT_8443,),
+            )
+        neuf = store.PostgresStore(self.db_url)
+        try:
+            origines = neuf.get_partenaire("novapay-demo")["origines"]
+            self.assertIn("https://localhost:8443", origines)
+            self.assertNotIn("https://localhost", origines)
+
+            # Une liste modifiée depuis le backoffice n'est jamais remplacée.
+            neuf.save_partenaire("novapay-demo", "NovaPay", ["https://nova.example"])
+            autre = store.PostgresStore(self.db_url)
+            try:
+                self.assertEqual(
+                    autre.get_partenaire("novapay-demo")["origines"], ["https://nova.example"]
+                )
+            finally:
+                autre.close()
+        finally:
+            with self.pg.get_cursor() as cur:
+                cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+            neuf.close()
+
+    def test_postgres_tokens_revoques_fournie_par_le_schema(self):
+        # 01_schema.sql crée la table : l'API n'exécute plus de DDL.
+        self.assertEqual(self.pg.tables_manquantes(), [])
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM pg_indexes WHERE indexname = 'idx_tokens_revoques_expiration';"
+            )
+            self.assertIsNotNone(cur.fetchone())
+
+    def test_postgres_revocation_purge_les_jetons_expires(self):
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM tokens_revoques;")
+        self.pg.save_revoked_jti("pg-jti-expire", time.time() - 10.0)
+        self.pg.save_revoked_jti("pg-jti-actif", time.time() + 120.0)
+        with self.pg.get_cursor() as cur:
+            cur.execute("SELECT jti FROM tokens_revoques ORDER BY jti;")
+            self.assertEqual([row[0] for row in cur.fetchall()], ["pg-jti-actif"])
+
+    def test_postgres_consentement_horodate_dans_la_transaction(self):
+        self.assertTrue(
+            self.pg.create_user_with_engagement("pg_consent", "333", None, "2026-12-05")
+        )
+        consentements = self.pg.list_consentements("pg_consent")
+        self.assertEqual(len(consentements), 1)
+        self.assertEqual(consentements[0]["version"], "2026-12-05")
+        self.assertEqual(consentements[0]["finalite"], store.FINALITE_CONSENTEMENT_INSCRIPTION)
+        self.assertIsNotNone(consentements[0]["accorde_le"].tzinfo)
+        # Un échec d'inscription (doublon) n'enregistre aucun consentement.
+        self.assertFalse(
+            self.pg.create_user_with_engagement("pg_consent", "444", None, "2026-12-05")
+        )
+        self.assertEqual(len(self.pg.list_consentements("pg_consent")), 1)
+        # L'effacement du compte supprime le consentement (ON DELETE CASCADE).
+        self.assertTrue(self.pg.delete_user("pg_consent"))
+        self.assertEqual(self.pg.list_consentements("pg_consent"), [])
+
+    def test_postgres_purge_retention(self):
+        with self.pg.get_cursor() as cur:
+            cur.execute("DELETE FROM evenements_authentification;")
+            cur.execute("DELETE FROM tokens_revoques;")
+        self.pg.record_authentication_event("pg_ancien", "accepte", "", "node-a", {})
+        self.pg.record_authentication_event("pg_recent", "refuse", "motif", "node-b", {})
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "UPDATE evenements_authentification SET horodatage = now() - interval '120 days' "
+                "WHERE utilisateur_id = 'pg_ancien';"
+            )
+            cur.execute(
+                "INSERT INTO tokens_revoques (jti, expires_at) VALUES ('pg-expire', %s), "
+                "('pg-actif', %s);",
+                (time.time() - 10.0, time.time() + 120.0),
+            )
+        limite = datetime.now(timezone.utc) - timedelta(days=90)
+        self.assertEqual(self.pg.purge_authentication_events(limite), 1)
+        self.assertEqual(
+            [e["user_id"] for e in self.pg.list_authentication_events()], ["pg_recent"]
+        )
+        self.assertEqual(self.pg.purge_expired_revoked_tokens(time.time()), 1)
+        self.assertTrue(self.pg.is_jti_revoked("pg-actif"))
+
+    def test_postgres_schema_complet_sans_ddl_api(self):
+        self.assertEqual(
+            self.pg.tables_manquantes(store.TABLES_AJOUTEES_PAR_MIGRATION + ("schema_migrations",)),
+            [],
+        )
+        with self.pg.get_cursor() as cur:
+            cur.execute("SELECT count(*) FROM schema_migrations;")
+            self.assertGreaterEqual(cur.fetchone()[0], 10)
+            for table in ("sessions", "appareils_connus", "patterns_utilisateur", "tokens_par_service"):
+                cur.execute("SELECT to_regclass(%s);", (f"public.{table}",))
+                self.assertIsNone(cur.fetchone()[0], table)
+
     def test_postgres_partenaire_demo_jamais_recree_en_production(self):
         with self.pg.get_cursor() as cur:
             cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
@@ -471,6 +605,30 @@ class TestStorePostgresIntegration(unittest.TestCase):
                 self.assertIsNone(prod.get_partenaire("novapay-demo"))
             finally:
                 prod.close()
+
+    def test_postgres_partenaire_demo_herite_desactive_en_production(self):
+        """Volume créé par un ancien schéma qui insérait la démo (origines http) : D6."""
+        self.assertIsNotNone(self.pg.get_partenaire("novapay-demo"))  # ajouté hors production
+        with patch.dict(os.environ, {"FACEIN_ENV": "production"}):
+            prod = store.PostgresStore(self.db_url)
+            try:
+                self.assertIsNone(prod.get_partenaire("novapay-demo"))
+                # Un partenaire réel du même nom, aux origines modifiées, n'est pas touché
+                prod.save_partenaire("novapay-demo", "NovaPay", ["https://nova.example"])
+                autre = store.PostgresStore(self.db_url)
+                try:
+                    self.assertIsNotNone(autre.get_partenaire("novapay-demo"))
+                finally:
+                    autre.close()
+            finally:
+                prod.close()
+                with self.pg.get_cursor() as cur:
+                    cur.execute("DELETE FROM partenaires WHERE identifiant = 'novapay-demo';")
+
+    def test_postgres_schema_n_insere_aucun_partenaire(self):
+        chemin = os.path.join(os.path.dirname(API_DIR), "database", "01_schema.sql")
+        with open(chemin, encoding="utf-8") as f:
+            self.assertNotIn("INSERT INTO partenaires", f.read())
 
     def test_postgres_suppression_utilisateur_droit_a_l_effacement(self):
         self.assertTrue(self.pg.create_user_with_engagement("pg_efface", "111"))

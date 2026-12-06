@@ -103,6 +103,23 @@ else
     exit 1
 fi
 
+# ------------------------------------------------------------------------------
+# 7. Cas de refus du circuit : mauvais sel (C10) et composante hors plage (C2)
+# ------------------------------------------------------------------------------
+for cas in input_mauvais_sel.json input_hors_plage.json; do
+    set +e
+    snarkjs wtns calculate "$WASM_FILE" "$cas" witness_refus.wtns > /dev/null 2>&1
+    STATUT=$?
+    set -e
+    rm -f witness_refus.wtns
+    if [ $STATUT -ne 0 ]; then
+        echo -e "${GREEN}✓ Témoin refusé comme attendu : ${cas}${NC}"
+    else
+        echo -e "${RED}✗ ALERTE SÉCURITÉ : témoin calculé pour ${cas}${NC}"
+        exit 1
+    fi
+done
+
 # Nettoyage des fichiers temporaires de témoin
 rm -f witness.wtns
 

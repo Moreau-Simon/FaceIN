@@ -56,6 +56,17 @@ démonstration, mais **ce n'est pas encore une authentification réelle** :
   actuellement un token aléatoire non signé. Définissez et implémentez le
   format, la signature, l'expiration et la validation avant tout usage réel.
 
+### Effacement des engagements révoqués
+
+`node/store/engagements.py` persiste les engagements dans
+`ENGAGEMENTS_STORE_FILE`. À la révocation (suppression de compte), le nœud
+efface l'engagement et ne garde qu'une marque de révocation : l'empreinte
+SHA-256 de l'engagement et l'horodatage, qui empêchent un pair en retard de le
+réintroduire par la synchronisation Merkle. Ces marques sont supprimées après
+`ENGAGEMENTS_RETENTION_REVOCATION_JOURS` jours (90 par défaut) ; un pair qui
+renvoie une révocation plus ancienne est ignoré. Les fichiers existants sont
+nettoyés au démarrage.
+
 Le démarrage du serveur et l'injection des dépendances sont assemblés dans
 `node/main.py`; les RPC et leurs contrats sont dans
 `shared/proto/verification.proto` et `shared/proto/consensus.proto`.
@@ -84,26 +95,13 @@ les nonces inconnus et les consommations concurrentes. Les tests de
 libres et vérifie que le parcours atteint le quorum de deux nœuds lorsque le
 troisième est arrêté.
 
-## Client manuel avec Docker Compose
+## Parcours complet
 
-Après `docker compose up --build`, lancez depuis la racine :
-
-```bash
-docker compose exec node-a python client_verification.py --utilisateur-id demo --preuve preuve-de-test
-```
-
-Le client utilise le mTLS configuré dans le conteneur (`TLS_CA_CERT`,
-`TLS_CERT` et `TLS_KEY`) et se connecte à `node-a:50051`, nom correspondant
-au SAN du certificat. Ne remplacez pas cette adresse par `localhost` : le
-certificat du nœud ne couvre pas ce nom.
-
-`--preuve preuve-de-test` est uniquement une valeur fictive : le mock actuel
-l'accepte parce qu'elle n'est pas vide. N'utilisez pas ce client, le mock ou
-le token actuel pour protéger un service réel. Pour joindre un autre nœud ou
-utiliser d'autres valeurs, fournissez `--address`, `--utilisateur-id`,
-`--preuve` et éventuellement `--service-cible`.
-L'option `--insecure` ne doit être utilisée que pour un test où le serveur a
-explicitement désactivé TLS.
+Le parcours réel (nonce, défis, passkey, preuve Groth16, consensus) se teste de
+bout en bout avec `scripts/e2e_authentication.py`, lancé sur la pile Docker
+(voir la CI, job « Docker — stack complète »). L'ancien client manuel
+`client_verification.py`, qui envoyait une preuve non ZKP, a été retiré
+(audit Q3).
 
 ## Config partagée
 
@@ -246,14 +244,20 @@ Pour un environnement de production, il faudra créer une nouvelle CA dont la cl
 
 ### 7. Autorisation par identité du certificat
 
-Le mTLS vérifie que le certificat client est signé par la CA. En plus, les
-méthodes qui modifient le magasin d'engagements n'acceptent que certaines
-identités (CN ou SAN DNS du certificat) :
+Le mTLS vérifie que le certificat client est signé par la CA. En plus, chaque
+méthode sensible n'accepte que certaines identités (CN ou SAN DNS du
+certificat) :
 
 | Méthode | Variable | Identités par défaut |
 |---|---|---|
 | `EnregistrerEngagement`, `RevoquerEngagement` | `GRPC_CLIENTS_ENGAGEMENTS` | `api-gateway` |
 | `SynchroniserEngagements` | `GRPC_CLIENTS_SYNCHRONISATION` | `api-gateway,node-a,node-b,node-c` |
+| `DemanderNonce`, `VerifierPreuve`, `RecupererDonneeAide` | `GRPC_CLIENTS_VERIFICATION` | `api-gateway` |
+| `DemanderVote`, `PropagerRevocation` | `GRPC_CLIENTS_PAIRS` | `node-a,node-b,node-c` |
+
+Un pair vote sans consommer de nonce (seul le nœud initiateur le consomme) :
+sans le filtre sur `DemanderVote`, n'importe quel certificat de la CA pourrait
+obtenir des votes sans passer par un nonce.
 
 Un autre client reçoit `PERMISSION_DENIED`. Les certificats produits par
 `scripts/creation_cert.sh` portent déjà le bon CN. Ce contrôle ne protège pas

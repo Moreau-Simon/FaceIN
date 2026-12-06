@@ -65,8 +65,9 @@ SEUIL_MAJORITE = 2  # Au moins 2 noeuds sur 3 doivent valider la preuve
 TIMEOUT_NOEUD_SECONDES = 3.0
 # VerifierPreuve enchaîne, côté nœud coordinateur, une vérification snarkjs locale
 # puis le vote des pairs (consensus.timeout_ms) : 3 s ne suffisent pas toujours.
-# Un dépassement est coûteux car le nonce est déjà consommé par le coordinateur.
-TIMEOUT_VERIFICATION_SECONDES = float(os.getenv("GRPC_VERIFY_TIMEOUT_SECONDS", "6"))
+# Un dépassement est coûteux car le nonce est déjà consommé par le coordinateur :
+# ce délai doit dépasser snarkjs côté nœud (10 s) plus le vote des pairs.
+TIMEOUT_VERIFICATION_SECONDES = float(os.getenv("GRPC_VERIFY_TIMEOUT_SECONDS", "15"))
 
 # Service cible par défaut : connexion au site FaceIN lui-même
 SERVICE_CIBLE_DEFAUT = "FaceIn-Gateway"
@@ -75,6 +76,13 @@ SERVICE_CIBLE_DEFAUT = "FaceIn-Gateway"
 # Un nonce n'existe que sur le nœud qui l'a émis : ce refus n'est pas une décision
 # de consensus et autorise le basculement vers le nœud suivant.
 RAISON_NONCE_INVALIDE = "nonce invalide ou expiré"
+
+# Raison renvoyée quand le coordinateur a reçu la demande mais n'a pas répondu à
+# temps. Il a pu consommer le nonce : basculer vers un autre nœud produirait un
+# faux refus « nonce invalide ». La décision est donc définitive (sans failover).
+RAISON_DELAI_DEPASSE = (
+    "Délai de vérification dépassé par le réseau : veuillez recommencer la connexion."
+)
 GRPC_CHANNEL_OPTIONS = (
     ("grpc.keepalive_time_ms", 300_000),
     ("grpc.keepalive_timeout_ms", 20_000),
@@ -294,6 +302,28 @@ def _verifier_noeud_unitaire(
         }
 
     except _RpcError as rpc_error:
+        code = rpc_error.code() if hasattr(rpc_error, "code") else None
+        if grpc is not None and code == grpc.StatusCode.DEADLINE_EXCEEDED:
+            # La demande a pu être traitée (nonce consommé) : pas de failover.
+            logger.warning(
+                "[%s] Délai de %.1f s dépassé sur le coordinateur %s : refus sans basculement.",
+                node_id,
+                TIMEOUT_VERIFICATION_SECONDES,
+                target,
+            )
+            return {
+                "node_id": node_id,
+                "accepte": False,
+                "token": "",
+                "raison_refus": RAISON_DELAI_DEPASSE,
+                "coordinateur_id": node_id,
+                "votes": {},
+                "votes_recus": [],
+                "nb_votes_pour": 0,
+                "nb_votes_contre": 0,
+                "noeuds_indisponibles": [],
+                "seuil_requis": SEUIL_MAJORITE,
+            }
         logger.warning(
             "[%s] Erreur de communication gRPC vers %s (%s).",
             node_id,

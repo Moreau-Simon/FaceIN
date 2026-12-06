@@ -38,24 +38,29 @@ L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **MediaPipe Face Landmarker** : 468 points 3D + blendshapes + matrice de pose, utilisés
   uniquement pour le test de vie (aucune image n'est transmise).
 - **snarkjs & circomlibjs** : Calcul de l'engagement Poseidon et génération de preuve Zero-Knowledge Proof (Groth16).
-- **IndexedDB (`FaceInDB`)** : Stockage local du vecteur de référence sur l'appareil de l'utilisateur.
+- **IndexedDB (`FaceInDB`, version 2)** : modèle facial de référence (vecteur et sel) **chiffré** en AES-GCM (`js/template-crypto.js`) sur l'appareil de l'utilisateur.
 
-> 🔒 **Garantie de confidentialité :** Aucune image ni vecteur biométrique brut ne transite sur le réseau. À l'inscription, l'identifiant public, l'adresse e-mail et l'engagement cryptographique sont envoyés à l'API ; l'e-mail et l'identifiant sont enregistrés en base. L'engagement est propagé aux nœuds. Lors de la connexion, l'API reçoit la preuve ZKP et le rapport de test de vie, jamais le visage ni son vecteur.
+> 🔒 **Garantie de confidentialité :** Aucune image ni vecteur biométrique brut ne transite sur le réseau. À l'inscription, l'identifiant public, l'adresse e-mail, l'engagement cryptographique salé, le rapport de défis et la clé publique de la passkey sont envoyés à l'API (jamais le sel) ; l'e-mail et l'identifiant sont enregistrés en base. L'engagement est propagé aux nœuds. Lors de la connexion, l'API reçoit la preuve ZKP et le rapport de test de vie, jamais le visage ni son vecteur.
 
 ## Ce que l’API gère actuellement
 
 L’API FastAPI est une passerelle vers le stockage PostgreSQL et les nœuds gRPC ;
 elle ne reçoit ni l’image du visage ni le vecteur 128D.
 
-- `POST /api/register` reçoit l’identifiant public, l’adresse e-mail et l’engagement Poseidon.
-  L’identifiant et l’e-mail sont enregistrés dans `utilisateurs`, l’engagement est enregistré
-  puis propagé aux nœuds. Un identifiant ou un e-mail déjà utilisé est refusé ;
-  l’enregistrement peut toutefois répondre avec succès même si la propagation gRPC échoue.
+- `POST /api/inscription/preparer` tire les défis de vie de l'inscription (liés à
+  l'identifiant, HMAC) et les options de création de passkey.
+- `POST /api/register` reçoit l'identifiant public, l'adresse e-mail, l'engagement
+  Poseidon salé, le rapport des défis imposés et la passkey (obligatoire :
+  `FACEIN_PASSKEY_OBLIGATOIRE`, toujours actif en production). L'identifiant et l'e-mail
+  sont enregistrés dans `utilisateurs`, la passkey dans `cles_webauthn` (même
+  transaction). L'engagement est propagé aux nœuds : **sans quorum (2 sur 3), le compte
+  est annulé** (503) et rien ne reste en base. Un identifiant, un e-mail ou une passkey
+  déjà utilisés sont refusés (409).
 - `GET /api/nonce/{user_id}` demande un nonce à usage unique au réseau gRPC et renvoie
   les défis de vie signés pour cette session ainsi que les paramètres WebAuthn.
 - `POST /api/authenticate` vérifie le rapport de défis, les signaux publics et la preuve
-  ZKP, puis exige un quorum gRPC (2 nœuds sur 3) avant d’émettre un JWT. Une passkey
-  devient obligatoire pour les comptes qui en ont enregistré une.
+  ZKP, puis exige un quorum gRPC (2 nœuds sur 3) avant d’émettre un JWT. L'assertion
+  de passkey est obligatoire : un compte sans passkey (ancien compte) doit être recréé.
 - `POST /api/webauthn/register/options` et `/api/webauthn/register/verify` créent et
   vérifient une passkey, avec un JWT FaceIN requis.
 - `DELETE /api/compte` exige le JWT, révoque l’engagement sur le réseau puis supprime
@@ -70,9 +75,10 @@ l’API contrôle son association à la session et sa plausibilité, mais ne peu
 que la personne a réellement exécuté les gestes devant une caméra. Le stockage serveur est
 configurable en mémoire (volatile) ou PostgreSQL ; Docker Compose active PostgreSQL.
 
-Pour une base existante créée avant l’ajout de l’e-mail, appliquez une fois la migration :
-`docker compose exec -T db psql -U facein_user -d facein < database/02_email_account.sql`
-(adaptez l’utilisateur et la base si vos variables Docker Compose diffèrent).
+Pour une base existante créée avant l’ajout de l’e-mail, appliquez les migrations manquantes
+avec `docker compose exec pg-1 facein-migrer` (voir [database/README.md](../database/README.md)).
+L’e-mail est déclaré par l’utilisateur et n’est pas confirmé : l’API le renvoie avec
+`email_verifie: false`.
 
 ---
 
@@ -83,21 +89,25 @@ client_api/
 ├── index.html              # Page principale (onglets Inscription & Connexion, scanner, statut et journal)
 ├── preview.html            # Aperçu des huit états des champs et boutons (noindex, développement)
 ├── css/
-│   └── style.css           # Design system FaceIN : carte claire, scanner annulaire, mode compact
+│   ├── style.css           # Design system FaceIN : carte claire, scanner annulaire, mode compact
+│   └── preview.css         # Styles de preview.html
 ├── js/
+│   ├── early.js            # Classe .js posée avant le rendu (pas de script en ligne : CSP)
 │   ├── config.js           # Constantes globales (URL API, seuil ZKP, MediaPipe, chemins)
-│   ├── storage.js          # Gestionnaire IndexedDB (sauvegarde locale du descripteur Float64Array)
-│   ├── face-capture.js     # Flux webcam et modèles face-api.js (descripteur 128D)
-│   ├── zkp-engine.js       # Arbre Poseidon (circomlibjs) et générateur de preuve Groth16 (snarkjs)
+│   ├── storage.js          # IndexedDB FaceInDB v2 : modèle chiffré, clé locale non extractible
+│   ├── face-capture.js     # Flux webcam, face-api.js, capture multi-images cohérente (128D)
+│   ├── template-crypto.js  # Chiffrement AES-GCM du modèle facial (clé PRF ou clé locale)
+│   ├── zkp-engine.js       # Engagement Poseidon salé (circomlibjs) et preuve Groth16 (snarkjs)
 │   ├── face-mesh.js        # Chargeur MediaPipe Face Landmarker (468 points 3D, blendshapes, pose)
 │   ├── anti-spoof.js       # Analyse passive : texture/moiré, profondeur 3D, micro-mouvement
 │   ├── liveness.js         # Défis actifs : clignement, rotations, sourire, tête haut/bas
 │   ├── face-glyph.js       # Visage animé et consigne visuelle du défi en cours
 │   ├── face-overlay.js     # Maillage facial superposé à l’aperçu caméra
-│   ├── passkey.js          # Passkeys WebAuthn
+│   ├── passkey.js          # Passkeys WebAuthn (création à l'inscription, extension PRF)
 │   └── facein-core.js      # Orchestrateur liant l'UI, l'IA, la crypto et les appels API Gateway
 ├── models/                 # Modèles face-api.js et face_landmarker.task (MediaPipe)
-├── circuit/                # Fichiers compilés du circuit Circom (distance.wasm, distance.zkey)
+├── circuit/                # Circuit compilé (distance.wasm, distance.zkey) et SHA256SUMS publiés par circuits/build.sh
+├── vendor/                 # face-api, snarkjs, circomlibjs, MediaPipe et polices servis localement (voir vendor/README.md)
 ├── serve.py                # Serveur local avec en-têtes de cache adaptés au développement
 ├── tests/                  # Tests automatisés des défis de vie côté client
 └── README.md               # Ce guide d'installation et d'exécution
@@ -140,8 +150,9 @@ cd ../..
 ### 1 bis. Télécharger le modèle MediaPipe du test de vie
 
 Le test de vie utilise le modèle officiel `face_landmarker` (float16, environ 3,6 Mo),
-servi **localement** par `client_api`. Aucune image n'est envoyée au CDN : seul le
-runtime WASM/JS de MediaPipe est chargé depuis jsDelivr (comme face-api.js et snarkjs).
+servi **localement** par `client_api`, comme le runtime WASM/JS de MediaPipe
+(`vendor/mediapipe`). La pop-up ne charge aucun script depuis un CDN : sa CSP
+n'autorise que sa propre origine.
 
 ```bash
 curl -L -o client_api/models/face_landmarker.task \
@@ -150,7 +161,7 @@ curl -L -o client_api/models/face_landmarker.task \
 
 Vérifiez le chemin dans [js/config.js](js/config.js) : `FACE_MESH_MODEL` vaut
 `./models/face_landmarker.task`. Le runtime est épinglé à la version `0.10.21`
-(`FACE_MESH_VERSION`, `FACE_MESH_CDN`, `FACE_MESH_WASM`).
+(`FACE_MESH_VERSION`, `FACE_MESH_MODULE`, `FACE_MESH_WASM`).
 
 ---
 
@@ -252,23 +263,23 @@ puis cliquez sur **Réessayer la caméra**.
 3. Cliquez sur **Créer un compte** ; la caméra ne démarre qu’après validation des deux
    champs et du consentement. Positionnez ensuite votre visage dans le cercle.
 4. La vérification démarre :
-   - **Trois défis anti-photo locaux** sont tirés au sort parmi les six gestes
-     `blink`, `turn_left`, `turn_right`, `smile`, `look_up` et `look_down` ; chaque
-     tirage comprend au moins un mouvement de tête. Pour gauche/droite, il faut
-     tourner de façon stable puis revenir de face. Le scanner
-     affiche « Défi 1 sur 3 », puis le glyphe montre la consigne et sa flèche en grand au
-     centre avant de rejoindre sa pastille. Chaque geste dispose de 12 secondes.
-     Les défis gauche/droite exigent aussi un seuil de relief estimé plus élevé.
-     Ce contrôle vise les photos et écrans statiques, pas l'identité : un rejeu vidéo
-     sophistiqué peut encore le contourner. Il n'est pas transmis comme preuve serveur ;
-     les défis de connexion sont vérifiés séparément via `/api/authenticate`.
-     Il peut être désactivé avec `LIVENESS_ON_REGISTER: false` dans `js/config.js`
-     (tests sans webcam uniquement).
-   - Le modèle face-api extrait ensuite le vecteur descripteur à 128 dimensions.
-   - Le vecteur est sauvegardé localement dans `IndexedDB` sous la base `FaceInDB` (clé `alice_92`).
-   - Le descripteur est mis à l'échelle ($\times 10\,000$) et condensé via un arbre Poseidon (8×Poseidon(16) → 2×Poseidon(4) → 1×Poseidon(2)).
-   - L'identifiant, l'e-mail et l'engagement Poseidon sont transmis à l'API Gateway via
-     `POST /api/register` avec `{ user_id, email, commitment }`.
+   - `POST /api/inscription/preparer` renvoie les **défis imposés par le serveur** (liés à
+     l'identifiant par HMAC) et les options de la passkey à créer.
+   - Un premier descripteur est pris, puis les défis sont réalisés devant la caméra ; le
+     rapport (gestes, horodatages, mesures `anti_spoof`) est vérifié par l'API.
+   - **Capture multi-images** : 5 descripteurs cohérents sont moyennés ; plusieurs visages,
+     une série instable ou un visage différent de celui du début des défis sont refusés.
+   - **Passkey** : l'appareil crée une passkey (Windows Hello, Face ID…). Si
+     l'authentificateur gère l'extension **PRF**, sa sortie devient la clé du modèle facial
+     ; sinon une clé AES locale non extractible est générée.
+   - Un **sel** aléatoire (248 bits) est tiré ; le descripteur, mis à l'échelle
+     ($\times 10\,000$, chaque composante bornée à $[-16384, 16383]$), est condensé par un
+     arbre Poseidon (8×Poseidon(16) → 2×Poseidon(4) → Poseidon(h2a, h2b, sel)).
+   - `POST /api/register` reçoit `{ user_id, email, commitment, consentement,
+     version_consentement, nonce_inscription, liveness, passkey }`.
+   - Une fois le compte accepté seulement, le vecteur et le sel sont **chiffrés** (AES-GCM,
+     identifiant en données associées) et enregistrés dans `FaceInDB` ; un refus ne laisse
+     rien sur l'appareil.
 
 ### Connexion (Tab "Connexion")
 1. Saisissez l'adresse e-mail utilisée à l'inscription sur ce même appareil.
@@ -288,18 +299,19 @@ puis cliquez sur **Réessayer la caméra**.
      prouver qu'un client modifié a réellement exécuté les gestes devant la caméra.
      L'analyse passive estime aussi le relief à partir des landmarks : ce n'est pas une
      mesure 3D matérielle. Un rejeu vidéo sophistiqué reste une limite.
-   - Si une passkey est associée au compte, l'appareil signe le challenge de session après
-     vérification de l'utilisateur (Windows Hello, Face ID…) (`js/passkey.js`).
+   - La passkey du compte signe le challenge de session après vérification de
+     l'utilisateur (Windows Hello, Face ID…) ; avec PRF, cette même vérification
+     déverrouille le modèle facial chiffré (`js/passkey.js`, `js/template-crypto.js`).
    - Le moteur ZKP génère une preuve Groth16 prouvant que :
-     1. La distance euclidienne au carré entre les deux vecteurs est $\le$ `seuilMax` (`16000000`, imposé par le serveur).
-     2. Le haché Poseidon du vecteur de référence correspond exactement à l'engagement public.
+     1. La distance euclidienne au carré entre les deux vecteurs est $\le$ `seuilMax` (`16000000`, imposé par le serveur), chaque composante étant bornée.
+     2. L'arbre Poseidon du vecteur de référence **et du sel privé** correspond exactement à l'engagement public.
      3. La preuve est liée au nonce de session (`nonceHi`, `nonceLo`).
-   - La preuve, les signaux publics, le rapport de défis (avec `anti_spoof`) et l'éventuelle
-     assertion passkey sont envoyés via `POST /api/authenticate`.
+     Ce que la preuve ne prouve pas : voir [`docs/SECURITE_PREUVE.md`](../docs/SECURITE_PREUVE.md).
+   - La preuve, les signaux publics, le rapport de défis (avec `anti_spoof`) et
+     l'assertion passkey sont envoyés via `POST /api/authenticate`.
    - Le réseau valide la preuve sans jamais avoir eu accès au visage ni aux vecteurs.
-3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une passkey
-   au compte (le JWT de la session est exigé par l'API). Elle devient ensuite obligatoire à
-   chaque connexion de ce compte.
+3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une
+   passkey supplémentaire au compte (le JWT de la session est exigé par l'API).
 4. Le bouton **Supprimer mon compte et mes données** exerce le droit à l'effacement :
    `DELETE /api/compte` révoque l'engagement sur les nœuds et supprime les données serveur, puis le
    vecteur facial est effacé de l'IndexedDB.
@@ -308,9 +320,10 @@ puis cliquez sur **Réessayer la caméra**.
 | Contrôle | Garantie côté serveur | Limite |
 |---|---|---|
 | Défis de vie (`liveness.js`, `face-mesh.js`) | Les défis sont imposés par le serveur, liés à l'utilisateur, au service et au nonce (HMAC) ; un rapport ne peut être ni rejoué, ni transposé à une autre session ; ordre, liste exacte et chronologie contrôlés ; un client sans module de liveness est refusé | Le rapport est produit par le navigateur : un client modifié peut le forger. Ce n'est **pas** une preuve d'exécution réelle devant la caméra |
-| Défis anti-photo d'inscription (locaux) | Réduisent le risque d'une photo ou d'un écran statique dans l'interface | Non transmis ni vérifié par le serveur ; un appel direct à `/api/register` les contourne. Ils ne vérifient pas l'identité et ne garantissent pas le rejet d'un rejeu vidéo |
+| Défis d'inscription (`/api/inscription/preparer`) | Imposés et vérifiés par le serveur comme à la connexion (HMAC lié à l'identifiant, service distinct de la connexion) ; `/api/register` les exige | Même limite que les défis de connexion : rapport produit par le navigateur |
 | Analyse passive (`anti-spoof.js`) | Le serveur exige un rapport `anti_spoof` et rejette certains scores incompatibles (frames insuffisantes, texture absente, écran probable, relief estimé faible) | Estimations monoculaires et scores fournis par le navigateur : ce n'est pas une preuve ni une vraie mesure 3D ; un client modifié peut les forger |
-| Passkey WebAuthn (`passkey.js`) | Signature d'un authentificateur enregistré, après vérification locale de l'utilisateur, sur un challenge dérivé du nonce (usage unique) ; origine et compteur vérifiés | Prouve la présence de l'utilisateur sur l'appareil enregistré, pas que le visage capturé par FaceIN est le sien |
+| Passkey WebAuthn (`passkey.js`) | Créée à l'inscription et exigée à chaque connexion ; signature après vérification locale de l'utilisateur, sur un challenge dérivé du nonce (usage unique) ; origine et compteur vérifiés | Prouve la présence de l'utilisateur sur l'appareil enregistré, pas que le visage capturé par FaceIN est le sien |
+| Modèle chiffré (`template-crypto.js`) | Avec PRF, le modèle facial ne se déchiffre qu'après la vérification de l'utilisateur par la passkey ; une copie d'IndexedDB est illisible | Sans PRF, la clé locale est non extractible mais utilisable par un script exécuté dans la pop-up (d'où la CSP stricte) |
 
 **Ce que l'analyse passive mesure localement :**
 - **Texture / écran** : netteté, contraste, saturation, périodicité (moiré/grille) sur un

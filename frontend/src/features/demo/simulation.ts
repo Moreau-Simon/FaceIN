@@ -200,7 +200,7 @@ export async function simulateRegister(userId: string, h: SimHandlers) {
   await pace(800, h);
   h.onExchange({
     from: "device", to: "device", channel: "local", title: "Descripteur rangé dans le coffre local",
-    payload: { "Stockage": "IndexedDB, cet appareil uniquement", "Clé": userId, "Contenu": "128 nombres décimaux", "Envoyé au réseau": false },
+    payload: { "Stockage": "IndexedDB, cet appareil uniquement", "Clé": userId, "Contenu": "descripteur et sel chiffrés (AES-GCM, clé de la passkey)", "Envoyé au réseau": false },
   });
 
   h.onStep("commitment");
@@ -208,15 +208,23 @@ export async function simulateRegister(userId: string, h: SimHandlers) {
   const commitment = fieldElement();
   h.onExchange({
     from: "device", to: "device", channel: "local", title: "Engagement Poseidon calculé",
-    payload: { "Fonction": "Poseidon, 128 → 8 → 2 → 1 valeur", "Engagement": `${commitment.slice(0, 14)}…`, "Réversible": false },
+    payload: { "Fonction": "Poseidon, 128 → 8 → 2 → 1 valeur, avec un sel privé", "Engagement": `${commitment.slice(0, 14)}…`, "Réversible": false },
   });
 
   h.onStep("register");
   await pace(700, h);
   h.onExchange({
     from: "device", to: "gateway", channel: "https", request: "POST /api/register",
-    title: "Envoi de l’engagement, et de rien d’autre",
-    payload: { user_id: userId, commitment },
+    title: "Envoi de l’engagement, du rapport de défis et de la passkey",
+    payload: {
+      user_id: userId,
+      email: `${userId}@exemple.fr`,
+      commitment,
+      consentement: true,
+      nonce_inscription: `${randomHex(8)}…`,
+      liveness: "défis imposés par le serveur",
+      passkey: "attestation WebAuthn (clé publique)",
+    },
   });
   await pace(900, h);
   h.onExchange({
@@ -344,7 +352,7 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   });
   await pace(800, h);
   h.onExchange({
-    from: "partner", to: "gateway", channel: "https", request: "POST /api/token/verify", planned: true,
+    from: "partner", to: "gateway", channel: "https", request: "POST /api/verify-token", planned: true,
     title: "Le serveur du site vérifie le jeton",
     payload: { token, service_id: SERVICE_ID },
   });

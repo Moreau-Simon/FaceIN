@@ -80,6 +80,16 @@ export function PrivacyPage() {
         <p>Les pages de démonstration ne créent pas de compte et n’effectuent pas d’authentification réelle. Le formulaire de contact affiche un état local : il ne transmet pas les informations saisies.</p>
         <p>Les offres ne déclenchent aucun paiement. Ne fournissez pas de données sensibles dans les maquettes.</p>
       </InformationSection>
+      <InformationSection id="conservation" title="Données traitées et durées de conservation">
+        <p>Configuration par défaut du service FaceIN (création de compte et connexion). Aucune image du visage ni aucun descripteur facial n’est envoyé au serveur.</p>
+        <ul>
+          <li><b>Sur votre appareil</b> : le modèle facial de référence (descripteur et sel), chiffré, jusqu’à la suppression du compte ou l’effacement des données du navigateur.</li>
+          <li><b>Compte</b> : pseudo, adresse e-mail, engagement cryptographique, clé publique de la passkey et version du consentement accepté, jusqu’à la suppression du compte depuis votre espace (effacement en base et révocation sur les nœuds).</li>
+          <li><b>Nœuds de vérification</b> : après une suppression, seule une empreinte de l’engagement révoqué est gardée 90 jours, pour refuser toute réutilisation.</li>
+          <li><b>Journal des connexions</b> : 90 jours, purgé automatiquement toutes les heures.</li>
+          <li><b>Session</b> : le défi de sécurité (nonce) expire après 120 secondes, le jeton de session après une heure.</li>
+        </ul>
+      </InformationSection>
       <InformationSection title="Principes envisagés">
         <p>Le projet vise à traiter la capture biométrique sur l’appareil et à transmettre une preuve plutôt que l’image brute. La faisabilité et le comportement du système devront être vérifiés avant de présenter cette cible comme une garantie.</p>
         <p>Les informations auxiliaires, preuves, demandes et métadonnées peuvent aussi avoir des enjeux de confidentialité. Leur nature, leur circulation et leur protection restent à documenter.</p>
