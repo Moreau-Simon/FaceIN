@@ -6,7 +6,8 @@ Couvre :
   une réimplémentation naïve avec hashlib ;
 - la persistance (MemoryStore, PostgresStore avec curseur simulé) ;
 - la comparaison des racines entre nœuds ;
-- les routes (inscription, révocation, consensus).
+- les routes (inscription, révocation, consensus) ;
+- les contraintes CHECK de racines_merkle (01_schema.sql, migration 011).
 
 Les tests d'intégration PostgreSQL s'exécutent si TEST_POSTGRES_URL est définie.
 La propagation gRPC est toujours remplacée par un résultat fixé.
@@ -892,6 +893,158 @@ class TestMerklePostgresIntegration(unittest.TestCase):
         dates = [r["calculee_le"] for r in lignes]
         self.assertEqual(dates, sorted(dates))
         self.assertEqual([r["nb_feuilles"] for r in lignes], sorted(r["nb_feuilles"] for r in lignes))
+
+
+# =====================================================================
+# Contraintes de racines_merkle (01_schema.sql, migration 011)
+# =====================================================================
+DATABASE_DIR = os.path.join(os.path.dirname(API_DIR), "database")
+SCHEMA_SQL = os.path.join(DATABASE_DIR, "01_schema.sql")
+MIGRATION_011 = os.path.join(DATABASE_DIR, "migrations", "011_racines_merkle_contraintes.sql")
+CONTRAINTES_RACINES = ("racines_merkle_nb_feuilles_check", "racines_merkle_racine_hash_check")
+
+
+def lire_sql(chemin):
+    with open(chemin, encoding="utf-8") as fichier:
+        return fichier.read()
+
+
+def corps_migration_011():
+    """Migration 011 sans BEGIN/COMMIT, pour l'exécuter dans une transaction annulée par le test."""
+    lignes = lire_sql(MIGRATION_011).splitlines()
+    corps = [ligne for ligne in lignes if ligne.strip() not in ("BEGIN;", "COMMIT;")]
+    assert len(lignes) - len(corps) == 2, "la migration 011 doit contenir un BEGIN; et un COMMIT;"
+    return "\n".join(corps)
+
+
+class TestContraintesRacinesFichiers(unittest.TestCase):
+    """La règle SQL est la même que celle de services/merkle.py."""
+
+    def test_meme_format_que_est_racine_valide(self):
+        motif = merkle._RACINE_REGEX.pattern
+        self.assertEqual(motif, "^[0-9a-f]{64}$")
+        self.assertIn(f"CHECK (racine_hash ~ '{motif}')", lire_sql(SCHEMA_SQL))
+        self.assertIn(f"CHECK (racine_hash ~ '{motif}')", lire_sql(MIGRATION_011))
+
+    def test_nb_feuilles_positif_ou_nul(self):
+        self.assertIn("CHECK (nb_feuilles >= 0)", lire_sql(SCHEMA_SQL))
+        self.assertIn("CHECK (nb_feuilles >= 0)", lire_sql(MIGRATION_011))
+
+    def test_migration_executee_sous_le_proprietaire(self):
+        # Seul le propriétaire de la table peut ajouter une contrainte : pas de superutilisateur.
+        sql = lire_sql(MIGRATION_011)
+        self.assertNotIn("facein-migration: superutilisateur", sql)
+        self.assertIn("'011_racines_merkle_contraintes'", sql)
+        self.assertIn("'011_racines_merkle_contraintes'", lire_sql(SCHEMA_SQL))
+        for nom in CONTRAINTES_RACINES:
+            self.assertIn(nom, sql)
+
+
+@unittest.skipUnless(
+    os.getenv("TEST_POSTGRES_URL"),
+    "TEST_POSTGRES_URL non définie (tests d'intégration PostgreSQL ignorés en local)",
+)
+class TestContraintesRacinesPostgres(unittest.TestCase):
+    """
+    Chaque test travaille dans une transaction annulée à la fin : les contraintes
+    retirées pour simuler un volume antérieur à 011 sont restaurées par le ROLLBACK.
+    """
+
+    NOEUD = "pg-merkle-contraintes"
+
+    def setUp(self):
+        import psycopg2
+        import psycopg2.errors
+
+        self.erreurs = psycopg2.errors
+        self.conn = psycopg2.connect(os.environ["TEST_POSTGRES_URL"])
+        self.cur = self.conn.cursor()
+        self.cur.execute(
+            "INSERT INTO noeuds_verification (id, adresse, statut) VALUES (%s, 'api', 'actif');",
+            (self.NOEUD,),
+        )
+
+    def tearDown(self):
+        self.conn.rollback()
+        self.conn.close()
+
+    def _inserer(self, racine_hash, nb_feuilles=1):
+        self.cur.execute("SAVEPOINT insertion;")
+        try:
+            self.cur.execute(
+                "INSERT INTO racines_merkle (noeud_id, racine_hash, nb_feuilles) VALUES (%s, %s, %s);",
+                (self.NOEUD, racine_hash, nb_feuilles),
+            )
+        finally:
+            # Annule l'insertion (réussie ou non) pour garder la transaction utilisable.
+            self.cur.execute("ROLLBACK TO SAVEPOINT insertion;")
+
+    def _contraintes(self):
+        self.cur.execute(
+            "SELECT conname FROM pg_constraint "
+            "WHERE conrelid = 'racines_merkle'::regclass AND contype = 'c' ORDER BY conname;"
+        )
+        return tuple(ligne[0] for ligne in self.cur.fetchall())
+
+    def _retirer_contraintes(self):
+        for nom in CONTRAINTES_RACINES:
+            self.cur.execute(f"ALTER TABLE racines_merkle DROP CONSTRAINT {nom};")
+
+    def test_noms_identiques_au_schema(self):
+        self.assertEqual(self._contraintes(), CONTRAINTES_RACINES)
+
+    def test_racines_valides_acceptees(self):
+        for racine in (RACINE_VIDE_ATTENDUE, RACINE_ALICE, "0" * 64):
+            with self.subTest(racine=racine):
+                self._inserer(racine, 0)
+
+    def test_racines_invalides_refusees(self):
+        invalides = {
+            "majuscules": RACINE_ALICE.upper(),
+            "trop courte": RACINE_ALICE[:63],
+            "non hexadécimale": "g" * 64,
+            "préfixe 0x": "0x" + RACINE_ALICE[:62],
+            "vide": "",
+            "espaces": " " * 64,
+        }
+        for cas, racine in invalides.items():
+            with self.subTest(cas=cas), self.assertRaises(self.erreurs.CheckViolation):
+                self._inserer(racine)
+
+    def test_nb_feuilles_negatif_refuse(self):
+        with self.assertRaises(self.erreurs.CheckViolation):
+            self._inserer(RACINE_ALICE, -1)
+
+    def test_migration_rejouable(self):
+        self.cur.execute(corps_migration_011())
+        self.assertEqual(self._contraintes(), CONTRAINTES_RACINES)
+
+    def test_migration_sur_volume_anterieur(self):
+        self._retirer_contraintes()
+        self.cur.execute(
+            "INSERT INTO racines_merkle (noeud_id, racine_hash, nb_feuilles) VALUES (%s, %s, 2);",
+            (self.NOEUD, RACINE_ALICE_BOB),
+        )
+        self.assertEqual(self._contraintes(), ())
+
+        self.cur.execute(corps_migration_011())
+
+        self.assertEqual(self._contraintes(), CONTRAINTES_RACINES)
+        with self.assertRaises(self.erreurs.CheckViolation):
+            self._inserer(RACINE_ALICE.upper())
+
+    def test_migration_arretee_si_ligne_invalide(self):
+        self._retirer_contraintes()
+        self.cur.execute(
+            "INSERT INTO racines_merkle (noeud_id, racine_hash, nb_feuilles) VALUES (%s, %s, -1);",
+            (self.NOEUD, RACINE_ALICE.upper()),
+        )
+
+        with self.assertRaises(self.erreurs.RaiseException) as contexte:
+            self.cur.execute(corps_migration_011())
+
+        self.assertIn("1 ligne(s) invalide(s)", str(contexte.exception))
+        self.assertIn("aucune donnée modifiée", str(contexte.exception))
 
 
 if __name__ == "__main__":

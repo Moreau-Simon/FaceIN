@@ -98,9 +98,9 @@ CREATE TABLE IF NOT EXISTS noeuds_verification (
 CREATE TABLE IF NOT EXISTS racines_merkle (
     id          BIGSERIAL PRIMARY KEY,
     noeud_id    VARCHAR(50) NOT NULL REFERENCES noeuds_verification(id),
-    racine_hash CHAR(64) NOT NULL,
+    racine_hash CHAR(64) NOT NULL CHECK (racine_hash ~ '^[0-9a-f]{64}$'),
     calculee_le TIMESTAMPTZ NOT NULL DEFAULT now(),
-    nb_feuilles INTEGER NOT NULL
+    nb_feuilles INTEGER NOT NULL CHECK (nb_feuilles >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS idx_racines_noeud_date 
@@ -265,4 +265,10 @@ ON CONFLICT (version) DO NOTHING;
 -- IP et géolocalisation sans finalité).
 INSERT INTO schema_migrations (version, description)
 VALUES ('010_consentements_tables_inutilisees', 'Consentement horodaté ; suppression des tables sans finalité')
+ON CONFLICT (version) DO NOTHING;
+
+-- Racine de Merkle : 64 caractères hexadécimaux minuscules ; nombre de
+-- feuilles positif ou nul.
+INSERT INTO schema_migrations (version, description)
+VALUES ('011_racines_merkle_contraintes', 'Racine de Merkle en hexadécimal minuscule ; nombre de feuilles positif ou nul')
 ON CONFLICT (version) DO NOTHING;
