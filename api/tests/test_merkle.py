@@ -37,6 +37,7 @@ if NODES_DIR not in sys.path:
     sys.path.insert(0, NODES_DIR)
 
 from models import RegisterRequest, RevokeRequest  # noqa: E402
+from routes import admin  # noqa: E402
 from routes.account import supprimer_compte  # noqa: E402
 from routes.merkle import declencher_recalcul_merkle, merkle_consensus  # noqa: E402
 from routes.register import register  # noqa: E402
@@ -782,6 +783,67 @@ class TestRoutesMerkle(_StoreMemoire):
             reponse = self.supprimer("alice")
         self.assertTrue(reponse.success)
         self.assertFalse(store.user_exists("alice"))
+
+    # --- Révocation depuis le backoffice ---
+    def revoquer_admin(self, user_id, propagation=QUORUM_OK, **options):
+        options.setdefault("return_value", propagation)
+        with patch("routes.admin.propagate_revocation_to_nodes", **options):
+            return admin.revoke_engagement(user_id)
+
+    def racines_enregistrees(self):
+        return [r["racine_hash"] for r in self.store.racines]
+
+    def test_revocation_admin_recalcule_la_racine(self):
+        for user_id, valeur in (("alice", A), ("bob", B), ("carol", C)):
+            self.inscrire(user_id, valeur)
+
+        resultat = self.revoquer_admin("bob")
+
+        self.assertTrue(resultat["success"])
+        self.assertEqual(
+            store.get_derniere_racine("api-gateway")["racine_hash"], RACINE_ALICE_CAROL_BOB_REVOQUE
+        )
+
+    def test_revocation_admin_sans_quorum_racine_restauree(self):
+        for user_id, valeur in (("alice", A), ("bob", B), ("carol", C)):
+            self.inscrire(user_id, valeur)
+
+        with self.assertRaises(HTTPException) as ctx:
+            self.revoquer_admin("bob", propagation=QUORUM_KO)
+
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertIsNotNone(store.get_commitment("bob"))
+        # Racine sans bob pendant la propagation, puis de nouveau avec bob une fois restauré.
+        self.assertEqual(
+            self.racines_enregistrees()[-2:], [RACINE_ALICE_CAROL_BOB_REVOQUE, RACINE_ALICE_BOB_CAROL]
+        )
+
+    def test_revocation_admin_propagation_en_erreur_racine_restauree(self):
+        self.inscrire("alice", A)
+
+        with self.assertRaises(HTTPException) as ctx:
+            self.revoquer_admin("alice", side_effect=RuntimeError("gRPC down"))
+
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertEqual(self.racines_enregistrees()[-2:], [RACINE_VIDE_ATTENDUE, RACINE_ALICE])
+
+    def test_revocation_admin_restauration_impossible(self):
+        self.inscrire("alice", A)
+
+        with patch.object(self.store, "restore_engagement", side_effect=RuntimeError("base indisponible")):
+            with self.assertRaises(HTTPException):
+                self.revoquer_admin("alice", propagation=QUORUM_KO)
+
+        # L'engagement reste révoqué : la dernière racine (sans alice) est la bonne.
+        self.assertIsNone(store.get_commitment("alice"))
+        self.assertEqual(self.racines_enregistrees(), [RACINE_ALICE, RACINE_VIDE_ATTENDUE])
+
+    def test_revocation_admin_echec_du_recalcul_non_bloquant(self):
+        self.inscrire("alice", A)
+        with patch("routes.merkle.recalculer_racine_merkle", side_effect=RuntimeError("base indisponible")):
+            resultat = self.revoquer_admin("alice")
+        self.assertTrue(resultat["success"])
+        self.assertIsNone(store.get_commitment("alice"))
 
     # --- Consensus ---
     def test_consensus_ok(self):
