@@ -489,10 +489,27 @@ class TestPostgresStoreSimule(unittest.TestCase):
         self.cursor.rowcount = 0
         self.assertFalse(self.pg.marquer_noeud("node-z", "actif"))
 
-    def test_clear_tronque_racines_merkle(self):
+    def test_clear_tronque_racines_et_noeuds(self):
         with patch.dict(os.environ, {"ALLOW_DESTRUCTIVE_STORE_RESET": "true"}):
             self.pg.clear()
-        self.assertIn("racines_merkle", self.cursor.execute.call_args.args[0])
+        requete_sql = self.cursor.execute.call_args.args[0]
+        self.assertEqual(requete_sql, store._SQL_REMISE_A_ZERO)
+        self.assertIn("racines_merkle", requete_sql)
+        self.assertIn("noeuds_verification", requete_sql)
+
+    def test_clear_sans_autorisation_aucune_requete(self):
+        with patch.dict(os.environ, {"ALLOW_DESTRUCTIVE_STORE_RESET": "false"}):
+            self.pg.clear()
+        self.cursor.execute.assert_not_called()
+
+    def test_reset_store_meme_requete_que_clear(self):
+        connexion = MagicMock()
+        curseur = connexion.cursor.return_value.__enter__.return_value
+        environnement = {"STORE_BACKEND": "postgres", "ALLOW_DESTRUCTIVE_STORE_RESET": "true"}
+        with patch.dict(os.environ, environnement), \
+                patch.object(store, "psycopg2", Mock(connect=Mock(return_value=connexion))):
+            store.reset_store()
+        curseur.execute.assert_called_once_with(store._SQL_REMISE_A_ZERO)
 
 
 # =====================================================================
@@ -817,11 +834,9 @@ class TestMerklePostgresIntegration(unittest.TestCase):
         self.pg.close()
 
     def _nettoyer(self):
-        # clear() vide racines_merkle mais pas noeuds_verification : on retire nos nœuds de test.
+        # clear() vide aussi noeuds_verification : aucun nœud de test ne survit.
         with patch.dict(os.environ, {"ALLOW_DESTRUCTIVE_STORE_RESET": "true"}):
             self.pg.clear()
-        with self.pg.get_cursor() as cur:
-            cur.execute("DELETE FROM noeuds_verification WHERE id LIKE 'pg-merkle-%';")
 
     def test_meme_racine_qu_en_memoire(self):
         memoire = store.MemoryStore()
@@ -872,6 +887,24 @@ class TestMerklePostgresIntegration(unittest.TestCase):
         with self.pg.get_cursor() as cur:
             cur.execute("SELECT adresse, statut FROM noeuds_verification WHERE id = 'pg-merkle-vide';")
             self.assertEqual(cur.fetchone(), ("node-x:50051", "actif"))
+
+    def test_clear_vide_noeuds_et_racines(self):
+        self.pg.recalculer_racine_merkle(self.NOEUD)
+        with self.pg.get_cursor() as cur:
+            cur.execute(
+                "INSERT INTO noeuds_verification (id, adresse, statut) VALUES (%s, %s, 'actif');",
+                ("pg-merkle-sans-racine", "node-x:50051"),
+            )
+        self.assertEqual(len(self.pg.get_dernieres_racines()), 2)
+
+        with patch.dict(os.environ, {"ALLOW_DESTRUCTIVE_STORE_RESET": "true"}):
+            self.pg.clear()
+
+        # Comme MemoryStore.clear() : aucun nœud resté actif sans racine.
+        self.assertEqual(self.pg.get_dernieres_racines(inclure_hors_ligne=True), {})
+        with self.pg.get_cursor() as cur:
+            cur.execute("SELECT (SELECT count(*) FROM noeuds_verification), (SELECT count(*) FROM racines_merkle);")
+            self.assertEqual(cur.fetchone(), (0, 0))
 
     def test_inscriptions_et_recalculs_concurrents(self):
         nb = 20
