@@ -1,16 +1,34 @@
 # Point d'entrée NGINX
 
 NGINX est l'unique point d'entrée HTTP/HTTPS publié par Compose. Il redirige
-HTTP vers HTTPS, sert une page d'accueil statique indépendante de React,
-transmet `/popup/` au service existant `client_api` et `/api/` au HAProxy API
-interne.
+HTTP vers HTTPS, sert le site React de `frontend/` à la racine, transmet
+`/popup/` au service existant `client_api` et `/api/` au HAProxy API interne.
 
-La page servie à la racine se trouve dans `nginx/static/` et est montée en
-lecture seule dans le conteneur. Elle ne nécessite ni Node.js ni build React.
-Le site React de `frontend/` reste séparé : ses modules
-`frontend/src/lib/facein/` étant absents, son build échoue et il n'est pas
-utilisé par NGINX. La pop-up FaceIN reste accessible à
-`https://<hôte>/popup/`.
+## Site React
+
+L'image NGINX est construite par `nginx/Dockerfile` (contexte `./frontend`) en
+deux étapes : `npm ci` puis `npm run build` (vérification TypeScript et build
+Vite) dans une image Node, puis copie de `dist/` dans `/usr/share/nginx/html`.
+Le build fait donc partie du déploiement : aucun Node.js n'est nécessaire sur
+les VMs, et un build React en échec fait échouer la mise à jour.
+
+```bash
+docker compose up -d --build nginx   # recompile le site React et redémarre NGINX
+```
+
+`nginx.conf`, la démo partenaire et les certificats restent montés en lecture
+seule : les modifier ne demande qu'un redémarrage de NGINX.
+
+| Chemin | Contenu | Cache |
+|---|---|---|
+| `/`, `/connexion.html`, `/demo.html`… (aussi `/connexion`) | pages du site React | aucun |
+| `/assets/` | JS, CSS et polices Vite (noms avec empreinte) | 1 an |
+| `/facein/` | modèles faciaux et circuit ZKP du site React | 1 h |
+| `/demo`, `/demo/…` | redirection vers la démo partenaire `https://<hôte>:8443/demo/` | — |
+| `/popup/` | pop-up FaceIN (`client_api`) | — |
+
+`/demo.html` est la page « Démo » du site React : seuls `/demo` et `/demo/…`
+sont redirigés vers la démo partenaire, servie sur une autre origine.
 
 ## Certificats HTTPS
 
