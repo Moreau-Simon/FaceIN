@@ -344,7 +344,12 @@ services:
       retries: 5
 
   nginx:
-    image: nginx:stable-alpine
+    # Image construite avec le site React compilé (nginx/Dockerfile) : le build
+    # de frontend/ fait partie de « docker compose up --build ».
+    build:
+      context: ./frontend
+      dockerfile: ../nginx/Dockerfile
+    image: facein-nginx:latest
     container_name: facein-nginx
     restart: unless-stopped
     ports:
@@ -354,7 +359,6 @@ services:
       - "127.0.0.1:8443:8443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/static:/usr/share/nginx/html:ro
       # Site partenaire de démonstration, servi sur https://<hôte>:8443/demo/
       - ./partner-demo:/usr/share/nginx/demo:ro
       - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/nginx/fullchain.pem:ro

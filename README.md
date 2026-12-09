@@ -35,6 +35,7 @@ Docker Compose refuse de démarrer.
 
 Accès locaux :
 
+- Site FaceIN (React, compilé dans l'image NGINX) : <https://localhost/>
 - Pop-up FaceIN : <https://localhost/popup/>
 - Site partenaire de démonstration (NovaPay) : <https://localhost:8443/demo/>
   (origine distincte de la pop-up : la démo ne peut pas lire ses données locales)

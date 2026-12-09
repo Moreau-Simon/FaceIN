@@ -150,6 +150,28 @@ jobs:
             docker compose config --quiet
           echo "Configuration de développement valide."
 
+      # L'image NGINX compile le site React (nginx/Dockerfile) : un build React
+      # en échec ferait échouer « docker compose up --build » sur les VMs.
+      - name: Image NGINX (build du site React inclus)
+        env:
+          POSTGRES_PASSWORD: ci-factice
+          REPLICATION_PASSWORD: ci-factice-repl
+          APP_DB_PASSWORD: ci-factice-app
+          FACEIN_CHALLENGE_SECRET: ci-factice-0123456789abcdef0123456789abcdef
+          ETCD_ROOT_PASSWORD: ci-factice-etcd-root-0123
+          ETCD_PATRONI_PASSWORD: ci-factice-etcd-patroni-0123
+          PATRONI_RESTAPI_PASSWORD: ci-factice-patroni-api-0123
+          JWT_SECRET_KEY: ci-factice-jwt-0123456789abcdef0123456789abcdef
+        run: |
+          docker compose build nginx
+          pages=$(docker run --rm --entrypoint sh facein-nginx:latest \
+            -c 'ls /usr/share/nginx/html/*.html | wc -l')
+          echo "Pages du site React dans l'image : $pages"
+          if [ "$pages" -lt 11 ]; then
+            echo "::error::L'image NGINX ne contient pas les 11 pages du site React."
+            exit 1
+          fi
+
       - name: docker-compose.monitoring.yml (supervision Zabbix)
         env:
           POSTGRES_PASSWORD: ci-factice
@@ -527,6 +549,40 @@ jobs:
           fi
           echo "NGINX : API, pop-up, démo partenaire et redirection HTTPS conformes."
 
+          # Site React compilé dans l'image NGINX : page d'accueil React (plus le
+          # prototype), /demo.html servie et non redirigée, ressources accessibles.
+          accueil=$(https https://localhost/)
+          if ! echo "$accueil" | grep -q 'id="root"' || ! echo "$accueil" | grep -q './assets/'; then
+            echo "::error::La racine ne sert pas le site React compilé (frontend/dist)."
+            exit 1
+          fi
+          for page in demo.html connexion.html comment-ca-marche.html connexion; do
+            code=$(https -s -o /dev/null -w '%{http_code}' "https://localhost/$page" || true)
+            if [ "$code" != "200" ]; then
+              echo "::error::https://localhost/$page devrait répondre 200 (code $code)."
+              exit 1
+            fi
+          done
+          ressources=$(echo "$accueil" | grep -oE '(src|href)="\./assets/[^"]+"' \
+            | sed -E 's/^(src|href)="\.\/(.*)"$/\2/' | sort -u)
+          if [ -z "$ressources" ]; then
+            echo "::error::Aucune ressource /assets/ référencée par la page d'accueil."
+            exit 1
+          fi
+          for ressource in $ressources facein/circuit/distance.wasm facein/models/face_landmarker.task; do
+            if ! https -o /dev/null "https://localhost/$ressource"; then
+              echo "::error::https://localhost/$ressource inaccessible via NGINX."
+              exit 1
+            fi
+          done
+          type_js=$(https -s -o /dev/null -w '%{content_type}' \
+            "https://localhost/$(echo "$ressources" | grep '\.js$' | head -1)")
+          if ! echo "$type_js" | grep -q javascript; then
+            echo "::error::Les scripts React ne sont pas servis en JavaScript ($type_js)."
+            exit 1
+          fi
+          echo "Site React : pages, /demo.html, ressources /assets/ et /facein/ servis par NGINX."
+
           # Cluster PostgreSQL : un leader et deux réplicas
           roles=$(docker compose exec -T pg-1 patronictl -c /tmp/patroni.yml list -f json \
             | python3 -c "import json,sys; print(' '.join(sorted(m['Role'] for m in json.load(sys.stdin))))")
@@ -884,6 +940,41 @@ jobs:
 
       - name: Vérification TypeScript et build Vite
         run: npm run build
+
+      # Le build doit produire une page par entrée HTML (vite.config.ts), les
+      # ressources qu'elles référencent et les fichiers publics (modèles, circuit)
+      # que NGINX sert ensuite depuis l'image (nginx/Dockerfile).
+      - name: Contenu de dist/ (pages, ressources, fichiers publics)
+        run: |
+          erreurs=0
+          for page in *.html; do
+            if [ ! -s "dist/$page" ]; then
+              echo "::error::Page absente du build : dist/$page"
+              erreurs=1
+            fi
+          done
+          for type in js css; do
+            if ! ls dist/assets/*."$type" > /dev/null 2>&1; then
+              echo "::error::Aucun fichier .$type dans dist/assets/"
+              erreurs=1
+            fi
+          done
+          refs=$(grep -ohE '(src|href)="\./[^"]+"' dist/*.html \
+            | sed -E 's/^(src|href)="\.\/([^"?#]+).*$/\2/' | sort -u)
+          for ref in $refs; do
+            if [ ! -f "dist/$ref" ]; then
+              echo "::error::Ressource référencée mais absente : dist/$ref"
+              erreurs=1
+            fi
+          done
+          while IFS= read -r fichier; do
+            if [ ! -f "dist/${fichier#public/}" ]; then
+              echo "::error::Fichier public non copié : $fichier"
+              erreurs=1
+            fi
+          done < <(find public -type f)
+          echo "Pages : $(ls dist/*.html | wc -l), ressources référencées : $(echo "$refs" | wc -w)"
+          exit $erreurs
 
   # ---------------------------------------------------------------------------
   front-references:
