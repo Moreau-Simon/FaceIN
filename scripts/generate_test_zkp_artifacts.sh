@@ -41,7 +41,6 @@ for outil in circom snarkjs node openssl; do
     fi
 done
 
-bash "${CIRCUITS_DIR}/ptau.sh"
 if [ ! -f "$PTAU_FILE" ]; then
     echo "[ERREUR] Fichier Powers of Tau introuvable : $PTAU_FILE" >&2
     exit 1
