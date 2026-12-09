@@ -97,16 +97,18 @@ certificat public n'est généré par le dépôt.
 | Port / chemin | Usage |
 | --- | --- |
 | `80` | Redirection permanente vers HTTPS |
-| `443` | HTTPS, page statique, pop-up et API |
+| `443` | HTTPS, site React, pop-up et API (public, Tailscale Funnel) |
 | `/` | Page d'accueil statique servie par NGINX |
 | `/api/` | HAProxy API interne sur `haproxy-api:8000` |
 | `/popup/` | Service existant `client_api:3000` |
-| `/backoffice/` | Backoffice servi par l'API (`haproxy-api:8000`), protégé par `BACKOFFICE_ADMIN_TOKEN` |
+| `/backoffice/`, `/api/admin/` | **404 sur 443** ; servis uniquement sur `9443` (voir ci-dessous) |
+| `9443` | Administration : backoffice et `/api/admin/`, publié sur `127.0.0.1` seulement |
 | `/demo/` | Site partenaire de démonstration (`partner-demo/`), servi par NGINX |
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
 
 En production, seuls les ports `80` et `443` de NGINX sont publiés sur toutes
-les interfaces de l'hôte (sur `127.0.0.1` en développement). Aucun port
+les interfaces de l'hôte (sur `127.0.0.1` en développement) ; le port
+d'administration `9443` l'est uniquement sur `127.0.0.1`. Aucun port
 applicatif, de base ou de statistiques n'est publié : la supervision passe par
 `docker-proxy` (`127.0.0.1:2375`) et par la passerelle `monitoring-readonly-proxy`
 (`127.0.0.1:18111`), qui collecte dans les réseaux Docker. NGINX écrase les en-têtes proxy entrants pour
@@ -114,6 +116,36 @@ transmettre l'adresse du client ; HAProxy API conserve cette adresse et
 l'utilise pour l'affinité des instances. Les réponses 4xx/5xx de l'API sont
 transmises sans réécriture. La taille maximale d'une requête est de 10 Mo et
 les timeouts API sont de 180 secondes.
+
+## Administration : port 9443, jamais public
+
+Le backoffice (`/backoffice/`) et les routes `/api/admin/*` ne sont **pas**
+servis sur le port public 443 (réponse 404) : NGINX les sert sur un port dédié,
+`9443`, publié uniquement sur `127.0.0.1` de la VM (développement et
+production ; `verifier_exposition.py` le contrôle en CI).
+
+Ce choix tient à Tailscale Funnel : toutes les requêtes publiques arrivent à
+NGINX depuis le proxy Tailscale local, si bien qu'un filtrage par adresse IP
+(`allow`/`deny`) laisserait passer tout Internet. Funnel n'expose que ce qui
+lui est explicitement confié (443) ; le port 9443 n'en fait pas partie.
+
+Accès depuis un poste de l'équipe :
+
+- **par le tailnet** (recommandé), sur la VM qui porte NGINX :
+
+  ```bash
+  sudo tailscale serve --bg --https=9443 https+insecure://127.0.0.1:9443
+  tailscale serve status   # 9443 doit apparaître en « tailnet only », pas en Funnel
+  ```
+
+  puis ouvrir `https://<nom-de-la-vm>.<tailnet>.ts.net:9443/backoffice/`
+  (`https+insecure` : Tailscale ne vérifie pas le certificat local de NGINX).
+  `tailscale funnel status` ne doit lister que le port 443 ;
+
+- **par un tunnel SSH** : `ssh -L 9443:127.0.0.1:9443 <vm1>`, puis
+  `https://localhost:9443/backoffice/`.
+
+Les routes `/api/admin/*` exigent toujours `BACKOFFICE_ADMIN_TOKEN`.
 
 ## Segmentation des réseaux Docker
 

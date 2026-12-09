@@ -79,3 +79,6 @@ EOF
         "$cert"
     openssl verify -purpose sslclient -CAfile "$ca_cert" "$cert"
 done
+
+# Certificats TLS internes de la base (etcd, Patroni, PostgreSQL)
+FACEIN_DB_CERT_DAYS="${FACEIN_DB_CERT_DAYS:-1}" bash "$(dirname -- "${BASH_SOURCE[0]}")/creation_cert_db.sh"

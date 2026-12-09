@@ -3,6 +3,12 @@
 L'interface est servie par l'API sur `/backoffice/`. Elle utilise les routes
 `/api/admin/*` de la même origine et ne contient aucune donnée de démonstration.
 
+NGINX ne sert ni `/backoffice/` ni `/api/admin/` sur le port public 443 : ils
+sont accessibles uniquement sur le port d'administration `9443`, publié sur
+`127.0.0.1` (`https://localhost:9443/backoffice/` en local ; sur les VM, via
+`tailscale serve` ou un tunnel SSH, voir
+[nginx/README.md](../nginx/README.md#administration--port-9443-jamais-public)).
+
 ## Accès
 
 Définir `BACKOFFICE_ADMIN_TOKEN` dans l'environnement de l'API avant de la

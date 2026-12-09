@@ -868,10 +868,12 @@ class TestRoutesMerkle(_StoreMemoire):
         self.assertEqual(ctx.exception.status_code, 503)
 
     def test_routes_enregistrees_dans_l_application(self):
+        # Schéma OpenAPI : indépendant de la représentation interne des routeurs
+        # inclus (FastAPI >= 0.13x ne les aplatit plus dans app.routes).
         routes = {
-            (route.path, method)
-            for route in api_main.app.routes
-            for method in getattr(route, "methods", None) or ()
+            (chemin, methode.upper())
+            for chemin, operations in api_main.app.openapi()["paths"].items()
+            for methode in operations
         }
         self.assertIn(("/api/revoke", "POST"), routes)
         self.assertIn(("/api/merkle/consensus", "GET"), routes)

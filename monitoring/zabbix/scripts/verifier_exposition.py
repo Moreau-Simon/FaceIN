@@ -10,8 +10,9 @@ Vérifie l'exposition réseau d'une configuration Docker Compose de FaceIN.
 Règles :
 - Docker ne publie le port d'un conteneur que s'il est relié à au moins un réseau
   NON interne : un port déclaré sur un service uniquement interne est inopérant ;
-- seuls nginx (80/443, plus 8443 hors production pour la démo partenaire) et les
-  deux proxies de supervision (127.0.0.1) publient ;
+- seuls nginx (80/443, plus 8443 hors production pour la démo partenaire, et
+  9443 pour l'administration, toujours sur 127.0.0.1) et les deux proxies de
+  supervision (127.0.0.1) publient ;
 - les seuls réseaux non internes sont reseau-public (nginx) et reseau-supervision
   (proxies) ;
 - la passerelle de collecte rejoint exactement les réseaux qu'elle lit ;
@@ -24,6 +25,7 @@ import json
 import sys
 
 PASSERELLE = "monitoring-readonly-proxy"
+PORT_ADMIN = 9443
 PROXIES = ("docker-proxy", PASSERELLE)
 RESEAUX_PUBLICS = {"reseau-public": {"nginx"}, "reseau-supervision": set(PROXIES)}
 RESEAUX_PASSERELLE = {"reseau-supervision", "reseau-api", "reseau-noeuds", "reseau-patroni",
@@ -37,6 +39,7 @@ RESEAUX_ATTENDUS = {
     "pg-3": {"reseau-postgres", "reseau-patroni"},
     "etcd-1": {"reseau-patroni"}, "etcd-2": {"reseau-patroni"}, "etcd-3": {"reseau-patroni"},
     "nginx": {"reseau-entree", "reseau-public"},
+    "pg-backup": {"reseau-postgres"},
 }
 
 
@@ -97,6 +100,12 @@ def verifier(configuration, mode):
             erreurs.append(f"{PASSERELLE} doit être publié uniquement sur 127.0.0.1:18111")
 
     nginx = sorted(ports(services.get("nginx", {})))
+    # Port d'administration (backoffice, /api/admin) : jamais hors boucle locale.
+    admin = [p for p in nginx if p[2] == PORT_ADMIN]
+    if admin != [("127.0.0.1", str(PORT_ADMIN), PORT_ADMIN)]:
+        erreurs.append(f"nginx doit publier l'administration ({PORT_ADMIN}) "
+                       f"uniquement sur 127.0.0.1:{PORT_ADMIN} : {admin}")
+    nginx = [p for p in nginx if p[2] != PORT_ADMIN]
     if mode == "prod":
         if nginx != [("", "443", 443), ("", "80", 80)]:
             erreurs.append(f"nginx doit publier uniquement 80 et 443 en production : {nginx}")

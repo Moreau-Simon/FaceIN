@@ -71,6 +71,10 @@ def _reponse_noeud(node_id, accepte, raison=""):
 class TestBasculementNonce(unittest.TestCase):
     """Le nonce n'existe que sur le nœud émetteur : verify_on_nodes doit le retrouver."""
 
+    def setUp(self):
+        grpc_bridge._echecs_recents.clear()
+        self.addCleanup(grpc_bridge._echecs_recents.clear)
+
     def test_bascule_vers_le_noeud_emetteur(self):
         appels = []
 
@@ -159,6 +163,8 @@ class TestBasculementNonce(unittest.TestCase):
 
         stub.VerifierPreuve.side_effect = verifier
         with patch.object(grpc_bridge, "_creer_canal", return_value=object()), patch.object(
+            grpc_bridge, "_canal_pret", return_value=True
+        ), patch.object(
             grpc_bridge,
             "verification_pb2_grpc",
             SimpleNamespace(VerificationServiceStub=Mock(return_value=stub)),
@@ -184,6 +190,64 @@ class TestBasculementNonce(unittest.TestCase):
         res, appels = self._verifier_avec_erreur_grpc(grpc.StatusCode.UNAVAILABLE)
         self.assertFalse(res["consensus"])
         self.assertEqual(len(appels), len(NOEUDS))
+
+    def test_noeud_non_pret_ignore_sans_envoi(self):
+        # Canal non prêt : rien n'est envoyé (nonce intact), le nœud suivant est essayé
+        # et le nœud en panne est mémorisé.
+        stub = Mock()
+        stub.VerifierPreuve.return_value = SimpleNamespace(
+            accepte=True, token="t", raison_refus="", votes_recus=[],
+            coordinateur_id="node-b", nb_votes_pour=2, nb_votes_contre=0,
+            noeuds_indisponibles=[], seuil_requis=2,
+        )
+
+        def pret(_canal, node_id):
+            if node_id == "node-a":
+                grpc_bridge._signaler_echec(node_id)
+                return False
+            return True
+
+        with patch.object(grpc_bridge, "_creer_canal", return_value=object()), patch.object(
+            grpc_bridge, "_canal_pret", side_effect=pret
+        ), patch.object(
+            grpc_bridge, "verification_pb2", SimpleNamespace(DemandeVerification=Mock())
+        ), patch.object(
+            grpc_bridge,
+            "verification_pb2_grpc",
+            SimpleNamespace(VerificationServiceStub=Mock(return_value=stub)),
+        ):
+            res = grpc_bridge.verify_on_nodes(
+                "alice", "{}", NONCE, nodes=NOEUDS, public_signals=_signaux()
+            )
+        self.assertTrue(res["consensus"])
+        self.assertEqual(stub.VerifierPreuve.call_count, 1)
+        self.assertIn("node-a", grpc_bridge._echecs_recents)
+
+    def test_noeud_en_echec_recent_essaye_en_dernier(self):
+        grpc_bridge._signaler_echec("node-a")
+        ordre = [n["id"] for n in grpc_bridge._ordonner_noeuds(NOEUDS)]
+        self.assertEqual(ordre, ["node-b", "node-c", "node-a"])
+        grpc_bridge._signaler_succes("node-a")
+        self.assertEqual([n["id"] for n in grpc_bridge._ordonner_noeuds(NOEUDS)][0], "node-a")
+
+    def test_mise_a_l_ecart_expire(self):
+        grpc_bridge._echecs_recents["node-a"] = (
+            grpc_bridge.time.monotonic() - grpc_bridge.DUREE_MISE_A_L_ECART_SECONDES - 1
+        )
+        self.assertEqual(grpc_bridge._ordonner_noeuds(NOEUDS)[0]["id"], "node-a")
+
+    def test_canal_pret_echoue_vite(self):
+        import grpc
+
+        canal = grpc.insecure_channel("127.0.0.1:1")
+        try:
+            debut = grpc_bridge.time.monotonic()
+            with patch.object(grpc_bridge, "DELAI_CONNEXION_SECONDES", 0.3):
+                self.assertFalse(grpc_bridge._canal_pret(canal, "node-a"))
+            self.assertLess(grpc_bridge.time.monotonic() - debut, 2.0)
+            self.assertIn("node-a", grpc_bridge._echecs_recents)
+        finally:
+            canal.close()
 
     def test_delai_de_verification_superieur_a_snarkjs(self):
         # snarkjs dispose de 10 s côté nœud, plus le vote des pairs.

@@ -43,6 +43,12 @@ services:
       # Rôle zabbix_monitor (pg_monitor, lecture seule). Vide : pas de collecte SQL.
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
       FACEIN_PG_DB: ${POSTGRES_DB:-facein}
+      # API Patroni en HTTPS : autorité de la base (scripts/creation_cert_db.sh)
+      FACEIN_PATRONI_CA: /certs/ca-db.crt
+      FACEIN_PG_SSLMODE: verify-ca
+      FACEIN_PG_SSLROOTCERT: /certs/ca-db.crt
+    volumes:
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca-db.crt:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -52,7 +58,7 @@ services:
       - reseau-supervision
       - reseau-api        # api, api-2 (/api/health), haproxy-api (stats 8404)
       - reseau-noeuds     # node-a/b/c (TCP gRPC, /status sur 9101)
-      - reseau-patroni    # pg-1/2/3 (API Patroni 8008), etcd-1/2/3 (2379)
+      - reseau-patroni    # pg-1/2/3 (API Patroni 8008, HTTPS), etcd-1/2/3 (métriques 2381)
       - reseau-base-client  # haproxy (SQL 5000, stats 7000)
       - reseau-entree     # nginx (stub_status sur 8080)
     security_opt:

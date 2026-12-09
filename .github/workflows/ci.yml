@@ -64,8 +64,8 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"     # version des images Docker (python:3.12-slim)
-  NODE_VERSION: "20"
-  CIRCOM_VERSION: "v2.1.9"
+  NODE_VERSION: "22"
+  CIRCOM_VERSION: "v2.2.3"
   FLAKE8_VERSION: "7.3.0"
   POSTGRES_IMAGE: "postgres:16-alpine"   # même image que docker-compose.yml
 
@@ -117,7 +117,7 @@ jobs:
 
       - name: shellcheck
         run: |
-          fichiers=$(git ls-files 'scripts/*.sh' 'circuits/*.sh' 'circuits/test/*.sh' \
+          fichiers=$(git ls-files 'scripts/*.sh' 'circuits/*.sh' 'circuits/test/*.sh' 'database/backup/*.sh' \
             ':!:**/node_modules/**')
           if [ -n "$fichiers" ]; then
             # shellcheck disable=SC2086
@@ -391,6 +391,12 @@ jobs:
           python -m grpc_tools.protoc -I nodes/shared/proto \
             --python_out=nodes/node --grpc_python_out=nodes/node nodes/shared/proto/*.proto
 
+      - name: Cache du Powers of Tau public
+        uses: actions/cache@v4
+        with:
+          path: circuits/pot15_final.ptau
+          key: ptau-hermez-15-982372c867d229c2
+
       - name: Générer les artefacts Groth16 de test
         run: bash scripts/generate_test_zkp_artifacts.sh
 
@@ -430,6 +436,20 @@ jobs:
       - name: Installer les dépendances npm
         working-directory: circuits
         run: npm ci
+
+      # Powers of Tau public Hermez (~36 Mo, empreinte vérifiée par ptau.sh)
+      - name: Cache du Powers of Tau public
+        uses: actions/cache@v4
+        with:
+          path: circuits/pot15_final.ptau
+          key: ptau-hermez-15-982372c867d229c2
+
+      # Avant build.sh, qui remplace les clés dans l'espace de travail : les clés
+      # livrées doivent venir du Powers of Tau public, du circuit courant et des
+      # contributions listées (audit C12).
+      - name: Vérifier la cérémonie des clés livrées
+        working-directory: circuits
+        run: ./ceremonie.sh verifier
 
       - name: Compiler le circuit et réaliser le setup Groth16 (clés de CI)
         working-directory: circuits
@@ -507,6 +527,19 @@ jobs:
 
       - name: Construire et démarrer la stack
         run: docker compose up -d --build
+
+      # Images construites par le projet : aucune vulnérabilité CRITIQUE pour
+      # laquelle un correctif existe. Les autres images (Patroni, etcd…) sont
+      # signalées par le job « audit » sans bloquer.
+      - name: Trivy — images API, nœuds et NGINX
+        run: |
+          for image in facein-api:latest facein-node:latest facein-nginx:latest; do
+            echo "::group::trivy $image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:latest image --quiet --scanners vuln \
+              --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+            echo "::endgroup::"
+          done
 
       - name: Health checks
         run: |

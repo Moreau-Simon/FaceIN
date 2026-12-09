@@ -20,6 +20,7 @@ Variables : ETCD_ENDPOINTS, ETCD_ROOT_PASSWORD, ETCD_PATRONI_PASSWORD.
 import base64
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
@@ -28,6 +29,8 @@ import urllib.request
 PREFIXE = "/service/"
 FIN_PREFIXE = "/service0"  # « / » + 1 : fin exclusive de la plage du préfixe
 DELAI_S = 90
+# etcd en TLS (scripts/creation_cert_db.sh) : autorité de la base vérifiée.
+CONTEXTE_TLS = ssl.create_default_context(cafile=os.environ.get("ETCD_CACERT", "/certs/ca.crt"))
 
 
 def requis(nom: str) -> str:
@@ -55,7 +58,7 @@ class Etcd:
             f"{self.url}/v3/{chemin}", data=json.dumps(corps).encode(), headers=entetes, method="POST"
         )
         try:
-            with urllib.request.urlopen(requete, timeout=5) as reponse:
+            with urllib.request.urlopen(requete, timeout=5, context=CONTEXTE_TLS) as reponse:
                 return True, json.loads(reponse.read() or b"{}")
         except urllib.error.HTTPError as erreur:
             try:
@@ -76,7 +79,8 @@ def joindre(endpoints):
     while time.time() < fin:
         for url in endpoints:
             try:
-                with urllib.request.urlopen(f"{url.rstrip('/')}/version", timeout=3):
+                with urllib.request.urlopen(f"{url.rstrip('/')}/version", timeout=3,
+                                            context=CONTEXTE_TLS):
                     return Etcd(url)
             except (urllib.error.URLError, OSError):
                 continue
@@ -86,7 +90,7 @@ def joindre(endpoints):
 
 def main() -> None:
     endpoints = [e for e in os.environ.get(
-        "ETCD_ENDPOINTS", "http://etcd-1:2379,http://etcd-2:2379,http://etcd-3:2379"
+        "ETCD_ENDPOINTS", "https://etcd-1:2379,https://etcd-2:2379,https://etcd-3:2379"
     ).split(",") if e]
     mdp_root = requis("ETCD_ROOT_PASSWORD")
     mdp_patroni = requis("ETCD_PATRONI_PASSWORD")

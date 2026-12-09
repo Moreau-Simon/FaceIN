@@ -12,8 +12,12 @@ remplacez les trois secrets PostgreSQL (`POSTGRES_PASSWORD`,
 Le Compose complet démarre également NGINX : installez d'abord son certificat
 HTTPS comme décrit dans [nginx/README.md](../nginx/README.md).
 
+Générez aussi les certificats TLS internes de la base (voir
+[Chiffrement interne](#chiffrement-interne-tls)) :
+
 ```powershell
 Copy-Item .env.example .env
+$env:MSYS_NO_PATHCONV = "1"; bash scripts/creation_cert_db.sh
 docker compose up --build -d
 docker compose ps
 ```
@@ -48,6 +52,83 @@ Les ports PostgreSQL 5000/5001 et le port de statistiques 7000 restent
 internes au réseau Docker ; la supervision les lit au travers de la passerelle
 `monitoring-readonly-proxy` (`127.0.0.1:18111`). Tous les secrets
 et chemins de certificats requis doivent être fournis dans `.env`.
+
+## Chiffrement interne (TLS)
+
+Tous les échanges de la base sont chiffrés, avec une autorité de certification
+dédiée (`certs/db/ca.crt`, distincte de celle des nœuds gRPC) produite par
+`scripts/creation_cert_db.sh` (validité 825 jours ; une autorité existante est
+réutilisée lors d'un renouvellement) :
+
+| Flux | Protection |
+|---|---|
+| Patroni, etcd-auth → etcd (2379) | HTTPS, certificat d'etcd vérifié ; compte etcd par mot de passe |
+| etcd ↔ etcd (2380, Raft) | TLS mutuel : chaque pair présente un certificat de l'autorité |
+| HAProxy, supervision → API Patroni (8008) | HTTPS vérifié (`check-ssl verify required`) |
+| Réplication et `pg_rewind` entre pg-1/2/3 | `hostssl`, `sslmode=verify-ca` |
+| API, sauvegardes, supervision → PostgreSQL (via HAProxy) | `hostssl` : les connexions en clair sont rejetées par `pg_hba` |
+
+Seul le port de métriques d'etcd (2381 : `/health`, `/metrics`, sans accès aux
+clés) reste en HTTP. `entrypoint.py` copie la clé de chaque instance dans
+`/tmp/facein-tls` avec les droits 0600 exigés par PostgreSQL.
+
+Sur une VM, restreindre les clés après génération :
+
+```bash
+sudo chown 999:999 certs/db/pg-*.key && sudo chmod 600 certs/db/*.key
+```
+
+Contrôle :
+
+```bash
+docker compose exec pg-1 sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h haproxy -p 5000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"   -c "select application_name, s.ssl, s.version from pg_stat_replication join pg_stat_ssl s using (pid)"'
+```
+
+## Sauvegardes
+
+Le service `pg-backup` fait un `pg_dump` (format custom, compressé) de la base
+sur le primaire, via HAProxy et en TLS vérifié, toutes les
+`FACEIN_BACKUP_INTERVAL_SECONDS` secondes (6 h par défaut). Chaque fichier est
+contrôlé (`pg_restore --list`) et accompagné de son empreinte SHA-256 avant de
+prendre son nom définitif. Les sauvegardes de plus de
+`FACEIN_BACKUP_RETENTION_DAYS` jours (7) sont supprimées, sauf les
+`FACEIN_BACKUP_KEEP_MIN` plus récentes (3), qui sont toujours gardées. Le
+conteneur est signalé « unhealthy » si aucune sauvegarde n'a réussi depuis deux
+intervalles.
+
+Les fichiers sont écrits sur l'hôte dans `FACEIN_BACKUP_HOST_DIR`
+(`./backups/postgres` par défaut, ignoré par Git). Le conteneur s'exécute avec
+l'utilisateur `postgres` (uid 999) : sur une VM, préparer le dossier avant le
+premier démarrage :
+
+```bash
+sudo install -d -o 999 -g 999 -m 700 backups/postgres
+```
+
+**Une sauvegarde sur la même VM ne protège pas contre la perte de la VM** :
+copier le dossier sur VM2, par exemple depuis VM2 avec une tâche cron
+(`rsync -a --delete vm1:/chemin/FaceIN/backups/postgres/ /srv/sauvegardes/facein/`).
+
+Sauvegarde immédiate (avant une mise à jour, par exemple) :
+
+```bash
+docker compose exec pg-backup facein-sauvegarde --une-fois
+```
+
+Restauration (l'empreinte SHA-256 est vérifiée, puis la base est remplacée en
+une seule transaction : une erreur laisse la base inchangée) :
+
+```bash
+docker compose stop api api-2
+docker compose run --rm --entrypoint facein-restaurer pg-backup /backups/facein_<date>.dump
+docker compose start api api-2
+```
+
+La restauration remplace les objets présents dans la sauvegarde (`--clean`) ;
+une table créée après la sauvegarde n'est pas supprimée. Les rôles PostgreSQL
+ne sont pas sauvegardés (ils contiennent les mots de passe) : le bootstrap
+Patroni les recrée à partir du `.env`. Tester une restauration régulièrement,
+sur une copie de la stack.
 
 ## Rôles PostgreSQL
 

@@ -68,22 +68,49 @@ disponibilité, les deux routes sont limitées en débit (rate limit par IP), et
 
 ## 4. Mise en place des clés (trusted setup, C12)
 
-`circuits/build.sh` produit les clés avec une cérémonie **locale à un seul
-contributeur** : `pot15_final.ptau` est généré sur la machine, puis une seule
-contribution de phase 2 est faite. Quiconque connaît l'aléa de cette cérémonie
-(« toxic waste ») pourrait forger des preuves. C'est acceptable pour la SAE et
-pour un environnement de démonstration, **pas pour une production**, qui doit :
+Une preuve Groth16 n'est sûre que si personne ne connaît l'aléa de la cérémonie
+qui a produit les clés (« toxic waste ») : sinon, il pourrait forger des preuves.
+La cérémonie a deux phases, chacune sûre dès qu'**un seul** de ses contributeurs
+a détruit son aléa.
 
-1. utiliser un Powers of Tau public à nombreux contributeurs (par exemple
-   `powersOfTau28_hez_final_15.ptau` de la cérémonie Hermez/Polygon), placé dans
-   `circuits/pot15_final.ptau` avant `build.sh` (le script ne le régénère pas
-   s'il existe) ;
-2. faire la phase 2 avec plusieurs contributeurs indépendants
-   (`snarkjs zkey contribute` successifs, puis `snarkjs zkey verify`) ;
-3. publier les empreintes des artefacts : `build.sh` écrit
-   `client_api/circuit/SHA256SUMS` (wasm, zkey, clé de vérification), et
-   `client_api/tests/circuit-empreintes.test.cjs` vérifie que les fichiers livrés
-   à la pop-up, au frontend et aux nœuds sont bien ceux-là (C6).
+1. **Phase 1 (Powers of Tau) : publique.** `circuits/ptau.sh` télécharge
+   `powersOfTau28_hez_final_15.ptau` (cérémonie Hermez/Polygon, 54 contributions
+   et une balise finale) et le refuse si son empreinte BLAKE2b-512 diffère de
+   celle publiée dans le README de snarkjs. Le fichier n'est plus versionné ni
+   généré localement. `./ptau.sh --complet` revérifie toutes ses contributions.
+2. **Phase 2 (propre au circuit) : plusieurs contributeurs.** `circuits/build.sh`
+   fait le setup sur ce Powers of Tau et une première contribution. Chaque
+   membre de l'équipe ajoute ensuite la sienne, l'un après l'autre :
+
+   ```bash
+   cd circuits && npm ci
+   ./ceremonie.sh contribuer "Prénom Nom"   # aléa tiré en mémoire, jamais écrit
+   # committer client_api/circuit/*, frontend/public/facein/circuit/distance.zkey
+   # et nodes/shared/verification_key.json, puis le suivant repart de là
+   ```
+
+   Enfin, `./ceremonie.sh finaliser <balise>` applique une balise aléatoire
+   publique, choisie à l'avance et imprévisible (par exemple la valeur d'un
+   tour drand annoncé, https://drand.love). Plus aucune contribution n'est
+   possible ensuite.
+3. **Vérification.** `./ceremonie.sh verifier` recompile le circuit (circom
+   **2.2.3**, la version des artefacts livrés : une autre version produit un
+   autre `distance.r1cs`), puis vérifie toute la chaîne (Powers of Tau public →
+   circuit → chaque contribution → clé livrée) et que la clé de vérification
+   des nœuds est bien celle de la clé livrée. La CI l'exécute (job « Circuit
+   ZKP »).
+4. **Empreintes.** `client_api/circuit/SHA256SUMS` (wasm, zkey, clé de
+   vérification) est réécrit à chaque contribution ;
+   `client_api/tests/circuit-empreintes.test.cjs` vérifie que les fichiers
+   livrés à la pop-up, au frontend et aux nœuds sont bien ceux-là (C6).
+
+**Ne pas relancer `build.sh` pour contribuer** : il refait le setup et efface
+les contributions déjà présentes. Après chaque changement de clé, reconstruire
+les images (`docker compose build api api-2 node-a node-b node-c nginx`) : l'API
+et les nœuds embarquent la clé de vérification.
+
+État au 09/12/2026 : Powers of Tau public Hermez, une contribution
+(« Contribution 1 »), pas encore de balise finale.
 
 ## 5. Nonces et redémarrages (R11)
 
