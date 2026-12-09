@@ -20,6 +20,16 @@
 set -euo pipefail
 
 DOSSIER="${FACEIN_BACKUP_DIR:-/backups}"
+
+# Démarré en root (service pg-backup, « user: 0:0 ») : un dossier monté que
+# Docker crée lui-même appartient à root et n'est pas inscriptible par postgres.
+# On l'attribue à postgres, puis on abandonne les droits root pour tout le reste.
+if [ "$(id -u)" = "0" ]; then
+    chown postgres:postgres "${DOSSIER}"
+    chmod 700 "${DOSSIER}"
+    HOME=/var/lib/postgresql exec setpriv --reuid=postgres --regid=postgres --init-groups "$0" "$@"
+fi
+
 INTERVALLE="${FACEIN_BACKUP_INTERVAL_SECONDS:-21600}"
 RETENTION_JOURS="${FACEIN_BACKUP_RETENTION_DAYS:-7}"
 GARDER_MIN="${FACEIN_BACKUP_KEEP_MIN:-3}"

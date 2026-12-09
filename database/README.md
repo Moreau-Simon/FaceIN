@@ -97,13 +97,9 @@ conteneur est signalé « unhealthy » si aucune sauvegarde n'a réussi depuis d
 intervalles.
 
 Les fichiers sont écrits sur l'hôte dans `FACEIN_BACKUP_HOST_DIR`
-(`./backups/postgres` par défaut, ignoré par Git). Le conteneur s'exécute avec
-l'utilisateur `postgres` (uid 999) : sur une VM, préparer le dossier avant le
-premier démarrage :
-
-```bash
-sudo install -d -o 999 -g 999 -m 700 backups/postgres
-```
+(`./backups/postgres` par défaut, ignoré par Git). Au démarrage, le service
+attribue ce dossier à `postgres` (uid 999, droits 700), puis s'exécute sous cet
+utilisateur : aucune préparation n'est nécessaire.
 
 **Une sauvegarde sur la même VM ne protège pas contre la perte de la VM** :
 copier le dossier sur VM2, par exemple depuis VM2 avec une tâche cron

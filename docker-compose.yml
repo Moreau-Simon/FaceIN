@@ -397,6 +397,10 @@ services:
     image: facein-patroni:16
     container_name: facein-pg-backup
     restart: unless-stopped
+    # Root au démarrage uniquement : facein-sauvegarde attribue le dossier monté
+    # à postgres (Docker le crée en root s'il n'existe pas), puis s'exécute en
+    # postgres (setpriv).
+    user: "0:0"
     entrypoint: ["/usr/local/bin/facein-sauvegarde"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-facein}

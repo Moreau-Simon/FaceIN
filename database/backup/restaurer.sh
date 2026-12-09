@@ -14,6 +14,12 @@
 # ==============================================================================
 set -euo pipefail
 
+# Lancé en root (service pg-backup) : la restauration se fait sous postgres,
+# propriétaire des sauvegardes.
+if [ "$(id -u)" = "0" ]; then
+    HOME=/var/lib/postgresql exec setpriv --reuid=postgres --regid=postgres --init-groups "$0" "$@"
+fi
+
 FICHIER="${1:?usage : facein-restaurer <fichier.dump> [--oui]}"
 export PGHOST="${PGHOST:-haproxy}"
 export PGPORT="${PGPORT:-5000}"
