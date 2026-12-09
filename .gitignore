@@ -272,3 +272,17 @@ FaceIN.code-workspace
 *.key
 *.csr
 *.srl
+
+# Sauvegardes PostgreSQL locales (service pg-backup)
+/backups/
+
+# Photos de visages (données biométriques, RGPD art. 9) : jamais versionnées
+lab_ia/*.png
+lab_ia/*.jpg
+lab_ia/*.jpeg
+lab_ia/*.webp
+lab_ia/*.heic
+
+# Powers of Tau public Hermez : téléchargé et vérifié par circuits/ptau.sh
+circuits/pot15_final.ptau
+circuits/*.ptau.partiel

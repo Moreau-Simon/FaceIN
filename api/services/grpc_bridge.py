@@ -87,10 +87,65 @@ GRPC_CHANNEL_OPTIONS = (
     ("grpc.keepalive_time_ms", 300_000),
     ("grpc.keepalive_timeout_ms", 20_000),
     ("grpc.keepalive_permit_without_calls", 1),
+    # Un nœud redémarré redevient joignable en quelques secondes : sans ces
+    # bornes, l'attente exponentielle de gRPC peut atteindre 120 s.
+    ("grpc.initial_reconnect_backoff_ms", 500),
+    ("grpc.max_reconnect_backoff_ms", 5_000),
 )
 
 _canaux: dict[str, Any] = {}
 _verrou_canaux = Lock()
+
+# Failover rapide (audit M7) : un nœud arrêté faisait attendre chaque appel
+# plusieurs secondes avant le basculement (≈ 14 s par connexion).
+#  - Avant tout envoi, le canal doit être prêt en moins de
+#    GRPC_CONNECT_TIMEOUT_SECONDS : sinon le nœud est ignoré. Rien n'a été
+#    envoyé, le nonce n'est donc pas consommé et le basculement est sûr.
+#    Un canal déjà connecté répond immédiatement.
+#  - Un nœud en échec est essayé en dernier pendant
+#    FACEIN_NODE_COOLDOWN_SECONDS, puis retrouve sa place dès qu'il répond.
+DELAI_CONNEXION_SECONDES = float(os.getenv("GRPC_CONNECT_TIMEOUT_SECONDS", "1.0"))
+DUREE_MISE_A_L_ECART_SECONDES = float(os.getenv("FACEIN_NODE_COOLDOWN_SECONDS", "30"))
+_echecs_recents: dict[str, float] = {}
+_verrou_echecs = Lock()
+
+
+def _signaler_echec(node_id: str) -> None:
+    with _verrou_echecs:
+        _echecs_recents[node_id] = time.monotonic()
+
+
+def _signaler_succes(node_id: str) -> None:
+    with _verrou_echecs:
+        _echecs_recents.pop(node_id, None)
+
+
+def _ordonner_noeuds(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Nœuds sains d'abord (ordre configuré conservé), nœuds en échec récent ensuite."""
+    maintenant = time.monotonic()
+    with _verrou_echecs:
+        en_echec = {
+            nid
+            for nid, instant in _echecs_recents.items()
+            if maintenant - instant < DUREE_MISE_A_L_ECART_SECONDES
+        }
+    sains = [n for n in nodes if n["id"] not in en_echec]
+    return sains + [n for n in nodes if n["id"] in en_echec]
+
+
+def _canal_pret(channel, node_id: str) -> bool:
+    """Vrai si le canal est connecté (ou se connecte) dans le délai court."""
+    try:
+        grpc.channel_ready_future(channel).result(timeout=DELAI_CONNEXION_SECONDES)
+        return True
+    except Exception:
+        logger.warning(
+            "[%s] Canal non prêt en %.1f s : nœud ignoré pour cette demande.",
+            node_id,
+            DELAI_CONNEXION_SECONDES,
+        )
+        _signaler_echec(node_id)
+        return False
 
 
 def _creer_canal(target: str):
@@ -231,6 +286,8 @@ def _verifier_noeud_unitaire(
 
     try:
         channel = _creer_canal(target)
+        if not _canal_pret(channel, node_id):
+            return None
         stub = verification_pb2_grpc.VerificationServiceStub(channel)
 
         # Encodage sécurisé de la preuve Groth16 en bytes pour conformité Protobuf
@@ -252,6 +309,7 @@ def _verifier_noeud_unitaire(
         )
 
         reponse = stub.VerifierPreuve(demande, timeout=TIMEOUT_VERIFICATION_SECONDES)
+        _signaler_succes(node_id)
 
         votes_map = {}
         votes_recus_list = []
@@ -330,6 +388,7 @@ def _verifier_noeud_unitaire(
             target,
             rpc_error,
         )
+        _signaler_echec(node_id)
         return None
 
     except Exception as exc:
@@ -339,6 +398,7 @@ def _verifier_noeud_unitaire(
             target,
             exc,
         )
+        _signaler_echec(node_id)
         return None
 
 
@@ -372,8 +432,9 @@ def verify_on_nodes(
     noeuds_indisponibles_cumules: list[str] = []
     noeuds_sans_nonce: list[str] = []
 
-    # Tentative d'interrogation séquentielle avec failover sur panne réseau/timeout
-    for node in target_nodes:
+    # Tentative d'interrogation séquentielle avec failover sur panne réseau/timeout ;
+    # les nœuds en échec récent sont essayés en dernier.
+    for node in _ordonner_noeuds(target_nodes):
         node_id = node["id"]
         logger.info("Délégation du consensus au noeud initiateur [%s]...", node_id)
         resultat = _verifier_noeud_unitaire(
@@ -497,7 +558,7 @@ def request_nonce_from_node(
 
     target_nodes = nodes or DEFAULT_NODES
 
-    for node in target_nodes:
+    for node in _ordonner_noeuds(target_nodes):
         node_id = node["id"]
         host = node["host"]
         port = node["port"]
@@ -505,6 +566,8 @@ def request_nonce_from_node(
 
         try:
             channel = _creer_canal(target)
+            if not _canal_pret(channel, node_id):
+                continue
             stub = verification_pb2_grpc.VerificationServiceStub(channel)
 
             # Le nonce est lié au service : le nœud refusera de le consommer pour un autre.
@@ -515,6 +578,7 @@ def request_nonce_from_node(
             reponse = stub.DemanderNonce(demande, timeout=TIMEOUT_NOEUD_SECONDES)
 
             if reponse and reponse.nonce:
+                _signaler_succes(node_id)
                 # Normalisation du timestamp d'expiration en secondes
                 raw_exp = reponse.expiration_timestamp
                 exp_seconds = int(raw_exp / 1000) if raw_exp > 100_000_000_000 else int(raw_exp)
@@ -532,6 +596,7 @@ def request_nonce_from_node(
                 target,
                 rpc_err,
             )
+            _signaler_echec(node_id)
             continue
         except Exception as exc:
             logger.warning(
@@ -575,6 +640,10 @@ def propagate_commitment_to_nodes(
         target = f"{node['host']}:{node['port']}"
         try:
             channel = _creer_canal(target)
+            if not _canal_pret(channel, node_id):
+                # Nœud injoignable : non confirmé, rattrapé par la synchronisation Merkle.
+                confirmations[node_id] = False
+                continue
             stub = verification_pb2_grpc.VerificationServiceStub(channel)
             demande = verification_pb2.DemandeEnregistrementEngagement(
                 utilisateur_id=user_id,
@@ -629,6 +698,10 @@ def propagate_revocation_to_nodes(
         target = f"{node['host']}:{node['port']}"
         try:
             channel = _creer_canal(target)
+            if not _canal_pret(channel, node_id):
+                # Nœud injoignable : non confirmé, rattrapé par la synchronisation Merkle.
+                confirmations[node_id] = False
+                continue
             stub = verification_pb2_grpc.VerificationServiceStub(channel)
             demande = verification_pb2.DemandeRevocationEngagement(
                 utilisateur_id=user_id,

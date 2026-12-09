@@ -39,7 +39,9 @@ Accès locaux :
 - Pop-up FaceIN : <https://localhost/popup/>
 - Site partenaire de démonstration (NovaPay) : <https://localhost:8443/demo/>
   (origine distincte de la pop-up : la démo ne peut pas lire ses données locales)
-- Backoffice : <https://localhost/backoffice/>
+- Backoffice : <https://localhost:9443/backoffice/> (port d’administration,
+  publié sur 127.0.0.1 seulement : jamais exposé par Tailscale Funnel, voir
+  [nginx/README.md](nginx/README.md#administration--port-9443-jamais-public))
 - API : <https://localhost/api/health>
 
 Le backoffice demande le `BACKOFFICE_ADMIN_TOKEN` configuré pour l’API. Sans ce

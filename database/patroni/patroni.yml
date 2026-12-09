@@ -2,11 +2,17 @@ scope: facein
 namespace: /service/
 name: pg-1
 
+# TLS (audit M2) : les fichiers sont copiés par entrypoint.py depuis /certs
+# vers /tmp/facein-tls (PostgreSQL exige une clé privée en 0600).
 restapi:
   listen: 0.0.0.0:8008
   connect_address: pg-1:8008
+  certfile: /tmp/facein-tls/server.crt
+  keyfile: /tmp/facein-tls/server.key
 
 etcd3:
+  protocol: https
+  cacert: /tmp/facein-tls/ca.crt
   hosts:
     - etcd-1:2379
     - etcd-2:2379
@@ -38,7 +44,18 @@ postgresql:
   connect_address: pg-1:5432
   data_dir: /var/lib/postgresql/pgdata
   bin_dir: /usr/lib/postgresql/16/bin
+  parameters:
+    ssl: "on"
+    ssl_cert_file: /tmp/facein-tls/server.crt
+    ssl_key_file: /tmp/facein-tls/server.key
+    ssl_ca_file: /tmp/facein-tls/ca.crt
+    ssl_min_protocol_version: TLSv1.2
+  # Connexions réseau en TLS uniquement (hostssl) ; toute connexion en clair est
+  # rejetée. La réplication vérifie le certificat du primaire (sslmode verify-ca,
+  # entrypoint.py).
   pg_hba:
-    - host all all 0.0.0.0/0 scram-sha-256
-    - host replication replicator 0.0.0.0/0 scram-sha-256
+    - hostssl all all 0.0.0.0/0 scram-sha-256
+    - hostssl replication replicator 0.0.0.0/0 scram-sha-256
+    - hostnossl all all 0.0.0.0/0 reject
+    - hostnossl replication all 0.0.0.0/0 reject
     - local all all peer

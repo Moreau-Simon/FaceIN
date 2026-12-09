@@ -22,6 +22,12 @@ Nous utilisons `face_recognition` tel que recommandé par la SAE, car il génèr
 3. **Faites vos tests avec deux photos !**
    Prenez une photo de vous (ex: `photo_inscription.jpg`) et une autre photo de vous (ex: `photo_connexion.jpg`), puis un imposteur (ex: `inconnu.jpg`). Mettez-les dans ce dossier.
 
+   > **Ne jamais committer ces photos.** Un visage est une donnée biométrique
+   > (donnée sensible au sens de l'article 9 du RGPD) : les images de ce dossier
+   > (`*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.heic`) sont ignorées par Git. Les
+   > captures qui y avaient été versionnées ont été retirées ; leur purge de
+   > l'historique est décrite dans `docs/PURGE_PHOTOS_HISTORIQUE.md`.
+
    Lancez le script :
    ```bash
    python prototype_distance.py photo_inscription.jpg photo_connexion.jpg

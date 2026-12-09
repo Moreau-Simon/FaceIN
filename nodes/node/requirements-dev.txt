@@ -4,4 +4,4 @@ flake8
 # Certificats mTLS générés à la volée (tests/test_autorisation_clients.py)
 # Borne minimale seulement : installé avec api/requirements.txt, webauthn
 # impose une version récente.
-cryptography>=44.0.0
+cryptography>=46.0.6

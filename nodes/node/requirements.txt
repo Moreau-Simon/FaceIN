@@ -1,9 +1,9 @@
 # Dépendances Python pour le noeud de vérification FaceIn
-grpcio==1.68.1
-grpcio-health-checking==1.68.1
-grpcio-tools==1.68.1
-protobuf==5.29.5
-pyyaml==6.0.2
+grpcio==1.86.0
+grpcio-health-checking==1.86.0
+grpcio-tools==1.86.0
+protobuf==7.37.0
+pyyaml==6.0.4
 
 # Note : La vérification des preuves ZKP Groth16 nécessite également l'installation
 # de l'environnement Node.js et du paquet global snarkjs (npm install -g snarkjs),

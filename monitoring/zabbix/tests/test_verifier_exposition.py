@@ -25,7 +25,8 @@ def _configuration(mode="dev"):
     ip_nginx = "" if mode == "prod" else "127.0.0.1"
     services = {nom: {"networks": {r: None for r in reseaux}}
                 for nom, reseaux in ve.RESEAUX_ATTENDUS.items()}
-    services["nginx"]["ports"] = [_port(80, 80, ip_nginx), _port(443, 443, ip_nginx)]
+    services["nginx"]["ports"] = [_port(80, 80, ip_nginx), _port(443, 443, ip_nginx),
+                                  _port(9443, 9443, "127.0.0.1")]
     services["docker-proxy"] = {"networks": {"reseau-supervision": None},
                                 "ports": [_port(2375, 2375, "127.0.0.1")],
                                 "volumes": [{"source": "/var/run/docker.sock"}]}
@@ -95,6 +96,20 @@ def test_production_exigences():
     assert any("docker-proxy absent" in e for e in erreurs)
     assert any("uniquement 80 et 443" in e for e in erreurs)
     assert any("pg-2 sans MONITORING_DB_PASSWORD" in e for e in erreurs)
+
+
+@pytest.mark.parametrize("mode", ["dev", "prod"])
+def test_port_admin_hors_loopback_refuse(mode):
+    conf = _configuration(mode)
+    conf["services"]["nginx"]["ports"][-1] = _port(9443, 9443)
+    assert any("administration (9443)" in e for e in ve.verifier(conf, mode))
+
+
+@pytest.mark.parametrize("mode", ["dev", "prod"])
+def test_port_admin_absent_refuse(mode):
+    conf = _configuration(mode)
+    conf["services"]["nginx"]["ports"].pop()
+    assert any("administration (9443)" in e for e in ve.verifier(conf, mode))
 
 
 def test_dev_nginx_hors_loopback_refuse():

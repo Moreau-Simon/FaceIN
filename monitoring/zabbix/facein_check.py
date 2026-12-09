@@ -59,7 +59,9 @@ DEFAUTS = {
     "FACEIN_API_URLS": "api=http://api:8000,api-2=http://api-2:8000",
     "FACEIN_NODES": "node-a=node-a:50051,node-b=node-b:50052,node-c=node-c:50053",
     "FACEIN_NODE_STATUS_PORT": "9101",
-    "FACEIN_PATRONI_URLS": "pg-1=http://pg-1:8008,pg-2=http://pg-2:8008,pg-3=http://pg-3:8008",
+    # API Patroni en HTTPS (autorité de la base : FACEIN_PATRONI_CA)
+    "FACEIN_PATRONI_URLS": "pg-1=https://pg-1:8008,pg-2=https://pg-2:8008,pg-3=https://pg-3:8008",
+    "FACEIN_PATRONI_CA": "",
     "FACEIN_ETCD_URLS": "etcd-1=http://etcd-1:2381,etcd-2=http://etcd-2:2381,etcd-3=http://etcd-3:2381",
     "FACEIN_HAPROXY_STATS": "db=http://haproxy:7000/;csv,api=http://haproxy-api:8404/;csv",
     "FACEIN_PG_HOST": "haproxy",
@@ -79,6 +81,8 @@ DEFAUTS = {
     "FACEIN_TLS_ENDPOINTS": "nginx=127.0.0.1:443",
     "FACEIN_PG_DB": "facein",
     "FACEIN_PG_USER": "zabbix_monitor",
+    "FACEIN_PG_SSLMODE": "require",
+    "FACEIN_PG_SSLROOTCERT": "",
 }
 
 DELAI_S = 3.0
@@ -310,11 +314,13 @@ def collecter_nodes() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def collecter_patroni() -> Dict[str, Any]:
     cibles = couples(conf("FACEIN_PATRONI_URLS"))
+    ca_patroni = conf("FACEIN_PATRONI_CA")
+    contexte = ssl.create_default_context(cafile=ca_patroni) if ca_patroni else None
 
     def joignable(nom_url):
         nom, url = nom_url
         try:
-            code, corps, latence = http_get(url.rstrip("/") + "/cluster")
+            code, corps, latence = http_get(url.rstrip("/") + "/cluster", contexte=contexte)
             return nom, url, code, json.loads(corps) if code == 200 else None, latence
         except Exception as exc:
             return nom, url, None, None, erreur_courte(exc)
@@ -354,7 +360,7 @@ def collecter_patroni() -> Dict[str, Any]:
     resultat["timeline"] = max((m["timeline"] for m in membres if isinstance(m["timeline"], int)),
                                default=None)
     try:
-        code, corps, _ = http_get(url_ok.rstrip("/") + "/history")
+        code, corps, _ = http_get(url_ok.rstrip("/") + "/history", contexte=contexte)
         if code == 200:
             resultat["failovers_total"] = len(json.loads(corps))
     except Exception as exc:
@@ -389,6 +395,9 @@ def collecter_postgres() -> Dict[str, Any]:
             dbname=conf("FACEIN_PG_DB"), user=conf("FACEIN_PG_USER"), password=mot_de_passe,
             connect_timeout=int(DELAI_S), application_name="zabbix-facein",
             options="-c statement_timeout=3000 -c default_transaction_read_only=on",
+            # PostgreSQL n'accepte que TLS (hostssl) ; verify-ca si l'autorité est fournie
+            **({"sslmode": conf("FACEIN_PG_SSLMODE"), "sslrootcert": conf("FACEIN_PG_SSLROOTCERT")}
+               if conf("FACEIN_PG_SSLROOTCERT") else {"sslmode": conf("FACEIN_PG_SSLMODE")}),
         )
     except Exception as exc:
         resultat["error"] = erreur_courte(exc)
