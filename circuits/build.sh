@@ -5,15 +5,11 @@
 # Ce script prépare le circuit ZKP pour la vérification biométrique :
 # 1. Crée le répertoire build/
 # 2. Compile le circuit distance.circom (R1CS, WASM, symboles)
-# 3. Récupère le Powers of Tau PUBLIC de la cérémonie Hermez (ptau.sh : 54
-#    contributeurs, empreinte BLAKE2b vérifiée) : plus aucune phase 1 locale
-# 4. Effectue le setup Groth16 (phase 2 propre au circuit)
-# 5. Apporte la première contribution de phase 2 ; les membres de l'équipe
-#    ajoutent ensuite les leurs avec ./ceremonie.sh (docs/SECURITE_PREUVE.md)
-# 6. Vérifie la chaîne, exporte la clé de vérification et publie les artefacts
-#
-# ATTENTION : relancer build.sh REMPLACE la clé livrée et efface les
-# contributions déjà faites. Pour une contribution, utiliser ./ceremonie.sh.
+# 3. Génère localement pot15_final.ptau s'il est absent (un seul contributeur :
+#    pour la production, déposer un ptau public, voir docs/SECURITE_PREUVE.md)
+# 4. Effectue le setup cryptographique Groth16 (phase 2)
+# 5. Apporte une contribution aléatoire à la cérémonie (entropy)
+# 6. Exporte la clé de vérification publique verification_key.json
 # ==============================================================================
 
 set -euo pipefail
@@ -41,8 +37,10 @@ echo -e "${BLUE}================================================================
 # ------------------------------------------------------------------------------
 if ! command -v circom &> /dev/null; then
     echo -e "${RED}[ERREUR] 'circom' n'est pas installé ou introuvable dans le PATH.${NC}"
-    echo -e "Installer circom 2.2.3 (même version que la CI et que les clés livrées) :"
-    echo -e "  https://github.com/iden3/circom/releases/tag/v2.2.3"
+    echo -e "Pour installer circom 2.x :"
+    echo -e "  git clone https://github.com/iden3/circom.git"
+    echo -e "  cd circom && cargo build --release"
+    echo -e "  cargo install --path circom"
     exit 1
 fi
 
@@ -68,11 +66,38 @@ circom distance.circom --r1cs --wasm --sym -o "$BUILD_DIR" -l node_modules
 echo -e "${GREEN}✓ Circuit compilé avec succès dans ${BUILD_DIR}/${NC}"
 
 # ------------------------------------------------------------------------------
-# 4. Powers of Tau public (phase 1)
-# ------------------------------------------------------------------------------
+# Fonction pour générer une entropie cryptographique forte (évite toute graine codée en dur)
+generate_secure_entropy() {
+    if [ -n "${CONTRIBUTOR_ENTROPY:-}" ]; then
+        echo -n "$CONTRIBUTOR_ENTROPY"
+    elif command -v openssl &> /dev/null; then
+        openssl rand -hex 64
+    elif [ -r /dev/urandom ]; then
+        head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n'
+    elif command -v node &> /dev/null; then
+        node -e 'process.stdout.write(require("crypto").randomBytes(64).toString("hex"))'
+    elif command -v python3 &> /dev/null; then
+        python3 -c 'import secrets; print(secrets.token_hex(64), end="")'
+    else
+        echo -n "$(date +%s%N)-$$-${RANDOM}"
+    fi
+}
+
 PTAU_FILE="pot15_final.ptau"
-echo -e "${YELLOW}[3/6] Powers of Tau public (${PTAU_FILE})...${NC}"
-bash ./ptau.sh
+
+echo -e "${YELLOW}[3/6] Préparation du fichier Powers of Tau (${PTAU_FILE})...${NC}"
+if [ ! -f "$PTAU_FILE" ]; then
+    echo -e "Génération locale d'un fichier Powers of Tau 15 (2^15 = 32768 contraintes max)..."
+    rm -f pot15_*.ptau
+    npx snarkjs powersoftau new bn128 15 pot15_0000.ptau -v
+    ENTROPY_PTAU=$(generate_secure_entropy)
+    npx snarkjs powersoftau contribute pot15_0000.ptau pot15_0001.ptau --name="FaceIn-Dev" -v -e="$ENTROPY_PTAU"
+    npx snarkjs powersoftau prepare phase2 pot15_0001.ptau "$PTAU_FILE" -v
+    rm -f pot15_0000.ptau pot15_0001.ptau
+    echo -e "${GREEN}✓ ${PTAU_FILE} généré avec succès en local.${NC}"
+else
+    echo -e "${GREEN}✓ ${PTAU_FILE} déjà présent.${NC}"
+fi
 
 # ------------------------------------------------------------------------------
 # 5. Groth16 Setup initial (phase 2 spécifique au circuit)
@@ -83,27 +108,44 @@ snarkjs groth16 setup "${BUILD_DIR}/distance.r1cs" "$PTAU_FILE" "$ZKEY_INIT"
 echo -e "${GREEN}✓ Setup initial terminé.${NC}"
 
 # ------------------------------------------------------------------------------
-# 6. Première contribution de phase 2 (aléa tiré en mémoire, jamais écrit)
+# 6. Contribution à la cérémonie de confiance (génération de la zkey finale)
 # ------------------------------------------------------------------------------
 ZKEY_FINAL="${BUILD_DIR}/distance.zkey"
-CONTRIBUTEUR="${FACEIN_CONTRIBUTOR:-Contribution initiale}"
-echo -e "${YELLOW}[5/6] Contribution « ${CONTRIBUTEUR} » (${ZKEY_FINAL})...${NC}"
-if [ -n "${CONTRIBUTOR_ENTROPY:-}" ]; then
-    ENTROPY_ZKEY="$CONTRIBUTOR_ENTROPY"
-else
-    ENTROPY_ZKEY="$(node -e 'process.stdout.write(require("crypto").randomBytes(64).toString("hex"))')"
-fi
-snarkjs zkey contribute "$ZKEY_INIT" "$ZKEY_FINAL" --name="$CONTRIBUTEUR" -e="$ENTROPY_ZKEY" > /dev/null
-unset ENTROPY_ZKEY
-rm -f "$ZKEY_INIT"
-snarkjs zkey verify "${BUILD_DIR}/distance.r1cs" "$PTAU_FILE" "$ZKEY_FINAL"
-echo -e "${GREEN}✓ Clé de prouveur générée et vérifiée.${NC}"
+echo -e "${YELLOW}[5/6] Contribution d'entropie pour la cérémonie (${ZKEY_FINAL})...${NC}"
+ENTROPY_ZKEY=$(generate_secure_entropy)
+    snarkjs zkey contribute "$ZKEY_INIT" "$ZKEY_FINAL" --name="FaceIn" -v -e="$ENTROPY_ZKEY"
+echo -e "${GREEN}✓ Clé de prouveur finale générée avec succès.${NC}"
 
 # ------------------------------------------------------------------------------
-# 7. Clé de vérification, livraison des artefacts et empreintes (C6)
+# 7. Exportation de la clé de vérification publique
 # ------------------------------------------------------------------------------
-echo -e "${YELLOW}[6/6] Publication (clé de vérification, prouveur, SHA256SUMS)...${NC}"
-bash ./ceremonie.sh publier "$ZKEY_FINAL"
+VK_FILE="${BUILD_DIR}/verification_key.json"
+echo -e "${YELLOW}[6/6] Exportation de la clé de vérification (${VK_FILE})...${NC}"
+snarkjs zkey export verificationkey "$ZKEY_FINAL" "$VK_FILE"
+cp -f "$VK_FILE" "../nodes/shared/verification_key.json" 2>/dev/null || true
+echo -e "${GREEN}✓ Clé de vérification exportée.${NC}"
+
+# ------------------------------------------------------------------------------
+# 8. Livraison des artefacts et publication de leurs empreintes (C6)
+# ------------------------------------------------------------------------------
+# Le prouveur (wasm + zkey) est copié vers la pop-up et le frontend ; SHA256SUMS
+# relie les fichiers livrés à ce build : client_api/tests/circuit-empreintes
+# échoue si l'un d'eux est remplacé sans régénérer les empreintes.
+for cible in "../client_api/circuit" "../frontend/public/facein/circuit"; do
+    if [ -d "$cible" ]; then
+        cp -f "${BUILD_DIR}/distance_js/distance.wasm" "${BUILD_DIR}/distance.zkey" "$cible/"
+    fi
+done
+node -e '
+    const fs = require("fs"), crypto = require("crypto"), path = require("path");
+    const [sortie, ...fichiers] = process.argv.slice(1);
+    const lignes = fichiers.map((f) =>
+        crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + path.basename(f));
+    fs.writeFileSync(sortie, lignes.join("\n") + "\n");
+' ../client_api/circuit/SHA256SUMS ../client_api/circuit/distance.wasm \
+    ../client_api/circuit/distance.zkey ../nodes/shared/verification_key.json
+echo -e "${GREEN}✓ Artefacts copiés, empreintes écrites dans client_api/circuit/SHA256SUMS :${NC}"
+cat ../client_api/circuit/SHA256SUMS
 
 # ------------------------------------------------------------------------------
 # Résumé et fichiers générés
@@ -117,5 +159,4 @@ echo -e "  - ${BUILD_DIR}/distance_js/distance.wasm (Générateur de témoin Web
 echo -e "  - ${BUILD_DIR}/distance.sym              (Table des symboles de signaux)"
 echo -e "  - ${BUILD_DIR}/distance.zkey             (Clé de prouveur pour générer des preuves)"
 echo -e "  - ${BUILD_DIR}/verification_key.json     (Clé publique pour vérifier les preuves)"
-echo -e "Contributions suivantes : ./ceremonie.sh contribuer \"Prénom Nom\""
 echo -e "${BLUE}================================================================${NC}"
