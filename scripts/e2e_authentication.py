@@ -3,7 +3,8 @@ Test de bout en bout du parcours d'authentification FaceIN sur une stack réelle
 (API + 3 nœuds en mTLS + PostgreSQL), sans aucune simulation.
 
 Parcours vérifié :
-  1. /api/health : stockage, vérificateur ZKP et quorum disponibles
+  1. /api/health : stockage, vérificateur ZKP et quorum disponibles (statut
+     « en_ligne », seul champ renvoyé par le port public)
   2. /api/inscription/preparer puis /api/register : défis de vie imposés par le
      serveur, passkey (authentificateur logiciel, vraie attestation ES256) et
      engagement Poseidon salé
@@ -182,7 +183,11 @@ def main() -> int:
     print("1. Disponibilité")
     sante = attendre_api(api, args.attente)
     verifier(sante.get("statut") == "en_ligne", "API en ligne", json.dumps(sante))
-    verifier(bool(sante.get("quorum_atteint")), "quorum des nœuds disponible")
+    # Par le port public (443), /api/health ne renvoie que le statut (le détail
+    # des nœuds n'est pas exposé) : « en_ligne » n'est renvoyé qu'avec le
+    # stockage, le vérificateur ZKP et le quorum disponibles (api/main.py).
+    quorum = sante.get("quorum_atteint", sante.get("statut") == "en_ligne")
+    verifier(bool(quorum), "quorum des nœuds disponible")
     if echecs:
         return 1
 
