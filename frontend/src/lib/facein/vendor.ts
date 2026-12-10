@@ -83,11 +83,10 @@ declare global {
   }
 }
 
-// Bibliothèques servies par le site lui-même depuis /facein/vendor/ : aucun
-// CDN, ce qui respecte la CSP « script-src 'self' » posée par NGINX. Ce
-// dossier n'est pas encore livré (parcours inactif) : voir
-// client_api/vendor/README.md. Les empreintes reprennent
-// client_api/vendor/SHA384SUMS (vérifié par client_api/tests/site-react-csp.test.cjs).
+// Bibliothèques servies par le site lui-même (public/facein/vendor, copie de
+// client_api/vendor) : aucun CDN, ce qui permet la CSP « script-src 'self' »
+// posée par NGINX. Les empreintes reprennent public/facein/vendor/SHA384SUMS
+// (vérifié par client_api/tests/site-react-csp.test.cjs).
 const VENDOR = "/facein/vendor";
 const VENDOR_SCRIPTS = {
   faceApi: { path: "face-api/face-api.min.js", integrity: "sha384-gzn2n++arkvyhdNLmUf1s6F5NZ8iAbZ7FhIt+Zw7Jlf1n/vNTmZ3+cYr7S4ogyco" },

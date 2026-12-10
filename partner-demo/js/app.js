@@ -8,4 +8,13 @@
 document.addEventListener('DOMContentLoaded', () => {
   const bouton = document.getElementById('btn-open-facein');
   if (bouton) bouton.addEventListener('click', () => window.FaceInConnect.ouvrir());
+
+  // Formulaire classique factice : il ne s'envoie jamais (gestionnaires ici
+  // plutôt qu'en ligne, interdits par la CSP).
+  const formulaire = document.querySelector('.legacy-form');
+  if (formulaire) formulaire.addEventListener('submit', (evenement) => evenement.preventDefault());
+
+  document.querySelectorAll('img.brand-logo').forEach((logo) => {
+    logo.addEventListener('error', () => { logo.hidden = true; });
+  });
 });

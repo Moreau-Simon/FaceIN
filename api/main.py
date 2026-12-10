@@ -351,6 +351,18 @@ def health_check():
     )
 
 
+@app.get("/api/health/statut", tags=["Statut"])
+def statut_public() -> dict:
+    """
+    Statut global seul, servi au public par NGINX à la place de /api/health.
+
+    Le détail (stockage, nœuds disponibles, quorum, simulation ZKP) aide un
+    attaquant à choisir son moment : il reste réservé à la supervision, qui
+    interroge chaque instance directement sur le réseau interne.
+    """
+    return {"statut": health_check().statut}
+
+
 # Pages statiques du backoffice (servies via NGINX sur /backoffice/). La démo
 # partenaire n'est pas servie ici : NGINX la sert sur https://localhost:8443/demo/
 # et partner-demo/server.py en local ; une seule copie, aucune divergence (K3).

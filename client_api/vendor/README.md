@@ -51,12 +51,13 @@ find . -type f ! -name 'LICENSE*' ! -name SHA384SUMS ! -name '*.md' | sed 's|^\.
 
 puis mettre à jour les attributs `integrity` de `index.html`.
 
-## Site React
+## Copie du site React
 
-Le parcours biométrique du site React (`frontend/src/features/connection`,
-inactif pour l'instant) charge ces bibliothèques depuis `/facein/vendor/`
-(`frontend/src/lib/facein/vendor.ts`, avec les empreintes de `SHA384SUMS`).
-Le jour où il est activé : copier `face-api/`, `snarkjs/`, `circomlibjs/` et
-`mediapipe/` dans `frontend/public/facein/vendor/` avec leurs lignes de
-`SHA384SUMS`, et ajouter `frontend/public/facein/vendor/** -text -diff` à
-`.gitattributes`. La CSP du site (server 443 de NGINX) n'autorise aucun CDN.
+Le site React (page `connexion.html`) sert les mêmes fichiers (sans les
+polices) depuis `frontend/public/facein/vendor/`, chargés par
+`frontend/src/lib/facein/vendor.ts` sous la CSP du server 443 de NGINX. Après
+une mise à jour ici, recopier les dossiers `face-api/`, `snarkjs/`,
+`circomlibjs/` et `mediapipe/`, reprendre leurs lignes de `SHA384SUMS` et les
+empreintes `integrity` de `vendor.ts`. Le test
+`client_api/tests/site-react-csp.test.cjs` échoue tant que les deux copies
+diffèrent.

@@ -61,7 +61,7 @@ export function HomePage() {
             <p className="hero-kpis">
               <span>Projet étudiant <b>en développement</b></span>
               <i aria-hidden="true" />
-              <span>Vérification de bout en bout <b>à raccorder</b></span>
+              <span>Vérification de bout en bout <b>en ligne</b></span>
             </p>
             <p className="hero-footnote">{prototypeStatus}</p>
             <h1>
@@ -72,7 +72,7 @@ export function HomePage() {
               <a className="button button-primary" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
               <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Voir l’architecture <span className="button-arrow" aria-hidden="true" /></a>
             </div>
-            <p className="hero-footnote"><span>Biométrie traitée localement (cible).</span>{" "}<span>Preuve et réseau à construire.</span></p>
+            <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve vérifiée par le réseau de nœuds.</span></p>
           </Reveal>
         </div>
       </section>
