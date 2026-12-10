@@ -19,6 +19,8 @@ Makefile        text eol=lf
 # Bibliothèques tierces de la pop-up : octets figés (empreintes SRI et
 # SHA384SUMS). Aucune conversion de fin de ligne, pas de diff texte.
 client_api/vendor/** -text -diff
+# Copie servie par le site React (frontend/public/facein/vendor).
+frontend/public/facein/vendor/** -text -diff
 
 # Artefacts du circuit : octets exacts (jamais de conversion de fin de ligne),
 # sinon leurs empreintes publiées dans client_api/circuit/SHA256SUMS changent.
