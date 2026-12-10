@@ -36,6 +36,10 @@ type PassiveSample = { texture: number; screen: number; yaw: number; pitch: numb
 
 const FPS_INTERVAL = 1000 / 12;
 const MAX_CHALLENGE_MS = 10_000;
+// Le serveur refuse un défi de moins de 150 ms (DUREE_MIN_DEFI_MS,
+// api/services/liveness.py). Un geste déjà en cours au départ serait validé en
+// 2 frames (environ 100 à 140 ms) : il doit être tenu au moins cette durée.
+const MIN_CHALLENGE_MS = 300;
 const MIN_CALIBRATION_FRAMES = 8;
 
 function abortIfNeeded(signal?: AbortSignal): void {
@@ -260,7 +264,7 @@ async function executeChallenge(
               return stableFrames >= 2;
           }
         })();
-        if (done) return { type: challenge, debut_ms, fin_ms: Date.now() };
+        if (done && Date.now() - debut_ms >= MIN_CHALLENGE_MS) return { type: challenge, debut_ms, fin_ms: Date.now() };
       }
       previous = current;
     }
