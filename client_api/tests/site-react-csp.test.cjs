@@ -1,21 +1,21 @@
-// Le site React (frontend/) ne charge aucune bibliothèque depuis un CDN : il
-// sert sa copie de client_api/vendor depuis /facein/vendor/, ce qui permet à
-// NGINX de lui poser une CSP « script-src 'self' ».
+// Le site React (frontend/) ne charge aucune ressource depuis un tiers, ce qui
+// permet à NGINX de lui poser une CSP stricte (« script-src 'self' »).
+//
+// Le parcours biométrique du site (src/features/connection, inactif) charge
+// ses bibliothèques depuis /facein/vendor/ : une copie de client_api/vendor à
+// ajouter dans frontend/public/facein/vendor le jour où il est activé (voir
+// client_api/vendor/README.md).
 const assert = require("node:assert/strict");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
 const DEPOT = path.join(__dirname, "..", "..");
-const VENDOR_SITE = path.join(DEPOT, "frontend", "public", "facein", "vendor");
-const VENDOR_POPUP = path.join(DEPOT, "client_api", "vendor");
 const lire = (...morceaux) => fs.readFileSync(path.join(DEPOT, ...morceaux), "utf8");
 
-function empreintes(dossier) {
+function empreintesPopup() {
   return Object.fromEntries(
-    fs
-      .readFileSync(path.join(dossier, "SHA384SUMS"), "utf8")
+    lire("client_api", "vendor", "SHA384SUMS")
       .trim()
       .split(/\r?\n/)
       .map((ligne) => {
@@ -25,35 +25,13 @@ function empreintes(dossier) {
   );
 }
 
-test("chaque fichier de frontend/public/facein/vendor correspond à SHA384SUMS", () => {
-  const attendu = empreintes(VENDOR_SITE);
-  assert.ok(Object.keys(attendu).length > 0);
-  for (const [fichier, empreinte] of Object.entries(attendu)) {
-    const octets = fs.readFileSync(path.join(VENDOR_SITE, fichier));
-    const calcule = "sha384-" + crypto.createHash("sha384").update(octets).digest("base64");
-    assert.equal(calcule, empreinte, fichier);
-  }
-});
-
-test("les bibliothèques du site sont celles de la pop-up", () => {
-  const site = empreintes(VENDOR_SITE);
-  const popup = empreintes(VENDOR_POPUP);
-  for (const [fichier, empreinte] of Object.entries(site)) {
-    assert.equal(empreinte, popup[fichier], fichier);
-  }
-  // Toutes les bibliothèques de la pop-up (hors polices) sont reprises.
-  const attendus = Object.keys(popup).filter((f) => !f.startsWith("fonts/"));
-  assert.deepEqual(Object.keys(site).sort(), attendus.sort());
-});
-
-test("vendor.ts charge les bibliothèques locales avec leur empreinte", () => {
+test("vendor.ts reprend les empreintes des bibliothèques de la pop-up", () => {
   const source = lire("frontend", "src", "lib", "facein", "vendor.ts");
-  assert.doesNotMatch(source, /https?:\/\//, "URL externe dans vendor.ts");
-  const site = empreintes(VENDOR_SITE);
+  const attendu = empreintesPopup();
   const scripts = [...source.matchAll(/path: "([^"]+)",\s*integrity: "([^"]+)"/g)];
   assert.equal(scripts.length, 3);
   for (const [, fichier, integrity] of scripts) {
-    assert.equal(integrity, site[fichier], fichier);
+    assert.equal(integrity, attendu[fichier], fichier);
   }
 });
 
@@ -64,6 +42,17 @@ test("aucun module de frontend/src/lib ne charge de ressource externe", () => {
   for (const fichier of fichiers) {
     const source = fs.readFileSync(path.join(dossier, fichier), "utf8");
     assert.doesNotMatch(source, /https?:\/\//, fichier);
+  }
+});
+
+test("aucune ressource externe dans les pages HTML du site", () => {
+  const dossier = path.join(DEPOT, "frontend");
+  const pages = fs.readdirSync(dossier).filter((f) => f.endsWith(".html"));
+  assert.ok(pages.length > 0);
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(dossier, page), "utf8");
+    assert.doesNotMatch(html, /<(script|link)[^>]+(src|href)="(https?:)?\/\//i, page);
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, page);
   }
 });
 
