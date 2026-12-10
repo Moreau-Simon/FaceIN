@@ -518,6 +518,66 @@ class PasskeyVerifyResponse(BaseModel):
 # =====================================================================
 # Modèles d'erreur et de santé
 # =====================================================================
+# ---------------------------------------------------------------------
+# Formulaire de contact du site
+# ---------------------------------------------------------------------
+CONTACT_NOM_MAX = 100
+CONTACT_MESSAGE_MIN = 10
+CONTACT_MESSAGE_MAX = 5000
+_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+class ContactRequest(BaseModel):
+    nom: str = Field(..., min_length=1, max_length=CONTACT_NOM_MAX)
+    email: str = Field(..., max_length=254)
+    message: str = Field(..., min_length=CONTACT_MESSAGE_MIN, max_length=CONTACT_MESSAGE_MAX)
+    # Champ piège invisible pour un humain : rempli, le message est ignoré.
+    site_web: str = Field("", max_length=200)
+
+    @field_validator("nom")
+    @classmethod
+    def check_nom(cls, v: str) -> str:
+        cleaned = " ".join(_CONTROLE.sub("", v).split())
+        if not cleaned:
+            raise ValueError("Le nom est obligatoire.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not EMAIL_REGEX.fullmatch(cleaned):
+            raise ValueError("L'adresse e-mail n'est pas valide.")
+        return cleaned
+
+    @field_validator("message")
+    @classmethod
+    def check_message(cls, v: str) -> str:
+        cleaned = _CONTROLE.sub("", v).strip()
+        if len(cleaned) < CONTACT_MESSAGE_MIN:
+            raise ValueError(f"Le message doit contenir au moins {CONTACT_MESSAGE_MIN} caractères.")
+        return cleaned
+
+
+class ContactResponse(BaseModel):
+    success: bool = True
+    message: str
+
+
+class ContactMessage(BaseModel):
+    id: int
+    nom: str
+    email: str
+    message: str
+    recu_le: datetime
+    lu: bool
+
+
+class ContactMessageListResponse(BaseModel):
+    messages: List[ContactMessage]
+    non_lus: int
+
+
 class ErrorResponse(BaseModel):
     success: bool = Field(False, description="Toujours False pour une erreur")
     code: str = Field(..., description="Code d'erreur applicatif standardisé")

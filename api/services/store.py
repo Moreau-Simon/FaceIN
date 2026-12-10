@@ -50,7 +50,7 @@ _SQL_CREATION_ENGAGEMENT = """
 # CASCADE vide aussi les tables qui en dépendent (historique, révocations, propagation).
 _SQL_REMISE_A_ZERO = (
     "TRUNCATE TABLE nonces, engagements_cryptographiques, utilisateurs, "
-    "racines_merkle, noeuds_verification CASCADE;"
+    "racines_merkle, noeuds_verification, messages_contact CASCADE;"
 )
 
 # --- Racines de Merkle des engagements actifs ---
@@ -143,6 +143,7 @@ TABLES_AJOUTEES_PAR_MIGRATION = (
     "evenements_authentification",
     "tokens_revoques",
     "consentements",
+    "messages_contact",
 )
 
 
@@ -173,6 +174,9 @@ class MemoryStore:
         self.authentication_events: List[Dict[str, Any]] = []
         # user_id -> consentements horodatés (finalité, version, date)
         self.consentements: Dict[str, List[Dict[str, Any]]] = {}
+        # Messages du formulaire de contact du site
+        self.messages_contact: List[Dict[str, Any]] = []
+        self._contact_seq = 0
         # Verrou garantissant l'atomicité de la création d'un nouvel utilisateur
         self._lock = threading.Lock()
 
@@ -203,6 +207,7 @@ class MemoryStore:
         self.listes_revocation.clear()
         self._charger_partenaires_par_defaut()
         self.authentication_events.clear()
+        self.messages_contact.clear()
 
     def user_exists(self, user_id: str) -> bool:
         return user_id in self.users or user_id in self.engagements
@@ -446,6 +451,44 @@ class MemoryStore:
             e for e in self.authentication_events if e["timestamp"] >= older_than
         ]
         return avant - len(self.authentication_events)
+
+    # --- Formulaire de contact ---
+    def save_contact_message(self, nom: str, email: str, message: str) -> int:
+        with self._lock:
+            self._contact_seq += 1
+            self.messages_contact.append({
+                "id": self._contact_seq,
+                "nom": nom,
+                "email": email,
+                "message": message,
+                "recu_le": datetime.now(timezone.utc),
+                "lu": False,
+            })
+            return self._contact_seq
+
+    def count_contact_messages(self, since: Optional[datetime] = None) -> int:
+        return sum(1 for m in self.messages_contact if since is None or m["recu_le"] >= since)
+
+    def list_contact_messages(self, limit: int = 200) -> List[Dict[str, Any]]:
+        tries = sorted(self.messages_contact, key=lambda m: (m["recu_le"], m["id"]), reverse=True)
+        return [dict(m) for m in tries[:limit]]
+
+    def mark_contact_message_read(self, message_id: int, lu: bool = True) -> bool:
+        for m in self.messages_contact:
+            if m["id"] == message_id:
+                m["lu"] = bool(lu)
+                return True
+        return False
+
+    def delete_contact_message(self, message_id: int) -> bool:
+        avant = len(self.messages_contact)
+        self.messages_contact[:] = [m for m in self.messages_contact if m["id"] != message_id]
+        return len(self.messages_contact) < avant
+
+    def purge_contact_messages(self, older_than: datetime) -> int:
+        avant = len(self.messages_contact)
+        self.messages_contact[:] = [m for m in self.messages_contact if m["recu_le"] >= older_than]
+        return avant - len(self.messages_contact)
 
     def purge_expired_revoked_tokens(self, now: Optional[float] = None) -> int:
         current_time = time.time() if now is None else float(now)
@@ -1408,6 +1451,54 @@ class PostgresStore:
                 "DELETE FROM evenements_authentification WHERE horodatage < %s;",
                 (older_than,),
             )
+            return cur.rowcount
+
+    # --- Formulaire de contact ---
+    def save_contact_message(self, nom: str, email: str, message: str) -> int:
+        with self.get_cursor() as cur:
+            cur.execute(
+                "INSERT INTO messages_contact (nom, email, message) VALUES (%s, %s, %s) RETURNING id;",
+                (nom, email, message),
+            )
+            return int(cur.fetchone()[0])
+
+    def count_contact_messages(self, since: Optional[datetime] = None) -> int:
+        with self.get_cursor() as cur:
+            if since is None:
+                cur.execute("SELECT count(*) FROM messages_contact;")
+            else:
+                cur.execute("SELECT count(*) FROM messages_contact WHERE recu_le >= %s;", (since,))
+            return int(cur.fetchone()[0])
+
+    def list_contact_messages(self, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, nom, email, message, recu_le, lu
+                FROM messages_contact
+                ORDER BY recu_le DESC, id DESC
+                LIMIT %s;
+                """,
+                (int(limit),),
+            )
+            return [
+                {"id": r[0], "nom": r[1], "email": r[2], "message": r[3], "recu_le": r[4], "lu": r[5]}
+                for r in cur.fetchall()
+            ]
+
+    def mark_contact_message_read(self, message_id: int, lu: bool = True) -> bool:
+        with self.get_cursor() as cur:
+            cur.execute("UPDATE messages_contact SET lu = %s WHERE id = %s;", (bool(lu), int(message_id)))
+            return cur.rowcount > 0
+
+    def delete_contact_message(self, message_id: int) -> bool:
+        with self.get_cursor() as cur:
+            cur.execute("DELETE FROM messages_contact WHERE id = %s;", (int(message_id),))
+            return cur.rowcount > 0
+
+    def purge_contact_messages(self, older_than: datetime) -> int:
+        with self.get_cursor() as cur:
+            cur.execute("DELETE FROM messages_contact WHERE recu_le < %s;", (older_than,))
             return cur.rowcount
 
     def purge_expired_revoked_tokens(self, now: Optional[float] = None) -> int:

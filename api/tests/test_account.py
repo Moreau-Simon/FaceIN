@@ -20,7 +20,7 @@ API_DIR = os.path.dirname(CURRENT_DIR)
 if API_DIR not in sys.path:
     sys.path.insert(0, API_DIR)
 
-from routes.account import supprimer_compte  # noqa: E402
+from routes.account import supprimer_compte, terminer_session  # noqa: E402
 from services import grpc_bridge, jwt_manager, rate_limiter, store  # noqa: E402
 
 QUORUM_OK = {"quorum": True, "majority": "3/3"}
@@ -173,6 +173,43 @@ class TestMemoryStoreDeleteUser(unittest.TestCase):
 
     def test_utilisateur_inconnu(self):
         self.assertFalse(store.MemoryStore().delete_user("personne"))
+
+
+class TestFinDeSession(unittest.TestCase):
+    def setUp(self):
+        rate_limiter.reset_rate_limiter()
+        jwt_manager.reset_blacklist()
+
+    def tearDown(self):
+        rate_limiter.reset_rate_limiter()
+        jwt_manager.reset_blacklist()
+
+    def test_jeton_revoque_apres_deconnexion(self):
+        jeton = jwt_manager.generate_token("alice")
+        self.assertIsNotNone(jwt_manager.verify_token(jeton))
+        reponse = terminer_session(requete(jeton))
+        self.assertTrue(reponse["success"])
+        self.assertIsNone(jwt_manager.verify_token(jeton))
+
+    def test_autre_jeton_du_meme_compte_reste_valide(self):
+        premier = jwt_manager.generate_token("alice")
+        second = jwt_manager.generate_token("alice")
+        terminer_session(requete(premier))
+        self.assertIsNotNone(jwt_manager.verify_token(second))
+
+    def test_sans_jeton_ou_jeton_invalide_refuse(self):
+        jeton = jwt_manager.generate_token("alice")
+        for req in (requete(), requete(en_tete="Basic abc"), requete(jeton + "x")):
+            with self.assertRaises(HTTPException) as ctx:
+                terminer_session(req)
+            self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_jeton_deja_revoque_refuse(self):
+        jeton = jwt_manager.generate_token("alice")
+        terminer_session(requete(jeton))
+        with self.assertRaises(HTTPException) as ctx:
+            terminer_session(requete(jeton))
+        self.assertEqual(ctx.exception.status_code, 401)
 
 
 if __name__ == "__main__":

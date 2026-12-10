@@ -31,9 +31,9 @@ export const routes: readonly Route[] = [
   { fileName: pageFiles.integration, title: "Guide d’intégration — FaceIN", component: IntegrationPage },
   { fileName: pageFiles.pricing, title: "Offres envisagées — FaceIN", component: PricingPage },
   { fileName: pageFiles.about, title: "À propos de FaceIN — Projet étudiant SAE 5", component: AboutPage },
-  { fileName: pageFiles.privacy, title: "Confidentialité — FaceIN (prototype)", component: PrivacyPage },
+  { fileName: pageFiles.privacy, title: "Confidentialité — FaceIN", component: PrivacyPage },
   { fileName: pageFiles.terms, title: "Conditions générales — FaceIN", component: TermsPage },
-  { fileName: pageFiles.legalNotice, title: "Mentions légales — FaceIN (à compléter)", component: LegalNoticePage },
+  { fileName: pageFiles.legalNotice, title: "Mentions légales — FaceIN", component: LegalNoticePage },
 ];
 
 const fallbackRoute = routes[0];

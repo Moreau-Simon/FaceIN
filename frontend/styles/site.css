@@ -184,6 +184,10 @@
   .callout--info { color: #273e8a; background: #eef2ff; }
   .callout--error { color: #8a1430; background: var(--red-soft); }
   .callout--warn { color: #7a4300; background: var(--amber-soft); }
+  .button-danger { color: #fff; background: var(--red); }
+  .button-danger:hover:not(:disabled) { background: #b3123a; }
+  .espace-danger { border-color: var(--red-soft); }
+  .espace-danger__confirm { display: grid; gap: 10px; }
 
   .tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; color: var(--slate); background: #eef1f6; font-size: .7rem; font-style: normal; font-weight: 500; vertical-align: middle; }
   .tag--violet { color: var(--violet); background: var(--violet-soft); }
@@ -470,6 +474,11 @@
   .contact-form__message { grid-column: 1 / -1; }
   .contact-form__foot { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 14px; }
   .contact-form__status { font-size: .86rem; }
+  .contact-form__status--ok { color: var(--green-text); }
+  .contact-form__status--error { color: var(--red); }
+  .contact-form__privacy { grid-column: 1 / -1; color: var(--muted); font-size: .8rem; }
+  .contact-form__privacy a, .contact-note a { color: var(--violet); }
+  .contact-form__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   .closing-section { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; }
   .closing-section h2 { margin-bottom: 24px; }
   .closing-links { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

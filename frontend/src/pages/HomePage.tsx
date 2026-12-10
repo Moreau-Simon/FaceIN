@@ -1,4 +1,4 @@
-import { prototypeStatus } from "../app/content";
+import { contactEmail, prototypeStatus } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
 import { RibbonArtwork } from "../components/visuals/Artwork";
 import { RevocationPropagation } from "../components/home/RevocationPropagation";
@@ -200,7 +200,7 @@ export function HomePage() {
           </div>
           <ContactForm />
         </div>
-        <p className="container note contact-note">Le formulaire de contact est une maquette et n’envoie pas encore de message.</p>
+        <p className="container note contact-note">Vous préférez l’e-mail ? Écrivez à <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
       </section>
 
       <section className="home-section home-section--tight grid-lines">

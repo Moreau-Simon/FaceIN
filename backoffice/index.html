@@ -37,6 +37,9 @@
           <button type="button" class="nav-tab" data-tab="nodes">
             Nœuds &amp; Maintenance
           </button>
+          <button type="button" class="nav-tab" data-tab="messages" data-title="Messages">
+            Messages <span id="messages-unread-badge" class="nav-count" hidden></span>
+          </button>
         </nav>
 
         <div class="header-status">
@@ -308,6 +311,38 @@
           </div>
 
           <div id="maintenance-feedback" class="callout callout--info" hidden></div>
+        </article>
+      </section>
+
+      <!-- ONGLET 5 : MESSAGES DU FORMULAIRE DE CONTACT -->
+      <section id="tab-messages" class="tab-panel" aria-label="Messages du formulaire de contact">
+        <article class="card">
+          <div class="card__header">
+            <div>
+              <h2>Messages du formulaire de contact</h2>
+              <p class="card__subtitle">
+                Envoyés depuis l’accueil du site. Répondez par e-mail, puis supprimez le message :
+                il est de toute façon effacé automatiquement au bout d’un an.
+              </p>
+            </div>
+            <span id="messages-count-label" class="count-pill">0 message</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Reçu le</th>
+                  <th>Expéditeur</th>
+                  <th>Message</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="messages-table-body"></tbody>
+            </table>
+          </div>
+
+          <p id="messages-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
         </article>
       </section>
     </main>

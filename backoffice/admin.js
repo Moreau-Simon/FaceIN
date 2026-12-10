@@ -10,6 +10,8 @@ const state = {
   weeklyStats: [],
   nodes: [],
   nonces: { active: 0, expired: 0 },
+  // Messages du formulaire de contact (null : liste non chargée)
+  messages: null,
   searchQuery: "",
   statusFilter: "all",
   apiConnected: false,
@@ -85,6 +87,23 @@ function clearDashboardData() {
   state.weeklyStats = [];
   state.nodes = [];
   state.nonces = { active: 0, expired: 0 };
+  state.messages = null;
+}
+
+// Liste chargée à part : une erreur ici ne vide pas le tableau de bord.
+async function syncMessages() {
+  try {
+    const res = await adminFetch("/admin/contact");
+    if (!res.ok) throw new Error(await responseError(res));
+    const data = await res.json();
+    if (!Array.isArray(data.messages)) throw new Error("Réponse des messages incomplète.");
+    state.messages = data.messages;
+    document.getElementById("messages-feedback").textContent = "";
+  } catch (error) {
+    state.messages = null;
+    document.getElementById("messages-feedback").textContent =
+      error instanceof Error ? `Messages indisponibles : ${error.message}` : "Messages indisponibles.";
+  }
 }
 
 async function syncFromApi() {
@@ -123,6 +142,7 @@ async function syncFromApi() {
     state.nonces = data.nonces;
     updateConnectionBadge(true);
     document.getElementById("admin-feedback").textContent = "";
+    await syncMessages();
   } catch (error) {
     clearDashboardData();
     updateConnectionBadge(false, "API indisponible");
@@ -379,6 +399,7 @@ function renderAll() {
   }
 
   document.getElementById("audit-table-body").innerHTML = renderAuditRows(filteredAudits);
+  renderMessages();
 
   document.getElementById("nodes-table-body").innerHTML = state.nodes
     .map(
@@ -399,12 +420,52 @@ function renderAll() {
     .join("");
 }
 
+function renderMessages() {
+  const body = document.getElementById("messages-table-body");
+  const badge = document.getElementById("messages-unread-badge");
+  const messages = state.messages || [];
+  const unread = messages.filter((m) => !m.lu).length;
+  badge.hidden = unread === 0;
+  badge.textContent = String(unread);
+  document.getElementById("messages-count-label").textContent =
+    `${messages.length} message${messages.length > 1 ? "s" : ""}` + (unread ? ` · ${unread} non lu${unread > 1 ? "s" : ""}` : "");
+
+  if (state.messages === null) {
+    body.innerHTML = `<tr class="empty-row"><td colspan="4">Messages non chargés.</td></tr>`;
+    return;
+  }
+  if (messages.length === 0) {
+    body.innerHTML = `<tr class="empty-row"><td colspan="4">Aucun message.</td></tr>`;
+    return;
+  }
+  // Contenu saisi par des visiteurs : tout est échappé avant insertion.
+  body.innerHTML = messages
+    .map((m) => `
+      <tr class="${m.lu ? "" : "message-unread"}">
+        <td>${escapeHtml(formatDateTime(m.recu_le))}</td>
+        <td class="user-cell">
+          ${escapeHtml(m.nom)}<br />
+          <a class="message-mail" href="mailto:${escapeHtml(m.email)}">${escapeHtml(m.email)}</a>
+        </td>
+        <td class="message-text">${escapeHtml(m.message)}</td>
+        <td class="col-actions message-actions">
+          <button type="button" class="copy-mini" data-message-read="${m.id}" data-read-value="${m.lu ? "false" : "true"}">
+            ${m.lu ? "Marquer non lu" : "Marquer lu"}
+          </button>
+          <button type="button" class="button-danger-outline" data-message-delete="${m.id}">Supprimer</button>
+        </td>
+      </tr>
+    `)
+    .join("");
+}
+
 function activateTab(tabName) {
   document.querySelectorAll(".nav-tab").forEach((tab) => {
     const active = tab.dataset.tab === tabName;
     tab.classList.toggle("is-active", active);
     if (active) {
-      document.getElementById("page-title").textContent = tab.textContent.trim();
+      // data-title : libellé sans le compteur affiché dans l'onglet
+      document.getElementById("page-title").textContent = tab.dataset.title || tab.textContent.trim();
     }
   });
 
@@ -537,3 +598,27 @@ document.getElementById("purge-nonces-btn").addEventListener("click", async () =
 
 renderAll();
 updateConnectionBadge(false, "Connexion administrateur requise");
+
+document.getElementById("messages-table-body").addEventListener("click", async (event) => {
+  const feedback = document.getElementById("messages-feedback");
+  const readBtn = event.target.closest("[data-message-read]");
+  const deleteBtn = event.target.closest("[data-message-delete]");
+  if (!readBtn && !deleteBtn) return;
+
+  try {
+    if (readBtn) {
+      const id = Number(readBtn.dataset.messageRead);
+      const res = await adminFetch(`/admin/contact/${id}/lu?lu=${readBtn.dataset.readValue}`, { method: "POST" });
+      if (!res.ok) throw new Error(await responseError(res));
+    } else {
+      const id = Number(deleteBtn.dataset.messageDelete);
+      if (!window.confirm("Supprimer définitivement ce message ?")) return;
+      const res = await adminFetch(`/admin/contact/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await responseError(res));
+    }
+    await syncMessages();
+    renderMessages();
+  } catch (error) {
+    feedback.textContent = error instanceof Error ? error.message : "Action impossible.";
+  }
+});

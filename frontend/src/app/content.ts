@@ -4,3 +4,7 @@ export const prototypeStatus =
 
 export const demoStatus =
   "Cette page est une démonstration : aucune authentification réelle n’est effectuée.";
+
+/** Équipe et contacts affichés dans les mentions légales et le formulaire de contact. */
+export const teamName = "Équipe FaceIN : Dorian - Manon - Raphaël - Nathan - Simon";
+export const contactEmail = "simmoreau@icloud.com";

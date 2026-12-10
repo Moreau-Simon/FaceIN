@@ -8,8 +8,9 @@ import {
   type ConnectionRecord,
   type ConnectionStatus,
 } from "../lib/facein/connections";
-import { clearSession, getSession, type ClientSession } from "../lib/facein/session";
-import { getRecord } from "../lib/facein/storage";
+import { deleteAccount } from "../lib/facein/api";
+import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
+import { deleteRecord, getRecord } from "../lib/facein/storage";
 
 type Filter = "all" | "ended" | "refused";
 
@@ -63,10 +64,14 @@ export function EspacePage() {
   const [version, setVersion] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const [enrolledAt, setEnrolledAt] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ level: "error" | "warn"; text: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState<"ok" | "local-error" | null>(null);
 
   useEffect(() => {
-    if (!session) window.location.replace("connexion.html#login");
-  }, [session]);
+    if (!session && !deleted) window.location.replace("connexion.html#login");
+  }, [session, deleted]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -90,6 +95,28 @@ export function EspacePage() {
     [session, version],
   );
 
+  if (deleted) {
+    return (
+      <div className="espace-page">
+        <section className="container espace-body">
+          <div className="espace-section" role="status">
+            <h1>Compte supprimé.</h1>
+            <p>Votre identité a été révoquée sur le réseau FaceIN et vos données ont été effacées du serveur.</p>
+            {deleted === "ok" ? (
+              <p>Le modèle facial chiffré a aussi été effacé de cet appareil.</p>
+            ) : (
+              <p className="callout callout--warn">
+                Le modèle facial chiffré n’a pas pu être effacé de cet appareil : supprimez les données du site
+                dans les réglages de votre navigateur.
+              </p>
+            )}
+            <a className="button button-primary" href="index.html">Retour à l’accueil</a>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   if (!session) return null;
 
   const active = records.filter((record) => getStatus(record, now) === "active");
@@ -104,16 +131,64 @@ export function EspacePage() {
   const partners = new Set(authorized.map((record) => record.partnerName)).size;
   const renewal = enrolledAt ? new Date(new Date(enrolledAt).getTime() + 365 * 24 * 3_600_000) : null;
 
-  function end(record: ConnectionRecord) {
-    if (record.example) return;
+  /**
+   * Mettre fin à une connexion de cet onglet révoque son jeton côté serveur
+   * (c'est la session en cours) ; une connexion plus ancienne a déjà été
+   * révoquée à l'ouverture de la suivante, ou expire seule.
+   */
+  async function end(record: ConnectionRecord) {
+    if (record.example || busy) return;
+    if (getStatus(record, Date.now()) === "active") {
+      await logout();
+      return;
+    }
     endConnection(record.id);
     setVersion((value) => value + 1);
   }
 
-  function logout() {
+  async function logout() {
+    if (busy) return;
+    setBusy(true);
+    const revoked = await endCurrentSession();
+    endAllConnections(session!.userId);
+    if (!revoked) {
+      setNotice({
+        level: "warn",
+        text: "Déconnecté de cet appareil, mais le serveur n’a pas pu être joint : le jeton expirera seul dans moins d’une heure.",
+      });
+      window.setTimeout(() => window.location.assign("index.html"), 4000);
+      return;
+    }
+    window.location.assign("index.html");
+  }
+
+  /** Droit à l'effacement : révocation sur le réseau, données serveur, puis coffre local. */
+  async function removeAccount() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteAccount(session!.token);
+    } catch (error) {
+      setNotice({
+        level: "error",
+        text: error instanceof Error ? error.message : "La suppression du compte a échoué. Aucune donnée n’a été effacée.",
+      });
+      setBusy(false);
+      return;
+    }
+    // Le compte n'existe plus côté serveur : effacer le visage chiffré, l'historique et la session.
+    let localError = false;
+    try {
+      await deleteRecord(session!.userId);
+    } catch {
+      localError = true;
+    }
     endAllConnections(session!.userId);
     clearSession();
-    window.location.assign("index.html");
+    setDeleted(localError ? "local-error" : "ok");
+    setBusy(false);
+    window.scrollTo({ top: 0 });
   }
 
   return (
@@ -131,12 +206,15 @@ export function EspacePage() {
               <strong>Session active</strong>
               <span>Expire dans {formatRemaining(session.expiresAt - now)}</span>
             </div>
-            <button className="button button-outline button-small" type="button" onClick={logout}>Se déconnecter</button>
+            <button className="button button-outline button-small" type="button" disabled={busy} onClick={() => void logout()}>Se déconnecter</button>
           </div>
         </div>
       </section>
 
       <div className="container espace-body">
+        {notice && !confirmDelete && (
+          <p className={`callout callout--${notice.level}`} role="alert">{notice.text}</p>
+        )}
         {isExample && (
           <p className="callout callout--info">
             Aucune connexion à un site partenaire n’est encore enregistrée sur cet appareil. Les lignes marquées « Exemple » illustrent ce que vous verrez ensuite.
@@ -191,9 +269,9 @@ export function EspacePage() {
                       <button
                         className="button button-secondary button-small"
                         type="button"
-                        disabled={record.example}
+                        disabled={record.example || busy}
                         title={record.example ? "Action indisponible sur un exemple" : undefined}
-                        onClick={() => end(record)}
+                        onClick={() => void end(record)}
                       >
                         Mettre fin
                       </button>
@@ -252,6 +330,35 @@ export function EspacePage() {
               </tbody>
             </table>
           </div>
+        </section>
+
+        <section className="espace-section espace-danger" aria-labelledby="delete-title">
+          <div className="espace-section__head">
+            <h2 id="delete-title">Supprimer mon compte</h2>
+            <p>
+              Votre identité est révoquée sur le réseau FaceIN, vos données sont effacées du serveur, et le
+              modèle facial chiffré est supprimé de cet appareil. Cette action est définitive.
+            </p>
+          </div>
+          {!confirmDelete ? (
+            <button className="button button-danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
+              Supprimer mon compte
+            </button>
+          ) : (
+            <div className="callout callout--error espace-danger__confirm" role="alertdialog" aria-labelledby="delete-confirm-title">
+              <strong id="delete-confirm-title">Supprimer définitivement le compte « {session.userId} » ?</strong>
+              <p>Vous ne pourrez plus vous connecter avec ce pseudo, ni sur FaceIN, ni sur les sites partenaires.</p>
+              {notice && <p role="alert"><b>Échec :</b> {notice.text}</p>}
+              <div className="button-row">
+                <button className="button button-danger" type="button" disabled={busy} onClick={() => void removeAccount()}>
+                  {busy ? "Suppression…" : "Oui, supprimer définitivement"}
+                </button>
+                <button className="button button-outline" type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setNotice(null); }}>
+                  Annuler
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -45,12 +45,28 @@ class TestRetention(unittest.TestCase):
         bilan = retention.purger_donnees_expirees(self.store)
 
         self.assertEqual(
-            bilan, {"evenements_authentification": 1, "nonces": 1, "tokens_revoques": 1}
+            bilan,
+            {
+                "evenements_authentification": 1,
+                "nonces": 1,
+                "tokens_revoques": 1,
+                "messages_contact": 0,
+            },
         )
         self.assertEqual(
             [e["user_id"] for e in self.store.list_authentication_events()], ["recent"]
         )
         self.assertTrue(self.store.is_jti_revoked("jti-valide"))
+
+    def test_messages_contact_purges_apres_la_duree(self):
+        ancien = self.store.save_contact_message("Ancien", "a@example.test", "Message de test ancien.")
+        self.store.save_contact_message("Recent", "r@example.test", "Message de test récent.")
+        self.store.messages_contact[0]["recu_le"] = datetime.now(timezone.utc) - timedelta(days=400)
+        bilan = retention.purger_donnees_expirees(self.store)
+        self.assertEqual(bilan["messages_contact"], 1)
+        self.assertNotIn(ancien, [m["id"] for m in self.store.list_contact_messages()])
+        with patch.dict(os.environ, {"FACEIN_RETENTION_CONTACT_JOURS": "0"}):
+            self.assertEqual(retention.purger_donnees_expirees(self.store)["messages_contact"], 1)
 
     def test_duree_configurable(self):
         self._evenement(10, "recent")

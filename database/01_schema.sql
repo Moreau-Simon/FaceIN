@@ -211,6 +211,21 @@ CREATE TABLE IF NOT EXISTS partenaires (
 -- gèrent par l'API admin (/api/admin/partners).
 
 -- ------------------------------------------------------------
+-- Formulaire de contact du site : messages lus par l'équipe dans le
+-- backoffice, supprimés par la purge de rétention (365 jours par défaut).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS messages_contact (
+    id      BIGSERIAL PRIMARY KEY,
+    nom     VARCHAR(100) NOT NULL,
+    email   VARCHAR(254) NOT NULL,
+    message TEXT NOT NULL CHECK (char_length(message) BETWEEN 1 AND 5000),
+    recu_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+    lu      BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS idx_messages_contact_recu_le
+    ON messages_contact(recu_le);
+
+-- ------------------------------------------------------------
 -- BLOC M : Migrations Versionnées du Schéma
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -271,4 +286,9 @@ ON CONFLICT (version) DO NOTHING;
 -- feuilles positif ou nul.
 INSERT INTO schema_migrations (version, description)
 VALUES ('011_racines_merkle_contraintes', 'Racine de Merkle en hexadécimal minuscule ; nombre de feuilles positif ou nul')
+ON CONFLICT (version) DO NOTHING;
+
+-- Messages du formulaire de contact du site.
+INSERT INTO schema_migrations (version, description)
+VALUES ('012_messages_contact', 'Messages du formulaire de contact, lus dans le backoffice')
 ON CONFLICT (version) DO NOTHING;
