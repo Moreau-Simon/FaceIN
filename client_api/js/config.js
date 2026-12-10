@@ -5,7 +5,7 @@
 const CONFIG = {
   // Version du client : elle est journalisée au démarrage pour distinguer
   // une ancienne copie mise en cache d'une version à jour (Safari notamment).
-  BUILD: "2026.12.05-04",
+  BUILD: "2026.12.11-01",
 
   // Version du texte de consentement de l'inscription (case « J'accepte… »).
   // À changer avec ce texte ; doit rester connue de l'API (models.py).
