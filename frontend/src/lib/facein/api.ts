@@ -173,3 +173,37 @@ export function authenticate(
     }),
   });
 }
+
+/**
+ * Droit à l'effacement : révoque l'engagement sur les nœuds puis supprime les
+ * données serveur du compte du jeton. Le coffre local est effacé par l'appelant.
+ */
+export function deleteAccount(token: string, signal?: AbortSignal) {
+  return request<{ success: boolean; message: string }>("/compte", {
+    method: "DELETE",
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Déconnexion : le jeton est révoqué côté serveur, même avant son expiration. */
+export function endSession(token: string, signal?: AbortSignal) {
+  return request<{ success: boolean; message: string }>("/session/fin", {
+    method: "POST",
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Formulaire de contact : le message est lu par l'équipe dans le backoffice. */
+export function sendContactMessage(
+  message: { nom: string; email: string; message: string; site_web: string },
+  signal?: AbortSignal,
+) {
+  return request<{ success: boolean; message: string }>("/contact", {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(message),
+  });
+}

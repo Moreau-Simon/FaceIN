@@ -162,6 +162,7 @@ nom exact de sa version.
 | `009_roles_proprietaire_application` | rôle propriétaire `facein_owner` ; `facein_app` limité aux données |
 | `010_consentements_tables_inutilisees` | consentement horodaté ; suppression des tables jamais utilisées |
 | `011_racines_merkle_contraintes` | racine de Merkle en hexadécimal minuscule ; nombre de feuilles positif ou nul |
+| `012_messages_contact` | messages du formulaire de contact du site |
 
 ### Mettre à jour un volume existant
 

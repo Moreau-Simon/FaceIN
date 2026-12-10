@@ -1239,6 +1239,18 @@ class TestStrictValidationAndSecurity(unittest.TestCase):
         self.assertTrue(res.quorum_atteint)
         self.assertGreaterEqual(res.noeuds_configures, 3)
 
+    def test_statut_public_sans_detail(self):
+        with patch(
+            "api.main.verifier_sante_noeuds",
+            return_value={"noeuds_configures": 3, "noeuds_disponibles": 1, "quorum_atteint": False},
+        ):
+            self.assertEqual(api_main.statut_public(), {"statut": "degrade"})
+        with patch(
+            "api.main.verifier_sante_noeuds",
+            return_value={"noeuds_configures": 3, "noeuds_disponibles": 3, "quorum_atteint": True},
+        ):
+            self.assertEqual(api_main.statut_public(), {"statut": "en_ligne"})
+
     def test_health_check_endpoint_degraded_when_store_down(self):
         mock_broken_store = Mock()
         mock_broken_store.ping.return_value = False

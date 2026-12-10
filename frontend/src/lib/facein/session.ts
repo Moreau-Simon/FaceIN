@@ -1,10 +1,25 @@
+import { endSession } from "./api";
+
 export type ClientSession = {
   userId: string;
   token: string;
   expiresAt: number;
 };
 
+/*
+ * Jeton de session conservé dans sessionStorage : propre à l'onglet et effacé à
+ * sa fermeture (au lieu de localStorage, qui le gardait jusqu'à expiration et
+ * le partageait entre onglets). Il expire de toute façon au bout d'une heure
+ * et il est révoqué côté serveur à la déconnexion (POST /api/session/fin).
+ */
 const SESSION_KEY = "facein.client-session";
+
+// Les versions précédentes le gardaient dans localStorage : on l'efface.
+try {
+  window.localStorage.removeItem(SESSION_KEY);
+} catch {
+  // Stockage indisponible : rien à nettoyer.
+}
 
 function tokenExpiry(token: string): number {
   const payload = token.split(".")[1];
@@ -24,7 +39,7 @@ export function createSession(userId: string, token: string): ClientSession {
   const session: ClientSession = { userId: userId.trim(), token, expiresAt: tokenExpiry(token) };
   if (session.expiresAt <= Date.now()) throw new Error("Le jeton de session reçu est déjà expiré.");
   try {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
     throw new Error("Impossible de conserver la session sur cet appareil.");
   }
@@ -34,7 +49,7 @@ export function createSession(userId: string, token: string): ClientSession {
 export function getSession(): ClientSession | null {
   let stored: string | null;
   try {
-    stored = window.localStorage.getItem(SESSION_KEY);
+    stored = window.sessionStorage.getItem(SESSION_KEY);
   } catch {
     throw new Error("Impossible de lire la session sur cet appareil.");
   }
@@ -61,8 +76,26 @@ export function getSession(): ClientSession | null {
 
 export function clearSession(): void {
   try {
-    window.localStorage.removeItem(SESSION_KEY);
+    window.sessionStorage.removeItem(SESSION_KEY);
   } catch {
     throw new Error("Impossible d’effacer la session de cet appareil.");
   }
+}
+
+/**
+ * Termine la session : révocation du jeton par le serveur, puis effacement
+ * local. Renvoie false si le serveur n'a pas pu être joint (le jeton expirera
+ * alors seul, au plus tard une heure après la connexion).
+ */
+export async function endCurrentSession(): Promise<boolean> {
+  const session = getSession();
+  if (!session) return true;
+  let revoked = true;
+  try {
+    await endSession(session.token);
+  } catch {
+    revoked = false;
+  }
+  clearSession();
+  return revoked;
 }

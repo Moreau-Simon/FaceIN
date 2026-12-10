@@ -27,6 +27,7 @@ try:
     from routes.admin import router as admin_router  # noqa: E402
     from routes.account import router as account_router  # noqa: E402
     from routes.authenticate import router as authenticate_router  # noqa: E402
+    from routes.contact import router as contact_router  # noqa: E402
     from routes.merkle import router as merkle_router  # noqa: E402
     from routes.nonce import router as nonce_router  # noqa: E402
     from routes.partenaires import router as partenaires_router  # noqa: E402
@@ -50,6 +51,7 @@ except ImportError:
     from api.routes.admin import router as admin_router  # noqa: E402
     from api.routes.account import router as account_router  # noqa: E402
     from api.routes.authenticate import router as authenticate_router  # noqa: E402
+    from api.routes.contact import router as contact_router  # noqa: E402
     from api.routes.merkle import router as merkle_router  # noqa: E402
     from api.routes.nonce import router as nonce_router  # noqa: E402
     from api.routes.partenaires import router as partenaires_router  # noqa: E402
@@ -286,6 +288,7 @@ app.include_router(account_router, prefix="/api", tags=["Compte"])
 app.include_router(revoke_router, prefix="/api", tags=["Révocation"])
 app.include_router(merkle_router, prefix="/api", tags=["Merkle"])
 app.include_router(partenaires_router, prefix="/api", tags=["Sites partenaires"])
+app.include_router(contact_router, prefix="/api", tags=["Contact"])
 
 
 @app.get("/api/health/live", tags=["Statut"])
@@ -349,6 +352,18 @@ def health_check():
         noeuds_disponibles=noeuds_dispos,
         quorum_atteint=quorum_ok,
     )
+
+
+@app.get("/api/health/statut", tags=["Statut"])
+def statut_public() -> dict:
+    """
+    Statut global seul, servi au public par NGINX à la place de /api/health.
+
+    Le détail (stockage, nœuds disponibles, quorum, simulation ZKP) aide un
+    attaquant à choisir son moment : il reste réservé à la supervision, qui
+    interroge chaque instance directement sur le réseau interne.
+    """
+    return {"statut": health_check().statut}
 
 
 # Pages statiques du backoffice (servies via NGINX sur /backoffice/). La démo

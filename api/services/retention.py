@@ -7,7 +7,9 @@ Purge périodique, lancée par l'API au démarrage (voir main.py) :
   après FACEIN_RETENTION_EVENEMENTS_JOURS jours (90 par défaut) ;
 - métadonnées de nonces expirées (empreinte SHA-256 du nonce) ;
 - jetons révoqués dont l'expiration est passée (le jeton serait refusé de
-  toute façon).
+  toute façon) ;
+- messages du formulaire de contact : supprimés après
+  FACEIN_RETENTION_CONTACT_JOURS jours (365 par défaut).
 
 La purge tourne toutes les FACEIN_PURGE_INTERVALLE_SECONDES secondes (3600
 par défaut ; 0 la désactive). Chaque instance de l'API la lance : les
@@ -29,6 +31,7 @@ except ImportError:
 logger = logging.getLogger("facein.retention")
 
 RETENTION_EVENEMENTS_JOURS_DEFAUT = 90
+RETENTION_CONTACT_JOURS_DEFAUT = 365
 INTERVALLE_PURGE_SECONDES_DEFAUT = 3600
 
 
@@ -47,6 +50,10 @@ def retention_evenements_jours() -> float:
     return _nombre_env("FACEIN_RETENTION_EVENEMENTS_JOURS", RETENTION_EVENEMENTS_JOURS_DEFAUT)
 
 
+def retention_contact_jours() -> float:
+    return _nombre_env("FACEIN_RETENTION_CONTACT_JOURS", RETENTION_CONTACT_JOURS_DEFAUT)
+
+
 def intervalle_purge_secondes() -> float:
     return _nombre_env("FACEIN_PURGE_INTERVALLE_SECONDES", INTERVALLE_PURGE_SECONDES_DEFAUT)
 
@@ -60,6 +67,9 @@ def purger_donnees_expirees(store: Any = None, maintenant: Optional[datetime] = 
         "evenements_authentification": st.purge_authentication_events(limite_evenements),
         "nonces": st.purge_expired_nonces(instant.timestamp()),
         "tokens_revoques": st.purge_expired_revoked_tokens(instant.timestamp()),
+        "messages_contact": st.purge_contact_messages(
+            instant - timedelta(days=retention_contact_jours())
+        ),
     }
     if any(bilan.values()):
         logger.info("Purge de rétention : %s", bilan)

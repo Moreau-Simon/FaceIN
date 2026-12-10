@@ -16,6 +16,10 @@ Ordre des opérations :
 
 Le vecteur facial de référence n'a jamais quitté l'appareil : c'est le client
 qui l'efface de son IndexedDB après la réponse.
+
+POST /api/session/fin (même en-tête) : déconnexion. Le jeton présenté est
+révoqué côté serveur, il ne peut plus ouvrir de session ni être vérifié par un
+partenaire, même avant son expiration.
 """
 
 import logging
@@ -122,3 +126,22 @@ def supprimer_compte(request: Request) -> DeleteAccountResponse:
         success=True,
         message="Compte et données associées supprimés.",
     )
+
+
+@router.post(
+    "/session/fin",
+    status_code=status.HTTP_200_OK,
+    summary="Fin de session (révocation du jeton)",
+    description="Révoque le jeton présenté : il est refusé par l'API et les partenaires jusqu'à son expiration.",
+)
+def terminer_session(request: Request) -> dict:
+    enforce_rate_limit(request, endpoint_name="session_fin", default_max_requests=20)
+
+    jeton = _extraire_jeton(request.headers.get("Authorization"))
+    payload = verify_token(jeton)
+    if not payload or not str(payload.get("sub") or "").strip():
+        raise NON_AUTHENTIFIE
+
+    revoquer_token(jeton)
+    logger.info("[%s] Session terminée (jeton révoqué).", payload.get("sub"))
+    return {"success": True, "message": "Session terminée."}

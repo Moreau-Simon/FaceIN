@@ -8,7 +8,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 try:
-    from models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
+    from models import (
+        ContactMessage,
+        ContactMessageListResponse,
+        PartnerInfo,
+        PartnerListResponse,
+        PartnerUpsertRequest,
+    )
     from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from services.rate_limiter import enforce_rate_limit
@@ -21,7 +27,13 @@ try:
         save_partenaire,
     )
 except ImportError:
-    from api.models import PartnerInfo, PartnerListResponse, PartnerUpsertRequest
+    from api.models import (
+        ContactMessage,
+        ContactMessageListResponse,
+        PartnerInfo,
+        PartnerListResponse,
+        PartnerUpsertRequest,
+    )
     from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import etat_noeuds_backoffice, propagate_revocation_to_nodes
     from api.services.rate_limiter import enforce_rate_limit
@@ -264,3 +276,33 @@ def supprimer_partenaire(identifiant: str, hard: bool = Query(False)) -> dict:
         partenaire["identifiant"], partenaire["nom"], partenaire["origines"], actif=False
     )
     return {"identifiant": partenaire["identifiant"], "supprime": False, "actif": False}
+
+
+# ---------------------------------------------------------------------------
+# Messages du formulaire de contact (table messages_contact)
+# ---------------------------------------------------------------------------
+@router.get(
+    "/contact",
+    response_model=ContactMessageListResponse,
+    summary="Lister les messages du formulaire de contact",
+)
+def lister_messages_contact(limit: int = Query(200, ge=1, le=1000)) -> ContactMessageListResponse:
+    messages = get_store().list_contact_messages(limit)
+    return ContactMessageListResponse(
+        messages=[ContactMessage(**m) for m in messages],
+        non_lus=sum(1 for m in messages if not m["lu"]),
+    )
+
+
+@router.post("/contact/{message_id}/lu", summary="Marquer un message comme lu ou non lu")
+def marquer_message_contact(message_id: int, lu: bool = Query(True)) -> dict:
+    if not get_store().mark_contact_message_read(message_id, lu):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message introuvable.")
+    return {"id": message_id, "lu": lu}
+
+
+@router.delete("/contact/{message_id}", summary="Supprimer un message de contact")
+def supprimer_message_contact(message_id: int) -> dict:
+    if not get_store().delete_contact_message(message_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message introuvable.")
+    return {"id": message_id, "supprime": True}

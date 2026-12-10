@@ -5,9 +5,9 @@ import { pageFiles } from "../../app/navigation";
 import { RibbonArtwork } from "../../components/visuals/Artwork";
 import { FaceScanner, type MeshFrameRef, type ScannerState } from "../../components/auth/FaceScanner";
 import { closeCamera, describeCameraError, loadFaceModels, openCamera } from "../../lib/facein/camera";
-import { FACEIN_SPACE, getPartnerContext, recordConnection } from "../../lib/facein/connections";
+import { FACEIN_SPACE, endAllConnections, getPartnerContext, recordConnection } from "../../lib/facein/connections";
 import { authenticateFlow, registerFlow, validateEmail, validateUserId, type FlowStep } from "../../lib/facein/flows";
-import { createSession } from "../../lib/facein/session";
+import { createSession, endCurrentSession, getSession } from "../../lib/facein/session";
 import { warmUpZkp } from "../../lib/facein/zkp";
 
 type Mode = "register" | "login";
@@ -218,6 +218,12 @@ export function ConnectionPage() {
       }
 
       const token = await authenticateFlow(id, video, handlers, consent);
+      // Une seule session par onglet : la précédente est révoquée côté serveur.
+      const previous = getSession();
+      if (previous) {
+        await endCurrentSession();
+        endAllConnections(previous.userId);
+      }
       const session = createSession(id, token);
       recordConnection({
         userId: id,
@@ -437,7 +443,7 @@ export function ConnectionPage() {
                 )}
                 {mode === "login" && (
                   <p className="auth-form__switch">
-                    Appareil perdu ? <button type="button" className="text-button" onClick={() => setNotice("La révocation à distance n’est pas encore disponible. Contactez l’équipe FaceIN pour désactiver votre identité.")}>Révoquer mon identité</button>
+                    Appareil perdu ? <button type="button" className="text-button" onClick={() => setNotice("Connectez-vous, puis choisissez « Supprimer mon compte » dans votre espace : votre identité est révoquée sur le réseau et effacée de cet appareil. Si l’appareil d’inscription est perdu, contactez l’équipe FaceIN (voir les mentions légales).")}>Supprimer mon identité</button>
                   </p>
                 )}
                 <details className="tech-log">

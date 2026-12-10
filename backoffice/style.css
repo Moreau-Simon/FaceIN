@@ -823,6 +823,26 @@
     background: var(--violet-soft);
   }
 
+  .nav-count {
+    display: inline-grid;
+    min-width: 18px;
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 999px;
+    color: #fff;
+    background: var(--violet);
+    font-size: .7rem;
+    line-height: 18px;
+    place-items: center;
+  }
+
+  .message-unread td { background: var(--violet-soft); }
+  .message-unread .user-cell { font-weight: 600; }
+  .message-mail { color: var(--violet); font-weight: 400; word-break: break-all; }
+  .message-text { min-width: 260px; max-width: 560px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .message-actions { white-space: nowrap; }
+  .message-actions > * + * { margin-left: 6px; }
+
   .empty-row td {
     padding: 28px 12px;
     color: var(--muted);
@@ -904,9 +924,8 @@
   @media (max-width: 1080px) {
     .analytics-grid { grid-template-columns: minmax(0, 1fr); }
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
 
-  @media (max-width: 820px) {
+    /* Cinq onglets : la navigation passe sous le logo et l'état de l'API. */
     .site-header__inner {
       flex-wrap: wrap;
       padding-block: 12px;
@@ -917,7 +936,9 @@
       width: 100%;
       overflow-x: auto;
     }
+  }
 
+  @media (max-width: 820px) {
     .admin-hero { padding-block: 32px 24px; }
   }
 

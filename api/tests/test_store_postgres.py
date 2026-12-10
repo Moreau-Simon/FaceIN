@@ -404,6 +404,20 @@ class TestStorePostgresIntegration(unittest.TestCase):
         self.pg.save_nonce("pg_nonce_exp", "pg_frank", time.time() - 1.0)
         self.assertFalse(self.pg.consume_nonce("pg_nonce_exp", "pg_frank"))
 
+    def test_postgres_messages_contact(self):
+        premier = self.pg.save_contact_message("Premier", "p@example.test", "Premier message de test.")
+        second = self.pg.save_contact_message("Second", "s@example.test", "Second message de test.")
+        self.assertEqual([m["id"] for m in self.pg.list_contact_messages()], [second, premier])
+        self.assertEqual(self.pg.count_contact_messages(), 2)
+        self.assertTrue(self.pg.mark_contact_message_read(premier))
+        self.assertTrue(next(m for m in self.pg.list_contact_messages() if m["id"] == premier)["lu"])
+        self.assertTrue(self.pg.delete_contact_message(premier))
+        self.assertFalse(self.pg.delete_contact_message(premier))
+        self.assertFalse(self.pg.mark_contact_message_read(premier))
+        futur = datetime.now(timezone.utc) + timedelta(days=1)
+        self.assertEqual(self.pg.purge_contact_messages(futur), 1)
+        self.assertEqual(self.pg.count_contact_messages(), 0)
+
     def test_postgres_persistance_apres_redemarrage_du_pool(self):
         self.pg.save_engagement("pg_gina", "777")
         self.pg.save_revoked_jti("pg-jti-persist", time.time() + 120.0)

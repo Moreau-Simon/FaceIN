@@ -44,7 +44,7 @@ export const footerGroups = [
       ["SDK JavaScript (à venir)", pageUrl(pageFiles.integration, "script")],
       ["Module Python (à venir)", pageUrl(pageFiles.integration, "verify-token")],
       ["Démo site partenaire", pageUrl(pageFiles.demo, "partenaire")],
-      ["Espace connexion (démo)", pageUrl(pageFiles.connection)],
+      ["Espace connexion", pageUrl(pageFiles.connection)],
     ],
   },
   {

@@ -27,7 +27,7 @@ export function SiteFooter() {
       <div className="site-footer__bottom container">
         <small>© 2026 FaceIN, projet SAE 5</small>
         <p>
-          Les tarifs et informations légales présentés restent à confirmer.
+          Les tarifs présentés restent indicatifs.
         </p>
         <span>FaceIN</span>
       </div>

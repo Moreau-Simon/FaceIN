@@ -65,7 +65,9 @@ elle ne reçoit ni l’image du visage ni le vecteur 128D.
   vérifient une passkey, avec un JWT FaceIN requis.
 - `DELETE /api/compte` exige le JWT, révoque l’engagement sur le réseau puis supprime
   les données serveur.
-- `GET /api/health` rapporte l’état du stockage, du vérificateur ZKP et du quorum.
+- `GET /api/health` rapporte l’état du stockage, du vérificateur ZKP et du quorum
+  (sur le réseau interne). Via NGINX, le public ne reçoit que `{"statut": ...}`
+  (`/api/health/statut`).
 
 Le backend ne gère actuellement **ni mot de passe ni récupération de compte par e-mail**.
 L’e-mail est stocké comme donnée de compte, mais la connexion utilise encore l’association
