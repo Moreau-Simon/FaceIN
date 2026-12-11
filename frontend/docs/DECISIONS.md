@@ -2,6 +2,12 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Maillage du visage : traits noirs et épais sur /connexion
+
+- Cause : intégrée au site, la feuille du client déclare ses variables (`--mesh-*`) sur le conteneur de la carte (`:root` devient `:scope`). `client_api/js/face-overlay.js` les lisait sur `<html>`, où elles sont vides. Le canvas gardait donc son noir opaque par défaut, et le halo prévu presque transparent (environ 4 à 10 px de large) devenait un trait noir épais. Dans la fenêtre /popup/ seule, le problème n'apparaissait pas.
+- Correctif : couleurs lues sur le canvas lui-même, avec une couleur de secours si une variable manque. Traits affinés : épaisseur de base 0,9 au lieu de 1,35, halo ×2,4 au lieu de ×3,2, points de rayon 1,3 au lieu de 1,7. Version du script portée à `v=20261211-1` contre le cache.
+- Vérifié sur /connexion : variables trouvées sur le canvas, et aucun pixel noir sur un maillage de test.
+
 ## [2026-12-11] Widgets : deux bugs responsive corrigés
 
 - Widget partenaire seul sur sa ligne (621 à 1024 px) : la zone faisait 330 px de haut, trop peu pour le portable agrandi, qui remontait de 34 px sur le titre. Elle fait maintenant 440 px minimum.
