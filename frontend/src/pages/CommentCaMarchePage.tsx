@@ -12,7 +12,7 @@ const steps: HowStep[] = [
   { title: "Créer un compte FaceIN", status: "sur votre appareil", description: "Votre visage est filmé et analysé dans votre navigateur, avec quelques gestes simples pour vérifier que vous n’êtes pas une photo. FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage ; le reste demeure sur votre appareil, protégé par son déverrouillage (Windows Hello, Face ID…)." },
   { title: "Changer d’appareil", status: "désactiver puis recréer", description: "Votre identité est liée à votre appareil. Sur un nouvel appareil, vous désactivez l’ancien compte et en créez un nouveau en quelques secondes." },
   { title: "Prouver que c’est vous", status: "sans montrer votre visage", description: "Quand un site vous demande de vous connecter, votre appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Elle ne contient rien de votre visage." },
-  { title: "Faire vérifier par plusieurs serveurs", status: "accord de 2 sur 3", description: "La preuve est vérifiée par trois serveurs indépendants. La connexion n’est acceptée que si au moins deux d’entre eux sont d’accord." },
+  { title: "Faire vérifier par plusieurs nœuds", status: "accord de 2 sur 3", description: "La preuve est vérifiée par trois nœuds indépendants, des serveurs vérificateurs gérés séparément. La connexion n’est acceptée que si au moins deux d’entre eux sont d’accord." },
   { title: "Donner la réponse au site", status: "confirmation signée", description: "Si la preuve est acceptée, le site reçoit une confirmation signée, valable pour lui seul et pour un temps limité. Il la vérifie avant de vous ouvrir l’accès." },
 ];
 
@@ -39,8 +39,8 @@ const questions = [
     answer: "Grâce à une méthode mathématique qui permet de prouver qu’une chose est vraie sans révéler l’information elle-même, un peu comme prouver qu’on connaît le code d’un cadenas en l’ouvrant devant quelqu’un, sans lui dire le code. Votre appareil prouve ainsi que c’est bien le même visage qu’à l’inscription, sans jamais le transmettre.",
   },
   {
-    question: "Que se passe-t-il si un serveur tombe en panne ?",
-    answer: "Chaque connexion est vérifiée par trois serveurs indépendants et acceptée dès que deux d’entre eux sont d’accord : un serveur en panne ne bloque pas les connexions. À son retour, il se remet automatiquement à jour avec les autres.",
+    question: "Que se passe-t-il si un nœud tombe en panne ?",
+    answer: "Chaque connexion est vérifiée par trois nœuds indépendants et acceptée dès que deux d’entre eux sont d’accord : un nœud en panne ne bloque pas les connexions. À son retour, il se remet automatiquement à jour avec les autres.",
   },
   {
     question: "Que garde FaceIN sur mes connexions ?",
@@ -78,7 +78,7 @@ export function CommentCaMarchePage() {
           <div className="journey-track">
             <div><span>Votre visage</span><strong>Reste sur l’appareil</strong></div>
             <i aria-hidden="true" />
-            <div><span>La preuve</span><strong>Envoyée aux serveurs</strong></div>
+            <div><span>La preuve</span><strong>Envoyée aux nœuds</strong></div>
             <i aria-hidden="true" />
             <div><span>La réponse</span><strong>Confirmation signée au site</strong></div>
           </div>
@@ -96,11 +96,11 @@ export function CommentCaMarchePage() {
           <Reveal className="actor-card actor-card--server" delay={0.08}>
             <span className="actor-icon" aria-hidden="true"><FlowIcon name="data" /></span>
             <h3>Premier serveur FaceIN</h3>
-            <ul><li>Reçoit la demande</li><li>La rend valable une seule fois</li><li>Consulte les autres serveurs</li></ul>
+            <ul><li>Reçoit la demande</li><li>La rend valable une seule fois</li><li>Consulte les nœuds de vérification</li></ul>
           </Reveal>
           <Reveal className="actor-card actor-card--nodes" delay={0.16}>
             <span className="actor-icon" aria-hidden="true"><FlowIcon name="node" /></span>
-            <h3>Autres serveurs FaceIN</h3>
+            <h3>Nœuds de vérification FaceIN</h3>
             <ul><li>Vérifient la preuve</li><li>Donnent leur avis</li><li>Accord de 2 sur 3</li></ul>
           </Reveal>
           <Reveal className="actor-card actor-card--partner" delay={0.24}>
@@ -131,9 +131,9 @@ export function CommentCaMarchePage() {
           <div>
             <p className="lead-label">Appareil perdu</p>
             <h2>Votre compte est désactivé partout.</h2>
-            <p>Après la perte d’un appareil, la désactivation est envoyée à tous les serveurs et n’est validée qu’une fois confirmée par la majorité. Un serveur absent la reçoit dès son retour.</p>
+            <p>Après la perte d’un appareil, la désactivation est envoyée à tous les nœuds et n’est validée qu’une fois confirmée par la majorité. Un nœud absent la reçoit dès son retour.</p>
           </div>
-          <div className="renewal-timelines"><div><strong>2 sur 3</strong><span>serveurs pour valider la désactivation</span></div><div><strong>Auto</strong><span>mise à jour des serveurs en retard</span></div></div>
+          <div className="renewal-timelines"><div><strong>2 sur 3</strong><span>nœuds pour valider la désactivation</span></div><div><strong>Auto</strong><span>mise à jour des nœuds en retard</span></div></div>
         </div>
       </section>
 

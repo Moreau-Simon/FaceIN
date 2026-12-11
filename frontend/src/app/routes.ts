@@ -24,19 +24,19 @@ export type Route = {
 };
 
 export const routes: readonly Route[] = [
-  { fileName: pageFiles.home, title: "FaceIN — Se connecter avec son visage, sans jamais l’envoyer", component: HomePage },
-  { fileName: pageFiles.connection, title: "Connexion — FaceIN", component: ConnectionPage, variant: "auth" },
-  { fileName: pageFiles.signup, title: "Inscription — FaceIN", component: ConnectionPage, variant: "auth" },
+  { fileName: pageFiles.home, title: "FaceIN - Accueil", component: HomePage },
+  { fileName: pageFiles.connection, title: "Connexion - FaceIN", component: ConnectionPage, variant: "auth" },
+  { fileName: pageFiles.signup, title: "Inscription - FaceIN", component: ConnectionPage, variant: "auth" },
   { fileName: pageFiles.demo, title: "Démonstration de FaceIN", component: DemoPage },
-  { fileName: pageFiles.espace, title: "Mon espace — FaceIN", component: EspacePage },
-  { fileName: pageFiles.howItWorks, title: "Fonctionnement — FaceIN", component: CommentCaMarchePage },
-  { fileName: pageFiles.integration, title: "Guide d’intégration — FaceIN", component: IntegrationPage },
-  { fileName: pageFiles.pricing, title: "Offres — FaceIN", component: PricingPage },
-  { fileName: pageFiles.contact, title: "Contact — FaceIN", component: ContactPage },
+  { fileName: pageFiles.espace, title: "Mon espace - FaceIN", component: EspacePage },
+  { fileName: pageFiles.howItWorks, title: "Fonctionnement - FaceIN", component: CommentCaMarchePage },
+  { fileName: pageFiles.integration, title: "Guide d’intégration - FaceIN", component: IntegrationPage },
+  { fileName: pageFiles.pricing, title: "Offres - FaceIN", component: PricingPage },
+  { fileName: pageFiles.contact, title: "Contact - FaceIN", component: ContactPage },
   { fileName: pageFiles.about, title: "À propos de FaceIN", component: AboutPage },
-  { fileName: pageFiles.privacy, title: "Confidentialité — FaceIN", component: PrivacyPage },
-  { fileName: pageFiles.terms, title: "Conditions générales — FaceIN", component: TermsPage },
-  { fileName: pageFiles.legalNotice, title: "Mentions légales — FaceIN", component: LegalNoticePage },
+  { fileName: pageFiles.privacy, title: "Confidentialité - FaceIN", component: PrivacyPage },
+  { fileName: pageFiles.terms, title: "Conditions générales - FaceIN", component: TermsPage },
+  { fileName: pageFiles.legalNotice, title: "Mentions légales - FaceIN", component: LegalNoticePage },
 ];
 
 const fallbackRoute = routes[0];

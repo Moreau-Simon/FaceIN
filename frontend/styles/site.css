@@ -112,15 +112,8 @@
   .site-nav__links a { position: relative; padding: 8px 12px; border-radius: 999px; color: var(--ink); font-size: .92rem; font-weight: 500; transition: background .18s ease, color .18s ease; }
   .site-nav__links a:hover { background: rgb(10 37 64 / 5%); }
   .site-nav__links a[aria-current="page"] { color: var(--violet); }
-  /* Onglet mis en avant (Démonstration) : même rangée que les autres, en violet avec une pastille. */
-  /* Pas de fond (il ferait croire que c'est la page en cours) : seulement la couleur et la pastille. */
-  .site-nav__links a.site-nav__highlight { display: inline-flex; align-items: center; gap: 7px; color: var(--violet); font-weight: 600; }
-  /* Page en cours, pour tous les onglets : un trait sous le libellé. */
+  /* Page en cours : un trait sous le libellé. */
   .site-nav__links a[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--violet); }
-  .site-nav__dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .site-nav__dot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0; animation: nav-dot 2.4s ease-out infinite; }
-  @keyframes nav-dot { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .site-nav__dot::after { animation: none; } }
   .site-nav__actions { display: flex; align-items: center; gap: 6px; }
   .site-nav__actions .button-outline[aria-current="page"] { border-color: var(--violet); background: var(--violet-soft); }
   .nav-text-button { padding: 8px 14px; border-radius: 999px; color: var(--ink); font-size: .92rem; font-weight: 500; transition: background .18s ease; }
@@ -315,9 +308,6 @@
   .home-hero.grid-lines::before { background: none; border-right-color: transparent; }
   .home-hero__copy { max-width: 600px; }
   .home-hero h1 { font-size: clamp(2.3rem, 4.2vw, 3.5rem); }
-  .hero-kpis { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 28px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: rgb(255 255 255 / 80%); backdrop-filter: blur(6px); color: var(--slate); font-size: .86rem; }
-  .hero-kpis b { margin-left: 6px; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .hero-kpis i { width: 1px; height: 14px; background: var(--line); }
   .kpi-zero { color: var(--violet) !important; }
   .home-hero h1 { margin-top: 20px; margin-bottom: 32px; }
   /* Notes du hero : même largeur que le texte d'introduction, gris plus contrasté (≈ 7,5:1). */
@@ -329,10 +319,18 @@
   .section-lead h2 { font-size: clamp(1.6rem, 2.6vw, 2.2rem); }
 
   /* Widget 1 : site partenaire */
-  .widget--partner { background: linear-gradient(to bottom, #fff 62%, transparent 62%), linear-gradient(100deg, #ffd29c, #ff8ab4 55%, #b9a6ff); }
+  /* Haut du dégradé : --band-top (aligné sur le widget voisin par useAlignedBand), 62 % à défaut. */
+  .widget--partner { background: linear-gradient(to bottom, #fff var(--band-top, 62%), transparent var(--band-top, 62%)), linear-gradient(100deg, #ffd29c, #ff8ab4 55%, #b9a6ff); }
   .partner-visual { position: relative; height: 100%; min-height: 330px; padding: 28px 22px 0; }
   .laptop { position: absolute; bottom: 0; left: 22px; width: 58%; transition: transform .5s var(--ease); }
   .widget-card:hover .laptop { transform: translateY(-4px); }
+  /* Vignette : portable plus grand, glissé sous la fenêtre de vérification comme dans la vue agrandie. */
+  .widget--partner > .widget-card__body .laptop { width: 64%; }
+  /* Hauteur mini pour le portable agrandi quand la carte est seule sur sa ligne (621 à 1024 px). */
+  .widget--partner > .widget-card__body .partner-visual { min-height: 440px; }
+  .widget--partner > .widget-card__body .laptop__content { gap: 12px; padding: 34px 12px 40px; }
+  .widget--partner > .widget-card__body .scan-face { width: 118px; height: 118px; }
+  .widget--partner > .widget-card__body .laptop__content p { font-size: .82rem; }
   .laptop__screen { overflow: hidden; border: 8px solid #1b2a40; border-bottom: 0; border-radius: 12px 12px 0 0; background: #fff; }
   .laptop__bar { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .62rem; }
   .laptop__bar b { margin-right: auto; color: var(--ink); font-weight: 600; }
@@ -373,8 +371,11 @@
   .verify-popover__result.is-on { opacity: 1; transform: none; }
 
   /* Widget 2 : que garde le serveur ? */
-  .widget--security { background: linear-gradient(to bottom, #fff 55%, transparent 55%), linear-gradient(160deg, #ffc38a, #ff8a5c 60%, #ff6fa8); }
-  .security-visual { display: grid; gap: 12px; padding: 22px; }
+  /* Le dégradé suit le graphique : même marge (22 px) au-dessus, à gauche, à droite et en dessous. */
+  .widget--security { background: #fff; }
+  .security-visual { display: grid; gap: 12px; padding: 22px; isolation: isolate; }
+  .widget--security > .widget-card__body .chart-card { position: relative; }
+  .widget--security > .widget-card__body .chart-card::before { position: absolute; z-index: -1; inset: -22px; background: linear-gradient(160deg, #ffc38a, #ff8a5c 60%, #ff6fa8); content: ""; }
   .plan-card, .chart-card { padding: 14px; border-radius: 10px; background: #fff; box-shadow: var(--sh-md); cursor: default; }
   .plan-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px; padding: 3px; border-radius: 999px; background: #f1f4f8; }
   .plan-switch button { position: relative; min-height: 28px; border-radius: 999px; color: var(--slate); font-size: .74rem; font-weight: 500; }
@@ -769,6 +770,8 @@
     .developer-heading, .developer-demo, .contact-section, .closing-section { grid-template-columns: 1fr; }
   }
   @media (max-width: 860px) {
+    /* Widgets 3 à 5 sur une colonne : à deux colonnes, la carte « identité » est trop étroite (≈ 280 px) pour le téléphone et la carte FaceIN. */
+    .widget-grid--three { grid-template-columns: 1fr; }
     /* Le visage reste en fond du hero, derrière le texte, au lieu de descendre sous les boutons. Opacité de 0,42 :
        même sur le cœur d'un glyphe violet, le petit texte ardoise garde un contraste ≥ 4,8:1 (AA). */
     .home-hero__face { top: 0; right: 0; bottom: 0; width: 100%; opacity: .42; --ascii-face-size: .95; --ascii-face-y: .44; --ascii-face-right: .3; --ascii-face-cell: 6; --ascii-face-fallback-size: 9px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); }
@@ -793,11 +796,13 @@
     .home-hero__face { --ascii-face-cell: 6; }
     .container { width: calc(100% - 32px); }
     .widget-grid--three { grid-template-columns: 1fr; }
-    .partner-visual { min-height: 400px; }
-    .widget-dialog .partner-visual { min-height: 320px; }
-    /* Accueil : la pastille d'état passe sur deux lignes, sans séparateur orphelin. */
-    .hero-kpis { display: grid; gap: 2px; border-radius: 14px; }
-    .hero-kpis i { display: none; }
+    /* Widget partenaire : fenêtre au-dessus du portable (plus de superposition), le visage reste visible. */
+    .partner-visual, .widget-dialog .partner-visual { display: grid; min-height: 0; padding: 16px 14px 0; }
+    .partner-visual .verify-popover { position: relative; top: auto; right: auto; order: -1; justify-self: end; width: 88%; max-width: none; }
+    .partner-visual .laptop { position: relative; bottom: auto; left: auto; width: 92%; margin-top: -28px; }
+    .widget--partner > .widget-card__body .laptop__content { gap: 8px; padding: 14px 12px 18px; }
+    .widget--partner > .widget-card__body .scan-face { width: 84px; height: 84px; }
+    .widget--partner > .widget-card__body .laptop__content p { font-size: .72rem; }
     /* Connexion : badge au-dessus du texte des cartes, onglets sur une ligne. */
     .choice-card { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
     .auth-tabs { flex-wrap: nowrap; }
@@ -805,7 +810,7 @@
     /* Révocation : les deux encadrés pleine largeur, le titre ne se coupe plus. */
     .renewal-timelines div { flex: 1 1 100%; }
     .widget-dialog .size-bars { --bars-h: 64px; }
-    .laptop { width: 80%; }
+    .laptop { width: 84%; left: 14px; }
     .verify-popover { width: 64%; }
     .kpi-row, .closing-links, .developer-stats, .contact-form { grid-template-columns: 1fr; }
     .live-item { grid-template-columns: auto 1fr; }
@@ -928,7 +933,8 @@
   .demo-banner__ghost { border-color: rgb(255 255 255 / 28%); color: #fff; background: transparent; }
   .demo-banner__ghost:hover { border-color: #fff; background: rgb(255 255 255 / 8%); }
   /* Ruban décoratif sous le terminal (z-index 0), ancré à droite. */
-  .demo-banner__art { position: absolute; z-index: 0; top: 0; right: 0; width: min(560px, 58%); height: auto; opacity: .9; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 92%); mask-image: linear-gradient(to bottom, #000 55%, transparent 92%); }
+  /* Remonté de 14 % de sa hauteur : le départ incurvé des rubans passe au-dessus du bloc, comme sur Connexion sous l'en-tête. */
+  .demo-banner__art { position: absolute; z-index: 0; top: 0; right: 0; width: min(560px, 58%); translate: 0 -14%; height: auto; opacity: .9; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 92%); mask-image: linear-gradient(to bottom, #000 55%, transparent 92%); }
   .demo-terminal { position: relative; z-index: 2; overflow: hidden; border: 1px solid rgb(255 255 255 / 12%); border-radius: 14px; background: #0a1930; box-shadow: 0 30px 60px -30px rgb(0 0 0 / 70%); }
   .demo-terminal__bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid rgb(255 255 255 / 8%); color: #8fa0bb; font-size: .74rem; }
   .demo-terminal__bar i { width: 9px; height: 9px; border-radius: 50%; background: rgb(255 255 255 / 18%); }
@@ -1049,7 +1055,8 @@
   .unavailable-panel__safe { padding: 10px 12px; border-radius: 10px; color: var(--green-text) !important; background: var(--green-soft); font-weight: 500; }
   .demo-view { display: grid; gap: 16px; }
   .connection-page .auth-card { width: 100%; }
-  .connection-page .auth-page__ribbons { -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
+  /* Rubans longs qui finissent par une pointe ou un bout arrondi : plus de fondu en bas. */
+  .connection-page .auth-page__ribbons { -webkit-mask-image: none; mask-image: none; }
   .connection-page__back { padding-bottom: 32px; }
   .connection-page .auth-page__inner { grid-template-columns: minmax(0, .8fr) minmax(0, 620px); }
 
@@ -1228,4 +1235,18 @@
   /* Blocs en grille (écart de 12 px) : complément pour atteindre le même espacement. */
   .footer-content-page__section > .text-link { margin-top: 6px; }
   .docs-next-step > .button { margin-top: 12px; justify-self: start; }
+}
+
+@layer pages {
+  /* Bandeau démo puis « Appareil perdu » : l'écart cumulé (≈ 280 px) est ramené à ≈ 100 px. */
+  .home-section--tight:has(+ .security-section) { padding-bottom: clamp(32px, 4vw, 48px); }
+  .security-section { padding-top: clamp(40px, 5vw, 56px); }
+  .security-section .revocation-block:first-child { margin-top: 0; }
+}
+
+@layer pages {
+  /* Graphique des offres : chaque barre prend la couleur de son offre (voir .tone-1 à .tone-3). */
+  .offer-ladder__bar:is(.tone-1, .tone-2, .tone-3) .offer-ladder__fill { background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 55%, #fff), var(--tone)); }
+  .offer-ladder__bar:is(.tone-1, .tone-2, .tone-3):is(:hover, .is-active) { background: var(--tone-soft); }
+  .offer-ladder__bar.is-active .offer-ladder__fill { box-shadow: 0 10px 24px -10px var(--tone); }
 }

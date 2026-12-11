@@ -334,7 +334,7 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   await pace(1200, h);
   h.onExchange({
     from: "gateway", to: "gateway", channel: "local", tone: "success",
-    title: "Preuve vérifiée par les serveurs FaceIN",
+    title: "Preuve vérifiée par les nœuds FaceIN",
     payload: { "Vérifie": "la preuve Groth16 et le nonce", "Résultat": "valide", "Voit le visage": false },
   });
   await pace(600, h);

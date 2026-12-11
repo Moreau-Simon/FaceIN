@@ -22,8 +22,8 @@ export function RevocationPropagation() {
   return (
     <figure className="revocation" ref={ref}>
       <svg className="revocation__svg" viewBox="0 0 720 240" role="img" aria-labelledby="revocation-title revocation-desc">
-        <title id="revocation-title">Désactivation d’un appareil perdu sur les serveurs</title>
-        <desc id="revocation-desc">Vous signalez la perte de votre appareil ; l’information part vers les serveurs A et B, qui bloquent le compte. Le serveur C, en retard, le bloque à sa prochaine mise à jour. Deux serveurs sur trois suffisent pour que plus personne ne puisse se connecter avec l’ancien appareil.</desc>
+        <title id="revocation-title">Désactivation d’un appareil perdu chez les vérificateurs</title>
+        <desc id="revocation-desc">Vous signalez la perte de votre appareil ; l’information part vers les vérificateurs A et B, qui bloquent le compte. Le serveur C, en retard, le bloque à sa prochaine mise à jour. Deux vérificateurs sur trois suffisent pour que plus personne ne puisse se connecter avec l’ancien appareil.</desc>
 
         {/* Appareil perdu */}
         <g className={`revocation__device${revoked ? " is-revoked" : ""}`}>
@@ -69,13 +69,13 @@ export function RevocationPropagation() {
       </svg>
       <ul className="revocation__statuses" aria-hidden="true">
         {nodeRows.map((node, index) => (
-          <li key={node.id}><b>Serveur {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "—"}</span></li>
+          <li key={node.id}><b>Vérificateur {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "—"}</span></li>
         ))}
       </ul>
       <figcaption className="revocation__legend">
-        <span><i className="dot dot--ok" /> Serveur informé : il refuse désormais l’ancien appareil</span>
-        <span><i className="dot dot--warn" /> Serveur en retard : il sera informé un peu plus tard</span>
-        <span className="revocation__rule">Dès que 2 serveurs sur 3 sont informés, l’ancien appareil ne peut plus se connecter.</span>
+        <span><i className="dot dot--ok" /> Vérificateur informé : il refuse désormais l’ancien appareil</span>
+        <span><i className="dot dot--warn" /> Vérificateur en retard : il sera informé un peu plus tard</span>
+        <span className="revocation__rule">Dès que 2 vérificateurs sur 3 sont informés, l’ancien appareil ne peut plus se connecter.</span>
       </figcaption>
     </figure>
   );

@@ -2,6 +2,41 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Widgets : deux bugs responsive corrigés
+
+- Widget partenaire seul sur sa ligne (621 à 1024 px) : la zone faisait 330 px de haut, trop peu pour le portable agrandi, qui remontait de 34 px sur le titre. Elle fait maintenant 440 px minimum.
+- Widgets 3 à 5 : en dessous de 860 px, ils passent sur une colonne. Entre 621 et 690 px, la carte « identité » ne faisait que 280 px de large et la carte FaceIN dépassait de 20 px.
+- Contrôle : tous les widgets de l'accueil, tous les 20 px de 300 à 1300 px. Rien ne dépasse de sa carte ni ne monte sur son titre.
+- Texte : l'étape « Preuve » du widget partenaire dit « L'appareil fabrique une preuve » (et non plus « Le serveur »), comme le reste du site.
+
+## [2026-12-11] « Vérificateurs » pour le grand public, « nœuds » pour le détail technique
+
+- Les trois serveurs qui contrôlent chaque preuve sont des nœuds. Pour un public non technique, ils s'appellent maintenant « vérificateurs » : « Vérificateur A », « 2 vérificateurs sur 3 ». Cela concerne l'accueil et ses widgets, le schéma « Appareil perdu », le bandeau démo, les offres et la page À propos.
+- Le mot « nœud » est expliqué une fois (« des nœuds du réseau FaceIN »). Il est gardé pour les explications plus poussées : page Fonctionnement, terminal du bandeau démo, simulation de la démo, confidentialité. Orthographe « nœud » (au lieu de « noeud »).
+- « Serveur » reste là où il s'agit vraiment d'un serveur : celui du site partenaire, l'API FaceIN (« Serveur FaceIN », « Premier serveur FaceIN »), et la comparaison « Que garde le serveur ? ».
+- Rubans du bandeau démo remontés de 14 % de leur hauteur (`translate: 0 -14%`) : le départ incurvé du ruban bleu passe au-dessus du bloc, comme sur Connexion où l'en-tête le cache. Il n'y a plus de coin sombre en haut à gauche.
+
+## [2026-12-11] Rubans : haut du bloc toujours couvert, sans marche
+
+- Le prolongement des rubans au-dessus du cadre était un rectangle aux bords verticaux. Dès qu'un ruban dérivait (translation, rotation), le bas de ce rectangle entrait dans le bloc et formait une marche en haut.
+- Chaque ruban commence maintenant 120 unités au-dessus du cadre, avec ses côtés prolongés dans leur propre direction : les bords restent d'un seul tenant pendant le mouvement.
+- Le ruban rose s'élargit en haut jusqu'au-delà du bord droit (x = 700 pour un viewBox de 680) : le coin sombre en haut à droite du bandeau démo disparaît.
+- Ruban bleu : son bord gauche descend presque à la verticale depuis le haut (au lieu d'un biais doux). Le triangle sombre qu'il laissait sous lui, en haut à gauche, ressemblait à un trou entre le bloc et le ruban.
+- Page Connexion : variante `length="long"` des rubans (viewBox de 680 × 820). Chaque ruban se termine par une pointe ou un bout effilé, et la fin du bleu ressort sous les deux autres. Le fondu en bas est supprimé.
+- Mesure : sur la ligne du haut du bandeau, les pixels non couverts restent les mêmes au repos et aux positions extrêmes (seul l'arrondi du coin), à 1280, 900, 600 et 375 px.
+
+## [2026-12-11] Widgets de l'accueil alignés, menu uniforme, contrôle responsive
+
+- Widget « Que garde le serveur ? » : le dégradé est dessiné autour du graphique (`.chart-card::before`, marge de 22 px partout). Il ne déborde plus et le graphique est centré dedans.
+- Widget partenaire : son dégradé commence à la même hauteur que celui du voisin. `useAlignedBand` mesure ce point et le passe en `--band-top` quand les deux cartes sont côte à côte (62 % sinon). Le portable est plus grand et passe sous la fenêtre de vérification, comme dans la vue agrandie. Sous 620 px, la fenêtre se place au-dessus du portable pour ne plus cacher le visage (vignette et vue agrandie).
+- Bandeau démo puis « Appareil perdu » : l'écart (≈ 280 px) est ramené à ≈ 100 px.
+- Menu : « Démonstration » redevient un onglet comme les autres (plus de pastille ni de couleur) ; la page en cours garde son trait sous l'onglet.
+- Titres d'onglet : « Page - FaceIN » avec un tiret simple à la place du tiret long.
+- Accueil : le badge « Projet étudiant en développement / Vérification de bout en bout en ligne » est retiré.
+- Connexion (client_api) : la phrase d'aide sous l'e-mail est retirée. Sa place reste réservée aux messages d'erreur, pour que le bouton ne bouge pas.
+- Offres : les barres du graphique prennent la couleur de leur offre.
+- Responsive : pas de débordement horizontal sur les 12 pages à 360, 375, 768 et 1024 px (seul le champ anti-robot du formulaire de contact est hors écran, exprès).
+
 ## [2026-12-11] Visage ASCII : vie permanente rétablie, visage en fond sur petit écran
 
 - **Contexte** : la demande « enlever les animations de vie » visait les gestes des défis de connexion (tests de vie), pas les mouvements de base du visage, retirés à tort. Sur petit écran, le visage descendait sous les boutons au lieu de rester en fond.
