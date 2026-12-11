@@ -4073,7 +4073,7 @@ zabbix_export:
       description: 'Expiration d''un certificat : critique (jours)'
     dashboards:
     - uuid: 793bd640742342a3b067afd358d2958e
-      name: FaceIN — vue globale
+      name: FaceIN - vue globale
       pages:
       - name: Synthèse
         widgets:

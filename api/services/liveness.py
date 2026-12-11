@@ -140,7 +140,7 @@ def verifier_rapport(
 
     rapport : objet avec expires_at (int), jeton (hex), defis
               (liste de {type, debut_ms, fin_ms}) et anti_spoof
-              — voir models.LivenessReport.
+              - voir models.LivenessReport.
     Retourne (True, "") si conforme, sinon (False, raison).
     """
     if rapport is None:

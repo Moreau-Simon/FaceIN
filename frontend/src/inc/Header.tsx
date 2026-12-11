@@ -39,7 +39,7 @@ export function Header() {
       </a>
       <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
         <div className="site-header__inner">
-          <a className="brand" href={pageFiles.home} aria-label="FaceIN — accueil">
+          <a className="brand" href={pageFiles.home} aria-label="FaceIN - accueil">
             <BrandMark />
             <span>Face<b>IN</b></span>
           </a>

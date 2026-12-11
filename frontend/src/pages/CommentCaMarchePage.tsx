@@ -9,11 +9,11 @@ import { SectionNav } from "../components/ui/SectionNav";
 import "../../styles/how.css";
 
 const steps: HowStep[] = [
-  { title: "Créer un compte FaceIN", status: "sur votre appareil", description: "Votre visage est filmé et analysé dans votre navigateur, avec quelques gestes simples pour vérifier que vous n’êtes pas une photo. FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage ; le reste demeure sur votre appareil, protégé par son déverrouillage (Windows Hello, Face ID…)." },
-  { title: "Changer d’appareil", status: "désactiver puis recréer", description: "Votre identité est liée à votre appareil. Sur un nouvel appareil, vous désactivez l’ancien compte et en créez un nouveau en quelques secondes." },
-  { title: "Prouver que c’est vous", status: "sans montrer votre visage", description: "Quand un site vous demande de vous connecter, votre appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Elle ne contient rien de votre visage." },
-  { title: "Faire vérifier par plusieurs nœuds", status: "accord de 2 sur 3", description: "La preuve est vérifiée par trois nœuds indépendants, des serveurs vérificateurs gérés séparément. La connexion n’est acceptée que si au moins deux d’entre eux sont d’accord." },
-  { title: "Donner la réponse au site", status: "confirmation signée", description: "Si la preuve est acceptée, le site reçoit une confirmation signée, valable pour lui seul et pour un temps limité. Il la vérifie avant de vous ouvrir l’accès." },
+  { title: "Créer un compte FaceIN", status: "Sur votre appareil", description: "Votre visage est filmé et analysé dans votre navigateur, avec quelques gestes simples pour vérifier que vous n’êtes pas une photo. FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage ; le reste demeure sur votre appareil, protégé par son déverrouillage (Windows Hello, Face ID…)." },
+  { title: "Changer d’appareil", status: "Désactiver puis recréer", description: "Votre identité est liée à votre appareil. Sur un nouvel appareil, vous désactivez l’ancien compte et en créez un nouveau en quelques secondes." },
+  { title: "Prouver que c’est vous", status: "Sans montrer votre visage", description: "Quand un site vous demande de vous connecter, votre appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Elle ne contient rien de votre visage." },
+  { title: "Faire vérifier par plusieurs nœuds", status: "Accord de 2 sur 3", description: "La preuve est vérifiée par trois nœuds indépendants, des serveurs vérificateurs gérés séparément. La connexion n’est acceptée que si au moins deux d’entre eux sont d’accord." },
+  { title: "Donner la réponse au site", status: "Confirmation signée", description: "Si la preuve est acceptée, le site reçoit une confirmation signée, valable pour lui seul et pour un temps limité. Il la vérifie avant de vous ouvrir l’accès." },
 ];
 
 const sections = [
@@ -54,7 +54,7 @@ export function CommentCaMarchePage() {
       <section className="page-hero grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label"><span className="eyebrow-number">02</span> Fonctionnement</p>
+            <p className="lead-label"><span className="eyebrow-number"></span> Fonctionnement</p>
             <h1>Comment FaceIN <span>fonctionne.</span></h1>
             <p className="note">De l’analyse de votre visage sur votre appareil jusqu’à la réponse donnée au site : chaque étape, et ce qui circule entre elles.</p>
             <div className="button-row">

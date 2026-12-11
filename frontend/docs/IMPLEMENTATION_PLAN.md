@@ -20,7 +20,7 @@
 
 | ID | Tâche | Responsable | Dépendances | Critères d'acceptation | Statut |
 |---|---|---|---|---|---|
-| audit | Comprendre les maquettes, les contrats API et les contraintes de service | Lead | — | Pages et fonctions réelles/inexistantes identifiées | Terminé |
+| audit | Comprendre les maquettes, les contrats API et les contraintes de service | Lead | - | Pages et fonctions réelles/inexistantes identifiées | Terminé |
 | architecture | Choisir React, build statique, TypeScript, navigation et dépendances | Architecte / Lead | audit | Choix comparés et documentés, versions officielles vérifiées | Terminé |
 | design | Définir tokens, hiérarchie, composants, breakpoints et mouvement | Designer / Lead | audit | Guide de design utilisable et contraste vérifiable | Terminé |
 | foundation | Installer le socle React et le build multi-page | Ingénieur frontend | architecture, design | Chaque URL HTML produit son shell React; build déterministe | Terminé |

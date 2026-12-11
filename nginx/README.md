@@ -22,11 +22,11 @@ seule : les modifier ne demande qu'un redémarrage de NGINX.
 | Chemin | Contenu | Cache |
 |---|---|---|
 | `/`, `/connexion`, `/offres`, `/demonstration`… | pages du site React (`offres.html`…) | aucun |
-| `/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `/<page>.html`, `/<page>/` | redirection 301 vers l'adresse propre | — |
+| `/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `/<page>.html`, `/<page>/` | redirection 301 vers l'adresse propre | - |
 | `/assets/` | JS, CSS et polices Vite (noms avec empreinte) | 1 an |
 | `/facein/` | modèles faciaux et circuit ZKP du site React | 1 h |
-| `/demo`, `/demo/…` | redirection vers la démo partenaire `https://<hôte>:8443/demo/` | — |
-| `/popup/` | pop-up FaceIN (`client_api`) | — |
+| `/demo`, `/demo/…` | redirection vers la démo partenaire `https://<hôte>:8443/demo/` | - |
+| `/popup/` | pop-up FaceIN (`client_api`) | - |
 
 `/demonstration` est la page « Démo » du site React : seuls `/demo` et `/demo/…`
 sont redirigés vers la démo partenaire, servie sur une autre origine.

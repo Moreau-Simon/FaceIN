@@ -145,7 +145,7 @@ const integrationSteps = [
     content: (
       <>
         <p>Depuis votre site, envoyez le visiteur sur la page Connexion de FaceIN avec <code>?service=&lt;identifiant&gt;</code>, <code>?retour=&lt;adresse de votre page&gt;</code> et <code>?etat=&lt;valeur aléatoire&gt;</code>. FaceIN effectue la capture, la preuve ZKP et le liveness, puis revient sur <code>retour</code> avec le jeton dans le fragment : <code>#facein_token=…&amp;user_id=…&amp;service=…&amp;etat=…</code>. Votre site ne reçoit jamais la biométrie.</p>
-        <CodeBlock label="HTML / JavaScript — frontend partenaire" code={redirectHtml} />
+        <CodeBlock label="HTML / JavaScript - frontend partenaire" code={redirectHtml} />
         <p className="callout callout--info"><strong>Adresse de retour.</strong> FaceIN ne revient que vers une origine déclarée pour votre service ; sinon, le visiteur reste sur FaceIN. Le jeton voyage dans le fragment (<code>#</code>), qui n’est ni envoyé aux serveurs ni recopié dans l’en-tête <code>Referer</code>. La caméra est demandée pour l’origine FaceIN, pas pour la vôtre.</p>
         <p className="callout callout--info"><strong>Contrôles au retour.</strong> Comparez toujours <code>etat</code> à la valeur gardée avant la redirection et <code>service</code> à votre identifiant, effacez le fragment de la barre d’adresse, puis faites vérifier le jeton par votre backend.</p>
       </>
@@ -158,9 +158,9 @@ const integrationSteps = [
     content: (
       <>
         <p>Le navigateur transmet le jeton à <em>votre</em> backend. Votre backend appelle l’API FaceIN : <code>POST /api/verify-token</code>. FaceIN vérifie la signature, l’audience <code>service_id</code>, l’expiration, la révocation et l’autorisation de l’utilisateur sur ce service.</p>
-        <CodeBlock label="Python — backend partenaire" code={backendPy} />
+        <CodeBlock label="Python - backend partenaire" code={backendPy} />
         <p>Vous pouvez aussi utiliser le module Python <code>facein_verify</code>, sans dépendance externe :</p>
-        <CodeBlock label="Python — facein_verify.py" code={sdkPy} />
+        <CodeBlock label="Python - facein_verify.py" code={sdkPy} />
       </>
     ),
   },

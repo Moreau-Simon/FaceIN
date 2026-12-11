@@ -107,7 +107,7 @@ export function PricingPage() {
       <section className="page-hero grid-lines">
         <div className="container page-hero__inner">
           <div>
-          <p className="lead-label">Offres.</p>
+          <p className="lead-label">Offres</p>
           <h1>Une formule pour chaque usage, <span>du particulier à l’entreprise.</span></h1>
           <p className="note">Commencez gratuitement, puis choisissez le niveau de vérification adapté à votre service.</p>
           </div>
@@ -133,7 +133,7 @@ export function PricingPage() {
         </div>
       </section>
       <section className="container section-padding" id="comparatif">
-        <SectionHeading eyebrow="Comparer les offres." title="Les fonctionnalités incluses." align="center" />
+        <SectionHeading eyebrow="Comparer les offres" title="Les fonctionnalités incluses." align="center" />
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead><tr><th scope="col">Fonctionnalité</th>{offers.map((offer) => (
@@ -148,7 +148,7 @@ export function PricingPage() {
         </div>
       </section>
       <section className="container section-padding">
-        <SectionHeading eyebrow="Questions sur les offres." title="Une question sur les formules ?" align="center" />
+        <SectionHeading eyebrow="Questions sur les offres" title="Une question sur les formules ?" align="center" />
         <div className="faq-list">
           {questions.map(([question, answer]) => <details key={question}><summary>{question}<span className="accordion-plus" aria-hidden="true" /></summary><p>{answer}</p></details>)}
         </div>

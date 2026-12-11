@@ -53,33 +53,33 @@ type Scene = { active: ActorId[]; done?: ActorId[]; show?: ActorId[]; flows: Flo
 const SCENES: Scene[] = [
   {
     active: ["device"],
-    flows: [{ from: "device", to: "gateway", at: 0, label: "code" }],
-    notes: { device: "visage analysé ici", gateway: "code gardé" },
+    flows: [{ from: "device", to: "gateway", at: 0, label: "Code" }],
+    notes: { device: "Visage analysé ici", gateway: "Code gardé" },
   },
   {
     active: ["device2"],
     done: ["device"],
     show: ["device2"],
-    flows: [{ from: "device2", to: "gateway", at: 0, label: "nouveau code" }],
-    notes: { device2: "nouvelle inscription", gateway: "ancien désactivé" },
+    flows: [{ from: "device2", to: "gateway", at: 0, label: "Nouveau code" }],
+    notes: { device2: "Nouvelle inscription", gateway: "Ancien désactivé" },
   },
   {
     active: ["service", "device"],
     flows: [
-      { from: "service", to: "gateway", at: 0, label: "demande" },
-      { from: "gateway", to: "device", at: 1, label: "défi" },
-      { from: "device", to: "gateway", at: 2, label: "preuve" },
+      { from: "service", to: "gateway", at: 0, label: "Demande de connexion" },
+      { from: "gateway", to: "device", at: 1, label: "Défi" },
+      { from: "device", to: "gateway", at: 2, label: "Preuve" },
     ],
-    notes: { device: "preuve produite" },
+    notes: { device: "Preuve produite" },
   },
   {
     active: ["gateway", "a", "b", "c"],
     flows: [
       { from: "gateway", to: "a", at: 0 },
-      { from: "gateway", to: "b", at: 0, label: "preuve" },
+      { from: "gateway", to: "b", at: 0, label: "Preuve" },
       { from: "gateway", to: "c", at: 0 },
       { from: "a", to: "gateway", at: 1, tone: "ok" },
-      { from: "b", to: "gateway", at: 1, label: "avis", tone: "ok" },
+      { from: "b", to: "gateway", at: 1, label: "Avis", tone: "ok" },
       { from: "c", to: "gateway", at: 1, tone: "ok" },
     ],
     notes: { gateway: "accord : 2 sur 3" },
@@ -87,8 +87,8 @@ const SCENES: Scene[] = [
   {
     active: ["service"],
     done: ["device", "gateway", "a", "b", "c"],
-    flows: [{ from: "gateway", to: "service", at: 0, label: "réponse" }],
-    notes: { service: "accès confirmé" },
+    flows: [{ from: "gateway", to: "service", at: 0, label: "Réponse" }],
+    notes: { service: "Accès confirmé" },
   },
 ];
 

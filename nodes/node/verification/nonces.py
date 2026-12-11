@@ -45,7 +45,7 @@ class NonceStore:
         """Génère un nonce 256 bits lié à l'utilisateur et au service cible.
 
         Returns:
-            (nonce_hex, expiration_epoch_ms)  — 64 caractères hex, timestamp ms.
+            (nonce_hex, expiration_epoch_ms)  - 64 caractères hex, timestamp ms.
         """
         nonce = secrets.token_hex(32)  # 256 bits = 32 octets = 64 hex chars
         expiration = self._horloge() + self._duree

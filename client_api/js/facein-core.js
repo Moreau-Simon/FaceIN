@@ -954,7 +954,7 @@ class FaceInCore {
 
           // Étape 2 : Demande du nonce anti-rejeu + défis de vie auprès du serveur
           // (AVANT la capture : les défis doivent être imposés par le serveur,
-          //  aléatoires et frais — le nonce vit 120 s, et la passkey, le test de
+          //  aléatoires et frais - le nonce vit 120 s, et la passkey, le test de
           //  vie, la preuve et l'appel /authenticate doivent tenir dans cette fenêtre)
           this.updateStatus("Préparation de la connexion…", false, "auth");
           let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;

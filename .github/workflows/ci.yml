@@ -1,5 +1,5 @@
 # ==============================================================================
-# FaceIN — Intégration continue
+# FaceIN - Intégration continue
 # ==============================================================================
 # Un seul workflow pour tout le projet. Les jobs sont regroupés par domaine :
 #
@@ -454,7 +454,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   docker-e2e:
-    name: Docker — stack complète et authentification de bout en bout
+    name: Docker - stack complète et authentification de bout en bout
     needs: [detect, circuits]
     # Évalué même sans circuits/ (branches réduites) ; ignoré si circuits a échoué.
     if: ${{ always() && needs.detect.result == 'success' && needs.circuits.result != 'failure' }}
@@ -511,7 +511,7 @@ jobs:
       # Images construites par le projet : aucune vulnérabilité CRITIQUE pour
       # laquelle un correctif existe. Les autres images (Patroni, etcd…) sont
       # signalées par le job « audit » sans bloquer.
-      - name: Trivy — images API, nœuds et NGINX
+      - name: Trivy - images API, nœuds et NGINX
         run: |
           for image in facein-api:latest facein-node:latest facein-nginx:latest; do
             echo "::group::trivy $image"
@@ -660,7 +660,7 @@ jobs:
 
       # La collecte réelle de l'agent natif : passerelle (127.0.0.1:18111) pour les
       # services internes, ports 80/443 de NGINX et docker-proxy (127.0.0.1:2375).
-      - name: Supervision — passerelle de collecte et proxy Docker
+      - name: Supervision - passerelle de collecte et proxy Docker
         run: |
           docker compose -f docker-compose.yml -f docker-compose.monitoring.yml             up -d --build docker-proxy monitoring-readonly-proxy
           for tentative in $(seq 1 30); do
@@ -713,7 +713,7 @@ jobs:
   # Base de données
   # ===========================================================================
   bd-schema:
-    name: BD — schéma SQL et migrations
+    name: BD - schéma SQL et migrations
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -769,7 +769,7 @@ jobs:
             echo "::error::Contrainte d'unicité absente sur utilisateurs.nom"; erreurs=1
           fi
           echo "Migrations appliquées :"
-          requete "SELECT version || ' — ' || coalesce(description, '') FROM schema_migrations ORDER BY version"
+          requete "SELECT version || ' - ' || coalesce(description, '') FROM schema_migrations ORDER BY version"
           declarees=$(grep -oE "VALUES \('[0-9]{3}_[a-z0-9_]+'" database/01_schema.sql | wc -l)
           appliquees=$(requete "SELECT count(*) FROM schema_migrations")
           if [ "$declarees" != "$appliquees" ]; then
@@ -795,7 +795,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   bd-store:
-    name: BD — store PostgreSQL réel
+    name: BD - store PostgreSQL réel
     needs: detect
     if: needs.detect.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -841,7 +841,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   bd-persistance:
-    name: BD — persistance après redémarrage du conteneur
+    name: BD - persistance après redémarrage du conteneur
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -898,7 +898,7 @@ jobs:
   # Pop-up client_api et site partenaire de démonstration
   # ===========================================================================
   front-syntaxe-js:
-    name: Pop-up — syntaxe JavaScript
+    name: Pop-up - syntaxe JavaScript
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -921,7 +921,7 @@ jobs:
   # Tests unitaires de la pop-up (node:test, sans navigateur) : ordre de
   # l'inscription, contrôle de distance avant la preuve, test de vie, caméra.
   front-tests-client:
-    name: Pop-up — tests unitaires JavaScript
+    name: Pop-up - tests unitaires JavaScript
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -942,7 +942,7 @@ jobs:
   # Site vitrine React (frontend/) : un package-lock.json désynchronisé fait
   # échouer « npm ci » ; le build exécute aussi la vérification TypeScript.
   front-react:
-    name: Site vitrine — npm ci et build
+    name: Site vitrine - npm ci et build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -1000,7 +1000,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   front-references:
-    name: Pop-up — références des pages et de la configuration
+    name: Pop-up - références des pages et de la configuration
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1061,7 +1061,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   front-serveur:
-    name: Pop-up — pages servies en HTTP
+    name: Pop-up - pages servies en HTTP
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1108,7 +1108,7 @@ jobs:
   # Réseau
   # ===========================================================================
   reseau-config:
-    name: Réseau — configuration partagée et protocoles
+    name: Réseau - configuration partagée et protocoles
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1148,7 +1148,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   reseau-tests-noeuds:
-    name: Réseau — tests des nœuds
+    name: Réseau - tests des nœuds
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1188,7 +1188,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   reseau-certificats:
-    name: Réseau — certificats mTLS
+    name: Réseau - certificats mTLS
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1219,7 +1219,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   reseau-docker:
-    name: Réseau — trois nœuds réels en mTLS
+    name: Réseau - trois nœuds réels en mTLS
     needs: [reseau-config, reseau-certificats]
     runs-on: ubuntu-latest
     timeout-minutes: 20

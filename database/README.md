@@ -205,7 +205,7 @@ donne la requête qui liste les lignes en cause.
 | Donnée | Durée | Réglage |
 |---|---|---|
 | Événements d'authentification (`evenements_authentification`) | 90 jours | `FACEIN_RETENTION_EVENEMENTS_JOURS` |
-| Nonces et jetons révoqués expirés | supprimés à expiration | — |
+| Nonces et jetons révoqués expirés | supprimés à expiration | - |
 | Révocations sur les nœuds (empreinte seule, sans l'engagement) | 90 jours | `ENGAGEMENTS_RETENTION_REVOCATION_JOURS` |
 
 L'API purge ces données au démarrage puis toutes les heures

@@ -42,8 +42,8 @@ export const footerGroups = [
     links: [
       ["Fonctionnement", pageUrl(pageFiles.howItWorks)],
       ["Offres", pageUrl(pageFiles.pricing)],
-      ["Ressources d’intégration", pageUrl(pageFiles.integration, "resources")],
       ["Démonstration", pageUrl(pageFiles.demo, "utilisateur")],
+      ["Contact", pageUrl(pageFiles.contact)],
     ],
   },
   {
@@ -53,20 +53,12 @@ export const footerGroups = [
       ["Redirection FaceIN", pageUrl(pageFiles.integration, "redirect")],
       ["Module Python", pageUrl(pageFiles.integration, "verify-token")],
       ["Démo site partenaire", pageUrl(pageFiles.demo, "partenaire")],
-      ["Connexion", pageUrl(pageFiles.connection)],
-    ],
-  },
-  {
-    title: "Projet",
-    links: [
-      ["À propos", pageUrl(pageFiles.about, "projet")],
-      ["L’équipe", pageUrl(pageFiles.about, "equipe")],
-      ["Contact", pageUrl(pageFiles.contact)],
     ],
   },
   {
     title: "Légal",
     links: [
+      ["À propos", pageUrl(pageFiles.about)],
       ["Confidentialité", pageUrl(pageFiles.privacy)],
       ["CGV", pageUrl(pageFiles.terms)],
       ["Mentions légales", pageUrl(pageFiles.legalNotice)],

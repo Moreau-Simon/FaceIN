@@ -1,4 +1,4 @@
-# Supervision Zabbix de FaceIN — commandes de développement et de test.
+# Supervision Zabbix de FaceIN - commandes de développement et de test.
 # À lancer depuis monitoring/zabbix :   make test
 PYTHON ?= python3
 COMPOSE = docker compose -f ../../docker-compose.yml -f ../../docker-compose.monitoring.yml

@@ -593,10 +593,10 @@ class VerificateurZKP:
 
         # 7. Vérification cryptographique (snarkjs)
         # Les 4 signaux publics vérifiés :
-        #   [0] engagementAttendu   — Poseidon hash du vecteur de référence
-        #   [1] seuilMax            — Distance maximale tolérée
-        #   [2] nonceHi             — 128 bits de poids fort du nonce (nonce >> 128)
-        #   [3] nonceLo             — 128 bits de poids faible du nonce (nonce & mask)
+        #   [0] engagementAttendu   - Poseidon hash du vecteur de référence
+        #   [1] seuilMax            - Distance maximale tolérée
+        #   [2] nonceHi             - 128 bits de poids fort du nonce (nonce >> 128)
+        #   [3] nonceLo             - 128 bits de poids faible du nonce (nonce & mask)
         if not verifier_preuve(preuve, public_signals, self._verification_key_path):
             return False
 

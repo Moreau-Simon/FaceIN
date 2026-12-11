@@ -21,7 +21,7 @@ const LINE_PAUSE = 0.7;
 
 /**
  * Machine à écrire pilotée par le TEMPS et non par les frames : à chaque tick, on calcule
- * le nombre de caractères attendus depuis l'horodatage de départ — le throttling d'onglet
+ * le nombre de caractères attendus depuis l'horodatage de départ - le throttling d'onglet
  * ou les chutes de framerate ne « perdent » jamais de texte.
  * prefers-reduced-motion : rendu instantané. Résumé lisible en sr-only.
  */

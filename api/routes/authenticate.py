@@ -240,7 +240,7 @@ def _mask_commitment(comm: Optional[str]) -> str:
     summary="Authentification par preuve ZKP",
     description=(
         "Authentifie un utilisateur en 4 étapes : validation du format du nonce, "
-        "vérification locale ZKP Groth16, consensus distribué gRPC (2/3 des nœuds — "
+        "vérification locale ZKP Groth16, consensus distribué gRPC (2/3 des nœuds - "
         "inclut la consommation atomique du nonce et la vérification de l'engagement), "
         "et émission d'un jeton JWT."
     ),
@@ -258,7 +258,7 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
             identifier=user_id,
         )
 
-    # Étape 1 : Validation du format du nonce (64 caractères hexadécimaux — nonce 256 bits)
+    # Étape 1 : Validation du format du nonce (64 caractères hexadécimaux - nonce 256 bits)
     # La consommation réelle et la vérification de propriété/expiry se font côté nœud gRPC.
     # Rejeter ici les nonces malformés évite un appel réseau inutile.
     if len(nonce) != NONCE_HEX_LENGTH or not all(c in "0123456789abcdefABCDEF" for c in nonce):

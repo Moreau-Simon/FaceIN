@@ -13,7 +13,7 @@ Configure un serveur Zabbix 7.0 pour FaceIN via son API (JSON-RPC).
 2. lie le template à l'hôte technique indiqué, corrige son interface agent si
    FACEIN_ZABBIX_AGENT_IP / FACEIN_ZABBIX_AGENT_DNS est fourni, applique le PSK
    si ZABBIX_TLS_PSK_IDENTITY et ZABBIX_TLS_PSK_FILE sont fournis ;
-3. crée ou met à jour le tableau de bord « FaceIN — alertes » (privé par défaut ; problèmes
+3. crée ou met à jour le tableau de bord « FaceIN - alertes » (privé par défaut ; problèmes
    actifs par gravité et liste des problèmes de l'hôte), que les tableaux de bord
    de template ne permettent pas. Le propriétaire peut être fixé avec
    FACEIN_ZABBIX_DASHBOARD_OWNER (nom d'utilisateur Zabbix réel).
@@ -194,7 +194,7 @@ def visibilite_tableau():
 
 
 def creer_tableau_alertes(z, hostid, groupid):
-    nom = "FaceIN — alertes"
+    nom = "FaceIN - alertes"
     nom_proprietaire = PROPRIETAIRE_TABLEAU or UTILISATEUR_API
     proprietaire = id_utilisateur(z, nom_proprietaire)
     private = visibilite_tableau()
@@ -255,7 +255,7 @@ def main():
     hostid, groupid = creer_hote(z, templateid)
     print(f"Hôte « {HOTE} » lié au template (id {hostid})")
     dashboardid, etat = creer_tableau_alertes(z, hostid, groupid)
-    print(f"Tableau de bord « FaceIN — alertes » {etat} (id {dashboardid})")
+    print(f"Tableau de bord « FaceIN - alertes » {etat} (id {dashboardid})")
     z.appel("user.logout", [])
     return 0
 

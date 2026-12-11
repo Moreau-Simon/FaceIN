@@ -1,5 +1,5 @@
 /**
- * FaceIn — Module de détection de vie (liveness anti-photo)
+ * FaceIn - Module de détection de vie (liveness anti-photo)
  *
  * Défense contre les attaques par présentation (photo, écran, vidéo en rejeu) :
  * le serveur impose une séquence aléatoire de gestes. Les gestes et les mesures
@@ -539,7 +539,7 @@ class LivenessModule {
 
     // Petite pause : l'utilisateur vient d'exécuter les défis et doit se
     // replacer de face avant l'extraction du descripteur.
-    onStatus("Vérification réussie ✔ — replacez-vous de face devant la caméra.");
+    onStatus("Vérification réussie ✔ - replacez-vous de face devant la caméra.");
     await this._attendre(1800);
     onStatus("Vérification réussie ✔");
     this._onStatus = null;

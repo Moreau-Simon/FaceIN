@@ -1,6 +1,6 @@
-# Budget performance — scène 3D du hero (accueil)
+# Budget performance - scène 3D du hero (accueil)
 
-## État courant (2026-12-11) — visage ASCII 3D
+## État courant (2026-12-11) - visage ASCII 3D
 
 - **Composant** : `src/components/visuals/ascii-face/` (`AsciiFace.tsx`, `engine.ts`, `faceModel.ts`, `shaders.ts`, `glyphAtlas.ts`, repli `AsciiFaceFallback.tsx`).
 - **Modèle** : `public/models/facecap.glb` (325 kB, meshopt + quantification), 4 maillages, 8 042 triangles, 52 blendshapes sur la tête ; texture KTX2 ignorée.
@@ -32,8 +32,8 @@
 - **Intention de la scène** : un bouclier de vérification FaceIN sculpté en verre/lavande, à surface centrale vide, entouré de trois orbites rapprochées et de quatre nœuds lumineux.
 - **Périmètre** : un seul usage dans `HomePage.tsx` (hero). Les autres illustrations SVG du site ne changent pas.
 - **Bibliothèques vérifiées** (npm + docs officielles r3f.docs.pmnd.rs) :
-  - `three@^0.187.0` — impose WebGL2 (détection + message accessible si indisponible).
-  - `@react-three/fiber@^9.8.2` — peers `react/react-dom >=19 <19.4` (projet : 19.3.1 ✓), `three >=0.156` ✓.
+  - `three@^0.187.0` - impose WebGL2 (détection + message accessible si indisponible).
+  - `@react-three/fiber@^9.8.2` - peers `react/react-dom >=19 <19.4` (projet : 19.3.1 ✓), `three >=0.156` ✓.
   - **Refusés** : `@react-three/drei` (géométries natives suffisantes), `@react-three/postprocessing` (aucun effet post-traité nécessaire), `gsap` (l’horloge R3F pilote tout).
 
 ## Budget de la scène

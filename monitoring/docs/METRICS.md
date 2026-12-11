@@ -8,7 +8,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[api]` | FaceIN : collecte api |  | `—` |
+| `facein.check[api]` | FaceIN : collecte api |  | `-` |
 | `facein.api.collecte_ms` | FaceIN : durée de collecte api | ms | `$.collecte_ms` |
 | `facein.api.collecte_ok` | FaceIN : collecte api réussie |  | `$.collecte_ok` |
 | `facein.api.instances_total` | API : instances configurées |  | `$.instances_total` |
@@ -22,7 +22,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[nodes]` | FaceIN : collecte nodes |  | `—` |
+| `facein.check[nodes]` | FaceIN : collecte nodes |  | `-` |
 | `facein.nodes.collecte_ms` | FaceIN : durée de collecte nodes | ms | `$.collecte_ms` |
 | `facein.nodes.collecte_ok` | FaceIN : collecte nodes réussie |  | `$.collecte_ok` |
 | `facein.nodes.total` | Nœuds : configurés |  | `$.nodes_total` |
@@ -42,7 +42,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[patroni]` | FaceIN : collecte patroni |  | `—` |
+| `facein.check[patroni]` | FaceIN : collecte patroni |  | `-` |
 | `facein.patroni.collecte_ms` | FaceIN : durée de collecte patroni | ms | `$.collecte_ms` |
 | `facein.patroni.collecte_ok` | FaceIN : collecte patroni réussie |  | `$.collecte_ok` |
 | `facein.patroni.api_joignables` | Patroni : API REST joignables |  | `$.api_joignables` |
@@ -57,7 +57,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[postgres]` | FaceIN : collecte postgres |  | `—` |
+| `facein.check[postgres]` | FaceIN : collecte postgres |  | `-` |
 | `facein.postgres.collecte_ms` | FaceIN : durée de collecte postgres | ms | `$.collecte_ms` |
 | `facein.postgres.collecte_ok` | FaceIN : collecte postgres réussie |  | `$.collecte_ok` |
 | `facein.pg.up` | PostgreSQL (primaire via HAProxy) : répond |  | `$.up` |
@@ -76,7 +76,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[etcd]` | FaceIN : collecte etcd |  | `—` |
+| `facein.check[etcd]` | FaceIN : collecte etcd |  | `-` |
 | `facein.etcd.collecte_ms` | FaceIN : durée de collecte etcd | ms | `$.collecte_ms` |
 | `facein.etcd.collecte_ok` | FaceIN : collecte etcd réussie |  | `$.collecte_ok` |
 | `facein.etcd.members_healthy` | etcd : membres sains |  | `$.members_healthy` |
@@ -89,7 +89,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[haproxy]` | FaceIN : collecte haproxy |  | `—` |
+| `facein.check[haproxy]` | FaceIN : collecte haproxy |  | `-` |
 | `facein.haproxy.collecte_ms` | FaceIN : durée de collecte haproxy | ms | `$.collecte_ms` |
 | `facein.haproxy.collecte_ok` | FaceIN : collecte haproxy réussie |  | `$.collecte_ok` |
 | `facein.haproxy.instances_up` | HAProxy : pages de statistiques joignables |  | `$.instances_up` |
@@ -99,7 +99,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[nginx]` | FaceIN : collecte nginx |  | `—` |
+| `facein.check[nginx]` | FaceIN : collecte nginx |  | `-` |
 | `facein.nginx.collecte_ms` | FaceIN : durée de collecte nginx | ms | `$.collecte_ms` |
 | `facein.nginx.collecte_ok` | FaceIN : collecte nginx réussie |  | `$.collecte_ok` |
 | `facein.nginx.https_up` | NGINX : HTTPS répond (/healthz) |  | `$.https_up` |
@@ -119,7 +119,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[docker]` | FaceIN : collecte docker |  | `—` |
+| `facein.check[docker]` | FaceIN : collecte docker |  | `-` |
 | `facein.docker.collecte_ms` | FaceIN : durée de collecte docker | ms | `$.collecte_ms` |
 | `facein.docker.collecte_ok` | FaceIN : collecte docker réussie |  | `$.collecte_ok` |
 | `facein.docker.up` | Docker : proxy de supervision joignable |  | `$.up` |
@@ -131,7 +131,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `facein.check[tls]` | FaceIN : collecte tls |  | `—` |
+| `facein.check[tls]` | FaceIN : collecte tls |  | `-` |
 | `facein.tls.collecte_ms` | FaceIN : durée de collecte tls | ms | `$.collecte_ms` |
 | `facein.tls.collecte_ok` | FaceIN : collecte tls réussie |  | `$.collecte_ok` |
 | `facein.tls.min_jours` | TLS : jours avant la prochaine expiration | d | `$.min_jours_restants` |
@@ -145,15 +145,15 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 
 | Clé | Nom | Unité | Source |
 |---|---|---|---|
-| `agent.ping` | Agent Zabbix : disponible |  | `—` |
-| `system.cpu.util` | Hôte : utilisation CPU | % | `—` |
-| `system.cpu.load[percpu,avg5]` | Hôte : charge moyenne (5 min) par cœur |  | `—` |
-| `vm.memory.size[pavailable]` | Hôte : mémoire disponible | % | `—` |
-| `vfs.fs.size[/,pused]` | Hôte : espace disque utilisé (/) | % | `—` |
+| `agent.ping` | Agent Zabbix : disponible |  | `-` |
+| `system.cpu.util` | Hôte : utilisation CPU | % | `-` |
+| `system.cpu.load[percpu,avg5]` | Hôte : charge moyenne (5 min) par cœur |  | `-` |
+| `vm.memory.size[pavailable]` | Hôte : mémoire disponible | % | `-` |
+| `vfs.fs.size[/,pused]` | Hôte : espace disque utilisé (/) | % | `-` |
 
 ## Découverte (LLD)
 
-### Découverte des instances de l'API — `facein.api.discovery` ({#API})
+### Découverte des instances de l'API - `facein.api.discovery` ({#API})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -165,7 +165,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.api.quorum[{#API}]` | API {#API} : quorum des nœuds vu par l'API |  |
 | `facein.api.noeuds_disponibles[{#API}]` | API {#API} : nœuds disponibles |  |
 
-### Découverte des nœuds gRPC — `facein.nodes.discovery` ({#NODE})
+### Découverte des nœuds gRPC - `facein.nodes.discovery` ({#NODE})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -184,7 +184,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.node.engagements[{#NODE}]` | Nœud {#NODE} : engagements actifs |  |
 | `facein.node.uptime[{#NODE}]` | Nœud {#NODE} : durée de fonctionnement | s |
 
-### Découverte des membres Patroni — `facein.patroni.discovery` ({#MEMBER})
+### Découverte des membres Patroni - `facein.patroni.discovery` ({#MEMBER})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -192,7 +192,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.patroni.running[{#MEMBER}]` | PostgreSQL {#MEMBER} : en fonctionnement |  |
 | `facein.patroni.lag[{#MEMBER}]` | PostgreSQL {#MEMBER} : retard de réplication | B |
 
-### Découverte des membres etcd — `facein.etcd.discovery` ({#ETCD})
+### Découverte des membres etcd - `facein.etcd.discovery` ({#ETCD})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -202,7 +202,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.etcd.proposals_failed[{#ETCD}]` | etcd {#ETCD} : propositions échouées (cumul) |  |
 | `facein.etcd.db_size[{#ETCD}]` | etcd {#ETCD} : taille de la base | B |
 
-### Découverte des backends HAProxy — `facein.haproxy.backends.discovery` ({#INSTANCE}, {#PROXY})
+### Découverte des backends HAProxy - `facein.haproxy.backends.discovery` ({#INSTANCE}, {#PROXY})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -213,14 +213,14 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.haproxy.backend.rtime[{#INSTANCE},{#PROXY}]` | HAProxy {#INSTANCE}/{#PROXY} : temps de réponse moyen | ms |
 | `facein.haproxy.backend.econ[{#INSTANCE},{#PROXY}]` | HAProxy {#INSTANCE}/{#PROXY} : erreurs de connexion (cumul) |  |
 
-### Découverte des serveurs HAProxy — `facein.haproxy.servers.discovery` ({#INSTANCE}, {#PROXY}, {#SERVER})
+### Découverte des serveurs HAProxy - `facein.haproxy.servers.discovery` ({#INSTANCE}, {#PROXY}, {#SERVER})
 
 | Clé | Nom | Unité |
 |---|---|---|
 | `facein.haproxy.server.up[{#INSTANCE},{#PROXY},{#SERVER}]` | HAProxy {#INSTANCE}/{#PROXY}/{#SERVER} : disponible |  |
 | `facein.haproxy.server.check[{#INSTANCE},{#PROXY},{#SERVER}]` | HAProxy {#INSTANCE}/{#PROXY}/{#SERVER} : résultat du contrôle |  |
 
-### Découverte des conteneurs FaceIN — `facein.docker.discovery` ({#SERVICE}, {#CONTAINER})
+### Découverte des conteneurs FaceIN - `facein.docker.discovery` ({#SERVICE}, {#CONTAINER})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -233,7 +233,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.docker.mem_pct[{#SERVICE}]` | Conteneur {#SERVICE} : mémoire / limite | % |
 | `facein.docker.oom[{#SERVICE}]` | Conteneur {#SERVICE} : tué par manque de mémoire |  |
 
-### Découverte des certificats — `facein.tls.discovery` ({#CERT})
+### Découverte des certificats - `facein.tls.discovery` ({#CERT})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -243,7 +243,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.tls.chaine[{#CERT}]` | Certificat {#CERT} : signé par la CA |  |
 | `facein.tls.cn[{#CERT}]` | Certificat {#CERT} : nom commun (CN) |  |
 
-### Découverte des services TLS — `facein.tls.endpoints.discovery` ({#ENDPOINT})
+### Découverte des services TLS - `facein.tls.endpoints.discovery` ({#ENDPOINT})
 
 | Clé | Nom | Unité |
 |---|---|---|
@@ -251,7 +251,7 @@ Chaque item dépendant est extrait (JSONPath) du document de l'item maître `fac
 | `facein.tls.servi_jours[{#ENDPOINT}]` | TLS {#ENDPOINT} : jours avant expiration du certificat servi | d |
 | `facein.tls.fichier[{#ENDPOINT}]` | TLS {#ENDPOINT} : fichier du certificat servi |  |
 
-### Découverte des interfaces réseau — `net.if.discovery` ({#IFNAME})
+### Découverte des interfaces réseau - `net.if.discovery` ({#IFNAME})
 
 | Clé | Nom | Unité |
 |---|---|---|
