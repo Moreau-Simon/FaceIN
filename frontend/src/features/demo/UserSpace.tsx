@@ -33,17 +33,17 @@ const AUTO_DELAY = 1800;
 
 const REGISTER_STEPS: { id: FlowStep; label: string }[] = [
   { id: "capture", label: "Analyse du visage" },
-  { id: "vault-save", label: "Rangement dans le coffre local" },
-  { id: "commitment", label: "Calcul de l’engagement" },
-  { id: "register", label: "Envoi de l’engagement" },
+  { id: "vault-save", label: "Rangement sous clé sur l’appareil" },
+  { id: "commitment", label: "Calcul du code de contrôle" },
+  { id: "register", label: "Envoi du code de contrôle" },
 ];
 
 const LOGIN_STEPS: { id: FlowStep; label: string }[] = [
-  { id: "vault-read", label: "Lecture du coffre local" },
-  { id: "nonce", label: "Défi anti-rejeu" },
-  { id: "liveness", label: "Test de vivacité" },
+  { id: "vault-read", label: "Lecture sur l’appareil" },
+  { id: "nonce", label: "Défi à usage unique" },
+  { id: "liveness", label: "Gestes à faire" },
   { id: "capture", label: "Comparaison du visage" },
-  { id: "proof", label: "Preuve à divulgation nulle" },
+  { id: "proof", label: "Preuve que c’est vous" },
   { id: "verify", label: "Vérification par FaceIN" },
 ];
 
@@ -130,7 +130,10 @@ function StepChecklist({ steps, current }: { steps: { id: FlowStep; label: strin
 function ScenarioPicker({ active, onPick }: { active: LoginScenario | null; onPick: (scenario: LoginScenario) => void }) {
   return (
     <div className="scenario-picker">
-      <p className="scenario-picker__label" id="scenario-picker-label">Choisissez un scénario</p>
+      <div className="scenario-picker__head">
+        <p className="scenario-picker__label" id="scenario-picker-label">Choisissez un scénario</p>
+        <p className="scenario-picker__hint">Il se joue tout seul. Vous pouvez le mettre en pause ou cliquer dans l’écran pour avancer.</p>
+      </div>
       <div className="scenario-picker__cards" role="group" aria-labelledby="scenario-picker-label">
       {SCENARIOS.map((scenario) => (
         <button
@@ -140,11 +143,14 @@ function ScenarioPicker({ active, onPick }: { active: LoginScenario | null; onPi
           aria-pressed={active === scenario.id}
           onClick={() => onPick(scenario.id)}
         >
-          <DemoIcon name={scenario.id === "success" ? "check" : "cross"} className="scenario-card__icon" />
+          <span className="scenario-card__top">
+            <span className="scenario-card__badge"><DemoIcon name={scenario.id === "success" ? "check" : "cross"} className="scenario-card__icon" /></span>
+            <span className="scenario-card__kicker">{scenario.id === "success" ? "Cas normal" : "Tentative refusée"}</span>
+          </span>
           <span className="scenario-card__text"><b>{scenario.label}</b><small>{scenario.story}</small></span>
           <span className="scenario-card__cta" aria-hidden="true">
             <DemoIcon name={active === scenario.id ? "replay" : "play"} />
-            {active === scenario.id ? "Rejouer" : "Lancer"}
+            {active === scenario.id ? "Rejouer le scénario" : "Lancer le scénario"}
           </span>
         </button>
       ))}
@@ -376,7 +382,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
           <div className="mock-facein">
             <FaceinBrand />
             <h3 tabIndex={-1}>Placez votre visage dans le cadre</h3>
-            <CameraView mode="idle" caption="Caméra simulée : aucune image n’est captée dans cette démo." />
+            <CameraView mode="idle" caption="Démonstration : la caméra n’est pas utilisée." />
             <button type="button" className="button button-primary button-full" data-next onClick={() => void capture(true)}>Capturer mon visage</button>
           </div>
         );
@@ -408,8 +414,8 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
               <h3 tabIndex={-1}>Bonjour {userId}</h3>
               <p>Vous êtes connecté·e à Atelier Lune avec FaceIN, sans mot de passe.</p>
               <div className="mock-received">
-                <div><b>Ce que le site a reçu</b><ul><li>votre pseudo</li><li>un jeton signé, valable 1 h</li></ul></div>
-                <div className="is-never"><b>Ce qu’il ne reçoit jamais</b><ul><li>votre image</li><li>votre descripteur biométrique</li><li>la preuve elle-même</li></ul></div>
+                <div><b>Ce que le site a reçu</b><ul><li>votre pseudo</li><li>une confirmation signée, valable 1 h</li></ul></div>
+                <div className="is-never"><b>Ce qu’il ne reçoit jamais</b><ul><li>votre image</li><li>les mesures de votre visage</li><li>la preuve elle-même</li></ul></div>
               </div>
               <div className="mock-actions">
                 <button type="button" className="button button-primary" onClick={onShowPartner}>Voir le côté partenaire</button>
@@ -474,7 +480,7 @@ export function UserSpace({ active, onShowPartner }: { active: boolean; onShowPa
           <DemoIcon name="alert" className="mock-failure__icon" />
           <h3 tabIndex={-1}>Visage non reconnu</h3>
           <p>Le test de vivacité est passé : c’est bien une personne réelle. Mais ce visage ne correspond pas à celui de {userId}, alors le circuit refuse de produire une preuve. La vérification s’arrête sur l’appareil.</p>
-          <p className="mock-failure__received"><b>Ce que le site a reçu :</b> aucun résultat, aucune preuve. FaceIN a seulement délivré un nonce, qui expirera sans servir.</p>
+          <p className="mock-failure__received"><b>Ce que le site a reçu :</b> aucun résultat, aucune preuve. FaceIN a seulement délivré un défi à usage unique, qui expirera sans servir.</p>
           <button type="button" className="button button-primary button-small" onClick={() => start("success")}>Voir la connexion réussie</button>
         </div>
       );

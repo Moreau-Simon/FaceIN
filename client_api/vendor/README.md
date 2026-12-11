@@ -53,7 +53,7 @@ puis mettre à jour les attributs `integrity` de `index.html`.
 
 ## Copie du site React
 
-Le site React (page `connexion.html`) sert les mêmes fichiers (sans les
+Le site React (page `/connexion`) sert les mêmes fichiers (sans les
 polices) depuis `frontend/public/facein/vendor/`, chargés par
 `frontend/src/lib/facein/vendor.ts` sous la CSP du server 443 de NGINX. Après
 une mise à jour ici, recopier les dossiers `face-api/`, `snarkjs/`,

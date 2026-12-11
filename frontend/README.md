@@ -23,18 +23,19 @@ npm run preview
 
 Pour le backlog restant, les limites du prototype et les étapes détaillées de récupération, consulte [le guide de reprise du frontend](./docs/FRONTEND_HANDOFF.md).
 
-Pages servies :
+Pages servies (adresses sans extension ; chaque page correspond à une entrée HTML du même nom, déclarée dans `vite.config.ts` et `src/app/navigation.ts`) :
 
 - `/` — accueil
-- `/connexion.html` — démonstration sans capture ni authentification réelle
-- `/espace.html` — fonctionnalité non raccordée
-- `/comment-ca-marche.html` — explication du parcours prévu
-- `/integrer.html` — guide et exemples d’intégration
-- `/tarif.html` — offres provisoires
-- `/a-propos.html` — présentation du projet et de l’équipe
-- `/confidentialite.html` — état des informations de confidentialité du prototype
-- `/conditions-generales.html` — statut provisoire des offres et conditions
-- `/mentions-legales.html` — mentions à compléter avant publication
+- `/connexion` et `/inscription` — carte FaceIN intégrée (onglet Connexion ou Inscription)
+- `/espace` — Mon espace (compte, déconnexion, suppression)
+- `/fonctionnement` — explication du parcours
+- `/integration` — guide et exemples d’intégration
+- `/offres` — offres
+- `/contact` — formulaire de contact (seule page qui le contient)
+- `/demonstration` — démo interactive (`/demo` est réservé à la démo partenaire, port 8443)
+- `/a-propos`, `/confidentialite`, `/conditions-generales`, `/mentions-legales`
+
+En développement, Vite sert ces adresses (`cleanUrls` dans `vite.config.ts`) ; en production, NGINX. Les anciennes adresses (`/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `*.html`) redirigent en 301.
 
 Le parcours cloud conservé dans `src/features/connection/ConnectionPage.tsx` inclut les modules de capture, coffre local, test de vie, preuve Groth16 et API Gateway. Il n’est pas branché à la route multipage, qui reste une démonstration. La route `/api` est relative par défaut pour fonctionner derrière le reverse proxy HTTPS ; une URL différente peut être définie avec `VITE_FACEIN_API_URL`. Les origines partenaires doivent être explicitement autorisées avec `VITE_FACEIN_PARTNER_ORIGINS` (liste d’origines séparées par des virgules).
 
@@ -51,8 +52,8 @@ La caméra exige HTTPS ou `localhost`. Le guide d’intégration présente des e
 ```text
 src/
 ├── app/                  # composition, table des routes, URLs et navigation
+├── inc/                  # morceaux communs à toutes les pages : head.html, Header, Footer, Layout
 ├── components/
-│   ├── layout/           # SiteShell, SiteHeader, SiteFooter
 │   ├── ui/               # composants réutilisables (BrandMark, Reveal, …)
 │   └── visuals/          # illustrations SVG et aperçu interactif
 ├── features/
@@ -62,7 +63,7 @@ src/
 └── main.tsx              # point d’entrée React
 ```
 
-Les pages publiques, les nouvelles pages du pied de page, l’en-tête et le pied de page reprennent le visuel cloud. Les textes conservent les informations locales utiles et signalent les fonctionnalités encore à valider. La feuille `styles/site.css` à la racine porte ce design system. Le modèle multipage est conservé : les dix entrées HTML sont compilées dans `dist/`. Les URLs internes et les libellés de navigation sont centralisés dans `src/app/navigation.ts`; la table des pages (titre + composant) dans `src/app/routes.ts`.
+Toutes les pages partagent les mêmes morceaux, rangés dans `src/inc/` : le `<head>` commun (`head.html`, inséré dans chaque entrée HTML par le plugin `htmlIncludes` de `vite.config.ts` à la place de `<!-- inc:head (src/inc/head.html) -->`), l’en-tête (`Header.tsx`), le pied de page (`Footer.tsx`) et le gabarit qui les assemble (`Layout.tsx`). Chaque entrée HTML ne garde que son titre et sa description. La feuille `styles/site.css` porte le design system. Le modèle multipage est conservé : les treize entrées HTML sont compilées dans `dist/`. Les URLs internes et les libellés de navigation sont centralisés dans `src/app/navigation.ts`; la table des pages (titre + composant) dans `src/app/routes.ts`.
 
 ## Environnement OpenCode — Frontend Premium
 

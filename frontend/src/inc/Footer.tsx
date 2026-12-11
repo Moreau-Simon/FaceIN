@@ -1,7 +1,8 @@
-import { footerGroups, pageFiles } from "../../app/navigation";
-import { BrandMark } from "../ui/BrandMark";
+import { footerGroups, pageFiles } from "../app/navigation";
+import { BrandMark } from "../components/ui/BrandMark";
 
-export function SiteFooter() {
+/** Pied de page commun à toutes les pages (gabarit `Layout`), connexion comprise. */
+export function Footer() {
   return (
     <footer className="site-footer">
       <div className="site-footer__main container">
@@ -10,7 +11,7 @@ export function SiteFooter() {
             <BrandMark />
             <span>Face<b>IN</b></span>
           </a>
-          <p>Prouver son identité sans exposer sa biométrie.</p>
+          <p>Se connecter avec son visage, sans jamais l’envoyer.</p>
           <span className="language-link">France (français)</span>
         </div>
         {footerGroups.map((group) => (
@@ -25,10 +26,7 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="site-footer__bottom container">
-        <small>© 2026 FaceIN, projet SAE 5</small>
-        <p>
-          Les tarifs présentés restent indicatifs.
-        </p>
+        <small>© 2026 FaceIN</small>
         <span>FaceIN</span>
       </div>
     </footer>

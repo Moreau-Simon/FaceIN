@@ -151,7 +151,7 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
         <div><dt>Messages réseau</dt><dd>{stats.messages}</dd></div>
         <div><dt>Envoyé par l’appareil</dt><dd>{formatBytes(stats.sent)}</dd></div>
         <div className="is-zero"><dt>Image du visage envoyée</dt><dd>0 o</dd></div>
-        <div className="is-zero"><dt>Descripteur envoyé</dt><dd>0 o</dd></div>
+        <div className="is-zero"><dt>Mesures du visage envoyées</dt><dd>0 o</dd></div>
       </dl>
 
       {exchanges.length === 0 ? (
@@ -178,7 +178,6 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
                       {exchange.status && <code>{exchange.status}</code>}
                     </small>
                   </span>
-                  {exchange.planned && <em className="log-row__planned" title="Échange de la conception visée, pas encore codé">prévu</em>}
                 </button>
               </li>
             </Fragment>
@@ -200,7 +199,6 @@ export function Inspector({ exchanges, status }: { exchanges: Exchange[]; status
                   <span>{channelLabels[selected.channel]}</span>
                   <span>{formatBytes(selected.bytes)}</span>
                 </>}
-            {selected.planned && <em>conception visée, pas encore codée</em>}
           </p>
           {selected.channel === "local"
             ? <LocalFactsList facts={(selected.payload ?? {}) as LocalFacts} />

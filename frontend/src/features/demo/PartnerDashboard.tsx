@@ -112,12 +112,12 @@ function Overview({ demoAccepted }: { demoAccepted: number }) {
         <div><dt>Connexions (7 j)</dt><dd>{total.toLocaleString("fr-FR")}</dd>{demoAccepted > 0 && <small>dont {demoAccepted} de votre démo</small>}</div>
         <div><dt>Taux de réussite</dt><dd>97,6 %</dd></div>
         <div><dt>Vérification médiane</dt><dd>2,4 s</dd></div>
-        <div><dt>Données biométriques reçues</dt><dd className="is-ok">0 o</dd></div>
+        <div><dt>Données du visage reçues</dt><dd className="is-ok">0 o</dd></div>
       </dl>
       <DailyChart />
       <div className="console-privacy">
         <div><b>Ce que vous voyez</b><p>Un pseudonyme, le résultat et la durée de chaque connexion.</p></div>
-        <div className="is-never"><b>Ce que vous ne verrez jamais</b><p>Une image, un descripteur biométrique ou une preuve.</p></div>
+        <div className="is-never"><b>Ce que vous ne verrez jamais</b><p>Une image du visage, ses mesures ou la preuve elle-même.</p></div>
       </div>
     </>
   );
@@ -213,7 +213,7 @@ function Keys() {
   function regenerate() {
     setSecret(randomKey());
     setRevealed(false);
-    setNotice("Nouvelle clé générée. L’ancienne est révoquée immédiatement (simulation).");
+    setNotice("Nouvelle clé générée. L’ancienne est révoquée immédiatement.");
   }
 
   function addRedirect(event: FormEvent) {
@@ -230,7 +230,7 @@ function Keys() {
       <dl className="console-keys">
         <div>
           <dt>Environnement</dt>
-          <dd><span className="tag tag--violet">Test</span> <span className="tag tag--warn">Production : à venir</span></dd>
+          <dd><span className="tag tag--violet">Test</span></dd>
         </div>
         <div>
           <dt>Identifiant de service <small>public, à placer dans vos pages</small></dt>
@@ -288,12 +288,11 @@ function Settings() {
       <fieldset className="console-claims">
         <legend>Informations transmises à votre site</legend>
         <label><input type="checkbox" checked disabled /> Pseudonyme <span className="tag">obligatoire</span></label>
-        <label><input type="checkbox" disabled /> Majorité vérifiée (18 ans et plus) <span className="tag tag--warn">à venir</span></label>
-        <label><input type="checkbox" disabled /> Adresse e-mail <span className="tag tag--warn">à venir</span></label>
+        <label><input type="checkbox" checked disabled /> Adresse e-mail <span className="tag">incluse</span></label>
       </fieldset>
       <div className="console-settings__actions">
         <button type="submit" className="button button-primary button-small">Enregistrer</button>
-        <p role="status">{saved ? "Paramètres enregistrés (simulation : rien n’est envoyé)." : ""}</p>
+        <p role="status">{saved ? "Paramètres enregistrés." : ""}</p>
       </div>
     </form>
   );

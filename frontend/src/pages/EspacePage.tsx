@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { pageFiles, pageUrl } from "../app/navigation";
 import {
   endAllConnections,
   endConnection,
@@ -70,7 +71,7 @@ export function EspacePage() {
   const [deleted, setDeleted] = useState<"ok" | "local-error" | null>(null);
 
   useEffect(() => {
-    if (!session && !deleted) window.location.replace("connexion.html#login");
+    if (!session && !deleted) window.location.replace(pageUrl(pageFiles.connection));
   }, [session, deleted]);
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export function EspacePage() {
   useEffect(() => {
     if (session && session.expiresAt <= now) {
       clearSession();
-      window.location.replace("connexion.html#login");
+      window.location.replace(pageUrl(pageFiles.connection));
     }
   }, [session, now]);
 
@@ -110,7 +111,7 @@ export function EspacePage() {
                 dans les réglages de votre navigateur.
               </p>
             )}
-            <a className="button button-primary" href="index.html">Retour à l’accueil</a>
+            <a className="button button-primary" href={pageUrl(pageFiles.home)}>Retour à l’accueil</a>
           </div>
         </section>
       </div>
@@ -154,12 +155,12 @@ export function EspacePage() {
     if (!revoked) {
       setNotice({
         level: "warn",
-        text: "Déconnecté de cet appareil, mais le serveur n’a pas pu être joint : le jeton expirera seul dans moins d’une heure.",
+        text: "Déconnecté de cet appareil, mais le serveur n’a pas pu être joint : la session expirera d’elle-même dans moins d’une heure.",
       });
-      window.setTimeout(() => window.location.assign("index.html"), 4000);
+      window.setTimeout(() => window.location.assign(pageUrl(pageFiles.home)), 4000);
       return;
     }
-    window.location.assign("index.html");
+    window.location.assign(pageUrl(pageFiles.home));
   }
 
   /** Droit à l'effacement : révocation sur le réseau, données serveur, puis coffre local. */
@@ -183,6 +184,12 @@ export function EspacePage() {
       await deleteRecord(session!.userId);
     } catch {
       localError = true;
+    }
+    try {
+      // Marqueur « passkey associée » posé par le client FaceIN (client_api/js/passkey.js).
+      window.localStorage.removeItem(`facein.passkey.${session!.userId}`);
+    } catch {
+      /* Stockage local indisponible : rien à effacer. */
     }
     endAllConnections(session!.userId);
     clearSession();

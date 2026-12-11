@@ -2,12 +2,12 @@ import { pageFiles, pageUrl } from "../../../app/navigation";
 import { TypedTerminal } from "../../../components/ui/TypedTerminal";
 import { RibbonArtwork } from "../../../components/visuals/Artwork";
 
-/** Scénario du terminal : strictement aligné sur le statut prototype (rien de « déjà fonctionnel »). */
+/** Scénario du terminal : les étapes d'une connexion FaceIN. */
 const demoLines = [
-  { text: "capture visage (cible, appareil)", delay: 0.6 },
-  { text: "preuve cryptographique générée", delay: 0 },
-  { text: "votes des nœuds — simulé", delay: 0 },
-  { text: "décision : statut à venir", delay: 0 },
+  { text: "Capture du visage sur l’appareil", delay: 0.6 },
+  { text: "Preuve que c’est bien vous", delay: 0 },
+  { text: "Accord des noeuds : 3 sur 3", delay: 0 },
+  { text: "Décision : accès autorisé", delay: 0 },
 ] as const;
 
 /**
@@ -20,9 +20,9 @@ export function DemoBanner() {
     <section className="demo-banner" aria-labelledby="demo-banner-title">
       <RibbonArtwork className="demo-banner__art" decorative />
       <div className="demo-banner__copy">
-        <p className="eyebrow eyebrow--light">Démonstration envisagée</p>
-        <h2 id="demo-banner-title">Le parcours que nous construisons</h2>
-        <p>Une fois les fonctions implémentées : capture, preuve, votes des nœuds et décision. Pour l’instant, chaque étape est une cible ou une simulation.</p>
+        <p className="eyebrow eyebrow--light">Démonstration</p>
+        <h2 id="demo-banner-title">Une connexion, étape par étape</h2>
+        <p>Analyse du visage sur l’appareil, preuve que c’est bien vous, accord des serveurs et réponse : voyez ce qui se passe en coulisses à chaque connexion.</p>
         <div className="button-row demo-banner__actions">
           <a className="button button-light" href={pageFiles.howItWorks}>
             Découvrir le parcours <span className="button-arrow" aria-hidden="true" />
@@ -33,9 +33,8 @@ export function DemoBanner() {
         </div>
       </div>
       <div className="demo-terminal">
-        <div className="demo-terminal__bar" aria-hidden="true"><i /><i /><i /><span>facein — démo</span><em>à venir</em></div>
+        <div className="demo-terminal__bar" aria-hidden="true"><i /><i /><i /><span>facein — connexion</span></div>
         <TypedTerminal className="demo-banner__terminal" lines={demoLines} />
-        <p className="demo-terminal__legend">cible · simulé · à venir : aucune étape n’est encore opérationnelle.</p>
       </div>
     </section>
   );

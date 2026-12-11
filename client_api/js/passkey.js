@@ -86,7 +86,7 @@ class PasskeyManager {
    */
   async obtenirAssertion(parametres, { prfSel = null, credentialId = null } = {}) {
     if (!this.estDisponible()) {
-      throw new Error("Ce navigateur ne prend pas en charge les passkeys (WebAuthn).");
+      throw new Error("Ce navigateur ne permet pas de confirmer avec le déverrouillage de l’appareil. Essayez avec un navigateur récent.");
     }
     const publicKey = {
       challenge: this._versBuffer(parametres.challenge),
@@ -101,7 +101,7 @@ class PasskeyManager {
     };
     if (prfSel) publicKey.extensions = { prf: { eval: { first: prfSel } } };
     const credential = await navigator.credentials.get({ publicKey });
-    if (!credential) throw new Error("Vérification par passkey annulée.");
+    if (!credential) throw new Error("Confirmation annulée sur l’appareil.");
     const r = credential.response;
     return {
       assertion: {
@@ -132,7 +132,7 @@ class PasskeyManager {
   async creerPourInscription(demande, prfSel) {
     if (!this.estDisponible()) {
       throw new Error(
-        "Une passkey est nécessaire pour créer un compte FaceIN : ce navigateur ne prend pas en charge WebAuthn.",
+        "Pour créer un compte, votre appareil doit permettre le déverrouillage (Windows Hello, Face ID, empreinte…). Essayez avec un navigateur récent.",
       );
     }
     const o = demande.options;
@@ -148,7 +148,7 @@ class PasskeyManager {
         extensions: { ...(o.extensions || {}), prf: { eval: { first: prfSel } } },
       },
     });
-    if (!credential) throw new Error("Création de la passkey annulée.");
+    if (!credential) throw new Error("Confirmation annulée sur l’appareil.");
 
     const credentialId = this._versB64url(credential.rawId);
     let sortiePrf = this._sortiePrf(credential);
@@ -197,7 +197,7 @@ class PasskeyManager {
    */
   async enregistrer(userId, jeton) {
     if (!this.estDisponible()) {
-      throw new Error("Ce navigateur ne prend pas en charge les passkeys (WebAuthn).");
+      throw new Error("Ce navigateur ne permet pas de confirmer avec le déverrouillage de l’appareil. Essayez avec un navigateur récent.");
     }
     const entetes = {
       "Content-Type": "application/json",
@@ -227,7 +227,7 @@ class PasskeyManager {
         })),
       },
     });
-    if (!credential) throw new Error("Création de la passkey annulée.");
+    if (!credential) throw new Error("Confirmation annulée sur l’appareil.");
 
     const r = credential.response;
     const repVerif = await fetch(`${base}/webauthn/register/verify`, {

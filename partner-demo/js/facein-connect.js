@@ -1,32 +1,32 @@
 /**
  * facein-connect.js - Intégration réelle de FaceIN par le site partenaire NovaPay.
  *
- * 1. Le bouton « Se connecter avec FaceIN » ouvre la pop-up FaceIN avec
- *    l'identifiant du site (?service=novapay-demo).
- * 2. La pop-up réalise inscription/connexion (ZKP, défis de vie, consensus des
- *    nœuds) puis envoie le jeton par postMessage, uniquement aux origines que ce
- *    site a déclarées auprès de FaceIN.
- * 3. Le site n'accepte que les messages venant de l'origine de la pop-up, puis
- *    fait vérifier le jeton par l'API FaceIN (POST /api/jetons/verifier) : le
- *    jeton n'est accepté que s'il est authentique, valide et émis pour ce site.
+ * Connexion sans pop-up, par redirection :
+ * 1. Le bouton « Se connecter avec FaceIN » mène à la page Connexion de FaceIN
+ *    avec l'identifiant du site (?service=novapay-demo), l'adresse de retour
+ *    (?retour=) et une valeur aléatoire (?etat=) gardée dans sessionStorage.
+ * 2. FaceIN réalise la connexion (ZKP, défis de vie, consensus des nœuds) puis
+ *    revient sur ?retour=, uniquement si son origine a été déclarée par ce site
+ *    auprès de FaceIN. Le jeton arrive dans le fragment (#facein_token=…), qui
+ *    n'est ni envoyé aux serveurs ni recopié dans le Referer.
+ * 3. Au retour, le site vérifie ?etat=, efface le fragment de la barre d'adresse,
+ *    puis fait vérifier le jeton par l'API FaceIN (POST /api/jetons/verifier) :
+ *    il n'est accepté que s'il est authentique, valide et émis pour ce site.
  *
- * Configuration lue dans index.html (window.FACEIN_SERVICE_ID,
- * window.FACEIN_CLIENT_URL, window.PARTNER_API_URL).
+ * Configuration lue dans js/config.js (window.FACEIN_SERVICE_ID,
+ * window.FACEIN_CONNEXION_URL, window.PARTNER_API_URL).
  * - PARTNER_API_URL défini (backend partenaire, ex. partner-demo/server.py) :
  *   le navigateur transmet le jeton au backend du site, qui appelle l'API
  *   FaceIN (POST /api/verify-token). C'est le schéma d'une vraie intégration.
- * - sinon (démo servie par NGINX sur https://<hôte>:8443/demo/, origine
- *   distincte de la pop-up ; NGINX y relaie /api/jetons/verifier) : le jeton est vérifié
- *   directement par POST /api/jetons/verifier.
+ * - sinon (démo servie par NGINX sur https://<hôte>:8443/demo/ ; NGINX y relaie
+ *   /api/jetons/verifier) : le jeton est vérifié par POST /api/jetons/verifier.
  */
 (function () {
-  const FACEIN_POPUP_URL = window.FACEIN_CLIENT_URL || new URL('/popup/', window.location.origin).href;
+  const FACEIN_CONNEXION_URL = window.FACEIN_CONNEXION_URL || new URL('/connexion', window.location.origin).href;
   const FACEIN_SERVICE = window.FACEIN_SERVICE_ID || 'novapay-demo';
   const PARTNER_API = window.PARTNER_API_URL || '';
   const FACEIN_API = '/api';
-
-  const ORIGINE_POPUP = new URL(FACEIN_POPUP_URL).origin;
-  let fenetre = null;
+  const CLE_ETAT = 'facein:etat';
 
   function afficher(message, etat) {
     const zone = document.getElementById('facein-statut');
@@ -37,15 +37,17 @@
   }
 
   function ouvrir() {
-    const url = new URL(FACEIN_POPUP_URL);
+    const etat = crypto.randomUUID();
+    sessionStorage.setItem(CLE_ETAT, etat);
+    const retour = new URL(window.location.href);
+    retour.hash = '';
+    const url = new URL(FACEIN_CONNEXION_URL);
     url.searchParams.set('service', FACEIN_SERVICE);
     url.searchParams.set('mode', 'login');
-    fenetre = window.open(url.toString(), 'facein', 'width=560,height=820');
-    if (!fenetre) {
-      afficher("La fenêtre FaceIN a été bloquée par le navigateur : autorisez les pop-ups pour ce site.", 'erreur');
-      return;
-    }
-    afficher('Identification en cours dans la fenêtre FaceIN…', 'info');
+    url.searchParams.set('retour', retour.toString());
+    url.searchParams.set('etat', etat);
+    afficher('Redirection vers FaceIN…', 'info');
+    window.location.assign(url.toString());
   }
 
   // Renvoie { valide, user_id, email } quel que soit le chemin de vérification.
@@ -71,17 +73,23 @@
     return reponse.json();
   }
 
-  window.addEventListener('message', async (event) => {
-    // Seule la pop-up FaceIN peut annoncer une connexion
-    if (event.origin !== ORIGINE_POPUP) return;
-    if (fenetre && event.source !== fenetre) return;
-    const donnees = event.data;
-    if (!donnees || donnees.type !== 'FACEIN_AUTH_SUCCESS' || typeof donnees.token !== 'string') return;
-    if (donnees.service !== FACEIN_SERVICE) return;
+  // Retour de FaceIN : le jeton est dans le fragment de l'adresse.
+  async function lireRetour() {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const token = fragment.get('facein_token');
+    if (!token) return;
+    // Le jeton ne reste ni dans la barre d'adresse ni dans l'historique.
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    const etatAttendu = sessionStorage.getItem(CLE_ETAT);
+    sessionStorage.removeItem(CLE_ETAT);
+    if (!etatAttendu || fragment.get('etat') !== etatAttendu || fragment.get('service') !== FACEIN_SERVICE) {
+      afficher('Connexion refusée : réponse FaceIN inattendue.', 'erreur');
+      return;
+    }
 
     afficher('Vérification du jeton auprès de FaceIN…', 'info');
     try {
-      const resultat = await verifierJeton(donnees.token);
+      const resultat = await verifierJeton(token);
       if (!resultat.valide) {
         afficher('Connexion refusée : jeton FaceIN invalide.', 'erreur');
         return;
@@ -94,7 +102,12 @@
     } catch (err) {
       afficher(`Vérification impossible : ${err.message}`, 'erreur');
     }
-  });
+  }
 
   window.FaceInConnect = { ouvrir };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', lireRetour);
+  } else {
+    lireRetour();
+  }
 })();

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useInView, useReducedMotion } from "motion/react";
+import { FACE_GLYPH_24 } from "../ui/FaceGlyph";
 
 /* ------------------------------------------------------------------ */
 /* Icônes de schéma (traits simples, currentColor)                     */
@@ -8,7 +9,8 @@ import { useInView, useReducedMotion } from "motion/react";
 
 const iconPaths = {
   site: "M3 5h18v14H3zM3 9h18M7 7h.01M10 7h.01",
-  face: "M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0",
+  // Visage unique du site (dessin du client FaceIN), voir FaceGlyph.
+  face: FACE_GLYPH_24,
   device: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
   lock: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3",
   proof: "M12 2 21 7v10l-9 5-9-5V7zM8.5 12l2.5 2.5 4.5-5",
@@ -61,7 +63,7 @@ type StepPlayerProps = {
  * désactivée par défaut avec prefers-reduced-motion. Chaque changement d'étape est annoncé (aria-live).
  * Sur grand écran : la scène à gauche, l'explication de l'étape à droite (titre et texte), puis la navigation.
  */
-export function StepPlayer({ steps, children, interval = 2800, label, initialStep = 0, onStepChange, startPaused = false }: StepPlayerProps) {
+export function StepPlayer({ steps, children, interval = 6000, label, initialStep = 0, onStepChange, startPaused = false }: StepPlayerProps) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { amount: 0.3 });
@@ -95,11 +97,20 @@ export function StepPlayer({ steps, children, interval = 2800, label, initialSte
           </li>
         ))}
       </ol>
-      <div className="step-player__text" aria-live="polite">
-        <p className="step-player__kicker">Étape {step + 1} sur {steps.length}</p>
-        <h3 className="step-player__heading">{steps[step].title}</h3>
-        <p className="step-player__detail">{steps[step].detail}</p>
+      {/*
+        Tous les textes sont empilés dans la même case, seul celui de l'étape courante est visible :
+        la case garde la hauteur du plus long, le texte et les boutons ne bougent pas d'une étape à l'autre.
+      */}
+      <div className="step-player__text">
+        {steps.map((item, index) => (
+          <div key={item.title} className={`step-player__slide${index === step ? " is-current" : ""}`} aria-hidden={index !== step}>
+            <p className="step-player__kicker">Étape {index + 1} sur {steps.length}</p>
+            <h3 className="step-player__heading">{item.title}</h3>
+            <p className="step-player__detail">{item.detail}</p>
+          </div>
+        ))}
       </div>
+      <p className="sr-only" aria-live="polite">Étape {step + 1} sur {steps.length} : {steps[step].title}. {steps[step].detail}</p>
       <div className="step-player__controls">
         <button type="button" className="step-player__btn" onClick={() => go(step - 1)} aria-label="Étape précédente">‹</button>
         <button type="button" className="step-player__btn step-player__btn--play" aria-controls={listId} aria-pressed={playing} onClick={() => setPlaying((value) => !value)}>

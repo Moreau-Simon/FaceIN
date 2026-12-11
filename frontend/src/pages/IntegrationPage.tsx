@@ -1,67 +1,70 @@
 import { useMemo, useState } from "react";
-import { prototypeStatus } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { Reveal } from "../components/ui/Reveal";
 
 const docsSearchLabel = "Rechercher dans la doc";
 
-const endpointVerify = `curl -X POST http://localhost:8000/api/verify-token \\
+const endpointVerify = `curl -X POST https://facein.example/api/verify-token \\
   -H "Content-Type: application/json" \\
   -d '{
     "token": "<JETON_RECU_VIA_POSTMESSAGE>",
-    "service_id": "novapay-demo"
+    "service_id": "votre-service"
   }'`;
 
 const responseVerify = `{
   "valid": true,
   "user_id": "alice_92",
   "email": "alice@example.com",
-  "service_id": "novapay-demo",
+  "service_id": "votre-service",
   "expires_at": 1760000000,
   "reason": null
 }`;
 
-const popupHtml = `<!doctype html>
+const redirectHtml = `<!doctype html>
 <html lang="fr">
   <body>
     <button id="btn-facein">Se connecter avec FaceIN</button>
 
     <script>
-      const FACEIN_CLIENT_URL = "http://localhost:3000";
-      const SERVICE_ID = "novapay-demo";
-      const PARTNER_API = "http://localhost:3001/api/partner";
-      const faceinOrigin = new URL(FACEIN_CLIENT_URL).origin;
-      let popup = null;
+      const FACEIN_CONNEXION_URL = "https://facein.example/connexion";
+      const SERVICE_ID = "votre-service";
+      const PARTNER_API = "/api/partner"; // votre backend
 
+      // 1) Aller sur la page FaceIN, avec l'adresse de retour et une valeur aléatoire
       document.getElementById("btn-facein").addEventListener("click", () => {
-        const url = new URL(FACEIN_CLIENT_URL);
+        const etat = crypto.randomUUID();
+        sessionStorage.setItem("facein:etat", etat);
+        const url = new URL(FACEIN_CONNEXION_URL);
         url.searchParams.set("service", SERVICE_ID); // audience JWT
         url.searchParams.set("mode", "login");
-        popup = window.open(url.toString(), "facein-auth", "popup=yes,width=520,height=760");
+        url.searchParams.set("retour", location.origin + location.pathname);
+        url.searchParams.set("etat", etat);
+        location.assign(url.toString());
       });
 
-      window.addEventListener("message", async (event) => {
-        // 1) Vérifier l'origine et la fenêtre émettrice
-        if (event.origin !== faceinOrigin) return;
-        if (event.source !== popup) return;
-
-        const data = event.data || {};
-        if (data.type !== "FACEIN_AUTH_SUCCESS" || !data.token) return;
-        if (data.service !== SERVICE_ID) return;
-
-        // 2) Vérifier le jeton côté serveur (jamais dans le navigateur seul)
-        const res = await fetch(\`\${PARTNER_API}/verify-token\`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: data.token, service_id: SERVICE_ID }),
-        });
-        const result = await res.json();
-        if (!result.valid) throw new Error(result.reason || "Jeton invalide");
-
-        // 3) Ouvrir votre session applicative côté serveur
-        console.log("Utilisateur FaceIN vérifié :", result.user_id);
-      });
+      // 2) Au retour, lire le jeton dans le fragment (#) puis l'effacer
+      const reponse = new URLSearchParams(location.hash.slice(1));
+      const token = reponse.get("facein_token");
+      if (token) {
+        history.replaceState(null, "", location.pathname + location.search);
+        const etat = sessionStorage.getItem("facein:etat");
+        sessionStorage.removeItem("facein:etat");
+        if (etat && reponse.get("etat") === etat && reponse.get("service") === SERVICE_ID) {
+          // 3) Vérifier le jeton côté serveur (jamais dans le navigateur seul)
+          fetch(\`\${PARTNER_API}/verify-token\`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token, service_id: SERVICE_ID }),
+          })
+            .then((res) => res.json())
+            .then((result) => {
+              if (!result.valid) throw new Error(result.reason || "Jeton invalide");
+              // 4) Ouvrir votre session applicative côté serveur
+              console.log("Utilisateur FaceIN vérifié :", result.user_id);
+            });
+        }
+      }
     </script>
   </body>
 </html>`;
@@ -71,7 +74,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from facein_verify import verify_token
 
-SERVICE_ID = "novapay-demo"
+SERVICE_ID = "votre-service"
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -102,72 +105,49 @@ class Handler(BaseHTTPRequestHandler):
 
 HTTPServer(("0.0.0.0", 3001), Handler).serve_forever()`;
 
-const sdkPy = `# facein_verify.py — déjà présent à la racine du dépôt FaceIN
-from facein_verify import verify_token
+const sdkPy = `from facein_verify import verify_token
 
 result = verify_token(
     token="<JETON_RECU_VIA_POSTMESSAGE>",
-    service_id="novapay-demo",
-    api_base_url="http://localhost:8000/api",  # optionnel
+    service_id="votre-service",
+    api_base_url="https://facein.example/api",  # optionnel
 )
 
 if result.valid:
-    # Le jeton est signé par FaceIN, destiné à novapay-demo,
+    # Le jeton est signé par FaceIN, destiné à votre-service,
     # non expiré, non révoqué, et l'utilisateur est autorisé.
     print("Utilisateur vérifié :", result.user_id)
 else:
     print("Refus :", result.reason)`;
 
-const adminRegistration = `# Une seule fois par partenaire, sans redéploiement.
-# Le registre est lu à chaque requête depuis la table PostgreSQL "partenaires".
-curl -X POST http://localhost:8000/api/admin/partners \\
-  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "identifiant": "maison-macaron",
-    "nom": "Maison Macaron",
-    "origines": ["https://b2-gp25.kevinpecro.info"],
-    "actif": true
-  }'
-
-# Lister / désactiver un partenaire existant (?hard=true pour le supprimer)
-curl http://localhost:8000/api/admin/partners \\
-  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"
-curl -X DELETE http://localhost:8000/api/admin/partners/maison-macaron \\
-  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN"`;
-
-const envExample = `# .env (API FaceIN)
-CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
-
-# .env (backend partenaire NovaPay)
-FACEIN_API_URL=http://localhost:8000/api
-FACEIN_SERVICE_ID=novapay-demo`;
+const envExample = `# Configuration de votre backend
+FACEIN_API_URL=https://facein.example/api
+FACEIN_SERVICE_ID=votre-service`;
 
 const integrationSteps = [
   {
     id: "declare-service",
     title: "1. Déclarer votre service",
-    searchTerms: "identifiant service audience registre admin partenaires origines",
+    searchTerms: "identifiant service audience partenaires origines configuration",
     content: (
       <>
-        <p>Choisissez un identifiant stable en minuscules (ex. <code>maison-macaron</code>). C’est l’audience JWT : FaceIN ne signera un jeton que pour un service déclaré et actif. L’ajout se fait <strong>en une seule requête admin</strong>, sans modifier de fichier ni redémarrer l’API :</p>
-        <CodeBlock label="Administration — registre partenaires" code={adminRegistration} />
-        <p>Le registre vit dans la table PostgreSQL <code>partenaires</code> (migration <code>database/migrations/003_partenaires.sql</code>). La popup lit <code>GET /api/partenaires/maison-macaron</code> pour connaître le nom du site et les origines autorisées à recevoir le jeton ; un site inconnu ou désactivé est refusé.</p>
-        <CodeBlock label=".env — configuration locale" code={envExample} />
-        <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton via <code>postMessage</code> ; la décision d’ouvrir une session appartient au backend.</p>
+        <p><a href={pageUrl(pageFiles.contact)}>Contactez l’équipe FaceIN</a> pour déclarer votre service. Vous recevez un identifiant stable en minuscules (ex. <code>votre-service</code>) : c’est l’audience du jeton. FaceIN ne signe un jeton que pour un service déclaré et actif.</p>
+        <p>Indiquez-nous aussi les origines de votre site (ex. <code>https://votre-site.example</code>) : le jeton n’est transmis qu’à elles. Un site inconnu ou désactivé est refusé.</p>
+        <CodeBlock label="Configuration de votre backend" code={envExample} />
+        <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton, au retour de FaceIN ; la décision d’ouvrir une session appartient au backend.</p>
       </>
     ),
   },
   {
-    id: "open-popup",
-    title: "2. Ouvrir la popup FaceIN",
-    searchTerms: "window.open popup postMessage service",
+    id: "redirect",
+    title: "2. Rediriger vers FaceIN",
+    searchTerms: "redirection retour etat fragment service connexion",
     content: (
       <>
-        <p>Depuis votre site, ouvrez la popup FaceIN avec <code>?service=&lt;identifiant&gt;</code>. Le jeton n’est envoyé par <code>postMessage</code> qu’aux origines déclarées pour ce site. FaceIN effectue la capture, la preuve ZKP et le liveness ; votre site ne reçoit jamais la biométrie.</p>
-        <CodeBlock label="HTML / JavaScript — frontend partenaire" code={popupHtml} />
-        <p className="callout callout--info"><strong>Permission caméra.</strong> Le navigateur la demande pour l’origine FaceIN dans la popup, pas pour l’origine du partenaire. Servez FaceIN en HTTPS (ou sur <code>localhost</code> en développement). Si vous intégrez FaceIN dans une <code>iframe</code> à la place, déléguez explicitement la caméra avec <code>allow="camera"</code> et autorisez son origine dans l’en-tête <code>Permissions-Policy</code>.</p>
-        <p className="callout callout--info"><strong>Contrôles côté réception.</strong> Vérifiez toujours <code>event.origin === "http://localhost:3000"</code>, <code>event.source === popup</code> et <code>data.service</code> avant d’utiliser le message.</p>
+        <p>Depuis votre site, envoyez le visiteur sur la page Connexion de FaceIN avec <code>?service=&lt;identifiant&gt;</code>, <code>?retour=&lt;adresse de votre page&gt;</code> et <code>?etat=&lt;valeur aléatoire&gt;</code>. FaceIN effectue la capture, la preuve ZKP et le liveness, puis revient sur <code>retour</code> avec le jeton dans le fragment : <code>#facein_token=…&amp;user_id=…&amp;service=…&amp;etat=…</code>. Votre site ne reçoit jamais la biométrie.</p>
+        <CodeBlock label="HTML / JavaScript — frontend partenaire" code={redirectHtml} />
+        <p className="callout callout--info"><strong>Adresse de retour.</strong> FaceIN ne revient que vers une origine déclarée pour votre service ; sinon, le visiteur reste sur FaceIN. Le jeton voyage dans le fragment (<code>#</code>), qui n’est ni envoyé aux serveurs ni recopié dans l’en-tête <code>Referer</code>. La caméra est demandée pour l’origine FaceIN, pas pour la vôtre.</p>
+        <p className="callout callout--info"><strong>Contrôles au retour.</strong> Comparez toujours <code>etat</code> à la valeur gardée avant la redirection et <code>service</code> à votre identifiant, effacez le fragment de la barre d’adresse, puis faites vérifier le jeton par votre backend.</p>
       </>
     ),
   },
@@ -179,7 +159,7 @@ const integrationSteps = [
       <>
         <p>Le navigateur transmet le jeton à <em>votre</em> backend. Votre backend appelle l’API FaceIN : <code>POST /api/verify-token</code>. FaceIN vérifie la signature, l’audience <code>service_id</code>, l’expiration, la révocation et l’autorisation de l’utilisateur sur ce service.</p>
         <CodeBlock label="Python — backend partenaire" code={backendPy} />
-        <p>Vous pouvez aussi utiliser le petit SDK fourni à la racine du dépôt :</p>
+        <p>Vous pouvez aussi utiliser le module Python <code>facein_verify</code>, sans dépendance externe :</p>
         <CodeBlock label="Python — facein_verify.py" code={sdkPy} />
       </>
     ),
@@ -216,14 +196,13 @@ export function IntegrationPage() {
         <div className="container page-hero__inner">
           <div>
             <p className="lead-label">Guide d’intégration</p>
-            <h1>Intégrer FaceIN : <span>le pont réel</span></h1>
-            <p className="note">Le site partenaire ouvre la popup FaceIN, reçoit un jeton JWT via <code>postMessage</code>, puis le vérifie côté serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
+            <h1>Intégrer FaceIN <span>en trois étapes</span></h1>
+            <p className="note">Le site partenaire redirige le visiteur vers FaceIN, récupère un jeton JWT à son retour, puis le vérifie côté serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
             <div className="requirements" id="requirements">
-              <span><i>✓</i> API FaceIN sur <code>http://localhost:8000</code></span>
-              <span><i>✓</i> Client popup sur <code>http://localhost:3000</code></span>
-              <span><i>✓</i> Un backend partenaire capable d’appeler <code>/api/verify-token</code></span>
+              <span><i>✓</i> Un identifiant de service fourni par FaceIN</span>
+              <span><i>✓</i> Un site servi en HTTPS</span>
+              <span><i>✓</i> Un backend capable d’appeler <code>/api/verify-token</code></span>
             </div>
-            <p className="note">{prototypeStatus} Le flux ci-dessous correspond au code présent dans ce dépôt (<code>partner-demo/</code>, <code>client_api/</code>, <code>api/routes/verify.py</code>, <code>facein_verify.py</code>).</p>
           </div>
         </div>
       </section>
@@ -237,14 +216,14 @@ export function IntegrationPage() {
               <h2>Démarrer</h2><a href="#overview">Vue d’ensemble</a><a href="#requirements">Avant de commencer</a>
               <h2>Intégration</h2>
               {integrationSteps.map((step) => <a key={step.id} href={`#${step.id}`}>{step.title.replace(/^\d+\.\s/, "")}</a>)}
-              <h2>Ressources</h2><a href="#resources">Démo partenaire</a><a href={pageUrl(pageFiles.howItWorks)}>Fonctionnement</a>
+              <h2>Aller plus loin</h2><a href="#resources">Espace partenaire</a>
             </nav>
           </aside>
           <div className="docs-content">
             <div id="overview" className="docs-intro">
               <p className="lead-label">Vue d’ensemble</p>
-              <h2>Le contrat du pont</h2>
-              <p><strong>Frontend partenaire</strong> : ouvre la popup FaceIN et reçoit <code>{"{ type: \"FACEIN_AUTH_SUCCESS\", token, user_id, service }"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
+              <h2>Le principe</h2>
+              <p><strong>Frontend partenaire</strong> : redirige vers FaceIN et reçoit au retour <code>{"#facein_token=…&user_id=…&service=…&etat=…"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
             </div>
             {filteredSteps.length === 0 ? (
               <p className="empty-state" role="status">Aucune étape ne correspond à « {query} ».</p>
@@ -255,12 +234,10 @@ export function IntegrationPage() {
               </Reveal>
             ))}
             <Reveal className="docs-next-step" id="resources">
-              <span className="lead-label">Tester le pont</span>
-              <h2>Lancer la démo NovaPay</h2>
-              <p>Le dépôt inclut un site partenaire fonctionnel : <code>partner-demo/</code>. Il ouvre <code>client_api</code>, reçoit le jeton et le vérifie via son backend Python.</p>
-              <CodeBlock label="Terminal" code={`docker compose up -d --build\n# API : http://localhost:8000\n# Popup FaceIN : http://localhost:3000\n# Partenaire NovaPay : http://localhost:3001`} />
-              <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Voir la console partenaire <span className="button-arrow" aria-hidden="true" /></a>
-              <p className="note">En local sans Docker, lancez aussi <code>python partner-demo/server.py</code> (port 3001) après avoir démarré l’API.</p>
+              <span className="lead-label">Aller plus loin</span>
+              <h2>Voir l’espace partenaire</h2>
+              <p>Découvrez en démonstration le tableau de bord d’un service partenaire et la configuration de son bouton FaceIN.</p>
+              <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Voir l’espace partenaire <span className="button-arrow" aria-hidden="true" /></a>
             </Reveal>
           </div>
         </div>

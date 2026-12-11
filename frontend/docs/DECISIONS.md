@@ -106,6 +106,94 @@
   - **Repli** : sans WebGL2 ou en cas de perte de contexte, portrait ASCII figé (exporté du moteur) en `<pre>` coloré par `background-clip: text`, chargé à la demande. Mouvement réduit : image finale fixe, sans ouverture, vie ni suivi du pointeur.
 - **Dépendances** : `three@^0.187.0` (déjà présent dans `node_modules`, remis dans `package.json`) et `gsap@^3.15.1` (licence GSAP « no charge », usage gratuit) ; `@types/three` en développement. Pas de React Three Fiber : un seul canevas impératif suffit.
 - **Conséquences** : `RibbonArtwork` reste utilisé par la bannière démo et la page Connexion ; seules ses règles `.home-hero__ribbons` sont retirées. Le chunk `engine-*.js` (Three.js + GSAP + shaders) pèse ≈ 170 kB gzip, hors chemin critique. Outils de développement (`?face=sculpt|static`, `window.__asciiFace`) éliminés du build de production.
+## [2026-12-11] Widgets, appareil perdu, offres : clarifications
+
+- « Délai dépassé » (serveur C) était voulu : il devient « Trop lent », et la ligne d'accord dit « 2 sur 3, ça suffit ».
+- Graphique des données : titre « Quantité de données envoyées sur Internet à chaque connexion », tailles en octets (≈ 20 octets, ≈ 50 ko soit 50 000 octets, ≈ 1 ko soit 1 000 octets) et une note « 1 ko = 1 000 octets ».
+- Un seul visage sur tout le site, celui du client FaceIN : `src/components/ui/FaceGlyph.tsx` (tracés partagés, aussi en 24 × 24 pour les icônes de schéma). Téléphone du widget « identité » réaligné (« Verrou », « Visage » en bloc, « restent ici » en pastille).
+- Fenêtres des widgets : 6 s par étape (au lieu de 3,4 s) ; tous les textes d'étape sont empilés dans la même case, la hauteur ne varie plus et les boutons ne bougent plus.
+- Appareil perdu : FaceIN ne détecte pas une perte, la personne la signale (suppression du compte depuis Mon espace, ou demande à l'équipe via Contact, qui révoque depuis l'administration, comme le permet l'API). Légende réécrite, la règle « 2 serveurs sur 3 » devient une phrase.
+- Espacement : règle générale (couche `layout`) de 24 px entre un texte et le bouton qui le suit, 16 px pour un lien ; les marges déjà fixées par un composant restent prioritaires.
+- Offres : couleur fixe par offre (Standard vert, Renforcée violet, Enterprise bleu) sur la carte et la colonne du comparatif ; bouton de surlignage et consigne supprimés.
+- Menu : l'onglet « Démonstration » n'a plus de fond (il ressemblait à la page en cours) ; la page en cours est marquée par un trait sous l'onglet.
+
+## [2026-12-11] Morceaux communs (src/inc), menu, favicon, retours des camarades
+
+- Widget « atelier lune » : sur les boutons colorés (violet, vert), le logo passe en version entièrement blanche (`BrandMark inverted`), le bleu du logo se perdait sur le violet. L'hexagone en pointillés est remplacé par un cadre de visée façon reconnaissance faciale (quatre coins arrondis, visage stylisé ; les coins pulsent pendant la capture, deviennent violets pendant la preuve, puis verts avec une coche).
+
+- `src/inc/` regroupe ce que toutes les pages partagent : `head.html` (encodage, viewport, couleur, favicons), `Header.tsx`, `Footer.tsx`, `Layout.tsx`. Le `<head>` est inséré par un petit plugin Vite (`htmlIncludes`) plutôt que par une dépendance ; une entrée HTML sans le marqueur fait échouer le build.
+- Un seul pied de page, le complet, sur toutes les pages : la page Connexion avait un pied de page réduit (retour des camarades).
+- Menu : « Démonstration » rejoint les onglets de gauche, mis en avant (violet, pastille animée, coupée si mouvement réduit) ; à droite ne reste que « Se connecter » / « Mon espace ».
+- Favicon : logo FaceIN en SVG (partie sombre en blanc sur onglet sombre), plus `favicon.ico` 16/32/48 et `apple-touch-icon.png` 180 px, tracés depuis les chemins du logo.
+- Rubans ASCII retirés (moteur WebGL supprimé) : les rubans dégradés en SVG restent dans le bandeau démo et sur Connexion. Le haut de l'accueil n'a plus aucun ruban, sur demande (composant et règles CSS `.home-hero__ribbons` supprimés).
+- Retours du document SAE-5 : la plupart visaient une ancienne version (conditionnels, « à définir », SDK « à venir », pseudo « facultatif », Contact vers l'accueil, routes) et sont déjà corrigés. Corrigés ici : comparatif mot de passe / biométrie qui laissait croire que FaceIN gardait ces données (« Ce n'est pas FaceIN », « Le serveur du site garde »), lien « Fonctionnement » du sommaire d'intégration qui quittait la page, description des CGV, première colonne figée du tableau des offres sur mobile.
+
+## [2026-12-11] Adresses standardisées, page Contact, sélecteur de scénarios
+
+- Adresses : un nom français par page, sans extension, cohérent avec le menu (`/fonctionnement`, `/integration`, `/offres`, `/contact`, `/connexion`, `/inscription`, `/espace`, `/demonstration`, pages légales). Fichiers HTML renommés en conséquence ; `pageFiles` (`src/app/navigation.ts`) reste la seule source des URL internes, en liens relatifs.
+- `/demonstration` et non `/demo` : NGINX réserve déjà `/demo` à la redirection vers la démo partenaire (8443).
+- `/inscription` remplace `/connexion#register` : même page, onglet Inscription ; l'adresse suit l'onglet choisi (history.replaceState), paramètres partenaire conservés.
+- Anciennes adresses : 301 dans `nginx/nginx.conf` (le fragment est conservé par le navigateur), `/page/` → `/page` car les ressources sont en chemins relatifs. En développement, un petit plugin Vite (`cleanUrls`) sert les mêmes adresses, sans dépendance.
+- Contact : page à part (`ContactPage.tsx`), seul endroit du formulaire ; la section de l'accueil est supprimée, les liens « Contact » y mènent.
+- Démo, choix du scénario : titre et consigne au-dessus, cartes lues de haut en bas (pastille et type de cas, titre, histoire, bouton en bas), de même hauteur, au lieu d'une seule ligne où tout était aligné.
+
+## [2026-12-11] Textes du site réécrits pour le grand public
+
+- Contexte : le site s'adresse surtout à des non-spécialistes ; le vocabulaire technique (nœuds, engagement, nonce, Groth16, Merkle, passkey, vecteur, jeton, preuve cryptographique…) les perdait.
+- Correspondances retenues : nœuds → serveurs (indépendants) ; engagement → code de contrôle, impossible à retransformer en visage ; preuve cryptographique / ZKP → preuve que c'est bien vous ; nonce → défi à usage unique ; passkey → déverrouillage de l'appareil (Windows Hello, Face ID…) ; révocation → désactivation ; jeton signé → confirmation signée ; défis de vie → petits gestes (cligner des yeux, tourner la tête).
+- Pages reprises : accueil (hero, bandeau défilant, widgets et leurs étapes, schéma « appareil perdu », bandeau démo), Fonctionnement (étapes, schéma, « Qui fait quoi », FAQ), Offres, À propos, Confidentialité (reste précise sur les données et les durées), Mon espace, Démo (titres et constats ; les messages JSON de l'API restent tels quels, c'est l'objet de l'inspecteur), titres et descriptions des pages.
+- Restent techniques, car destinés aux développeurs : le guide d'intégration, la section « Pour les développeurs » de l'accueil et l'espace site partenaire de la démo.
+
+## [2026-12-11] Connexion pensée pour le grand public
+
+- Suppression du compte : uniquement dans Mon espace. Le bouton et sa méthode sont retirés du client FaceIN (client_api) ; Mon espace efface aussi le marqueur local de passkey.
+- Après une connexion sur le site, le visiteur arrive directement sur Mon espace (`window.FACEIN_INTEGRE`, posé par `embed.ts`, évite aussi la proposition de passkey qui ne serait pas vue). Après une inscription, le client bascule sur l'onglet Connexion.
+- Vocabulaire : plus de « vecteur », « nonce », « engagement cryptographique », « preuve ZKP » ni « passkey » dans les messages visibles ; on parle de pseudo, de vérification du visage et de déverrouillage de l'appareil (Windows Hello, Face ID, empreinte).
+- Journal technique masqué, affiché seulement avec `?debug=1` (les traces restent dans la console).
+- Le bloc de consigne sous la caméra répétait la zone de statut : il est masqué (gardé dans le DOM pour le script), le bouton « Réessayer la caméra » passe sous le statut.
+
+## [2026-12-11] Connexion : le client FaceIN dans la page du site, partenaires par redirection
+
+- Contexte : la connexion doit se faire sur le site, sans pop-up, avec le style du client FaceIN (client_api) ; demande explicite de ne pas modifier le back (API, nœuds).
+- Page Connexion (`src/features/connection/ConnectionPage.tsx`) : remplace le parcours React en trois étapes. `src/lib/facein/embed.ts` lit /popup/ sur la même origine, insère sa carte, limite sa feuille de style au conteneur (@scope) et charge ses scripts. La feuille est adoptée (`adoptedStyleSheets`) : la CSP du site (`style-src 'self'`) refuserait une balise <style>.
+- Session du site : le client émet `facein:authentifie` après une connexion FaceIN et `facein:compte-supprime` après une suppression ; l'en-tête affiche « Se connecter » ou « Mon espace ».
+- Partenaires, sans pop-up : le site partenaire envoie vers `connexion.html?service=…&retour=…&etat=…`. Après la connexion, FaceIN revient sur `retour` seulement si son origine est déclarée pour le service, avec le jeton dans le fragment (`#facein_token=…&user_id=…&service=…&etat=…`), ni envoyé aux serveurs ni recopié dans le Referer. Le partenaire contrôle `etat` et `service`, efface le fragment, puis fait vérifier le jeton. La transmission par `postMessage` reste en place pour une ancienne intégration en pop-up.
+- Démo NovaPay (`partner-demo/js/facein-connect.js`) et guide d'intégration passés à la redirection. En dev, Vite relaie /api et /popup vers https://localhost (`FACEIN_API_PROXY`).
+
+## [2026-12-11] Rubans en ASCII art : fond fixe interactif de l'accueil, version légère ailleurs
+
+- Contexte : la demande porte sur les rubans du hero, à refaire en ASCII interactif avec le même dégradé, qui accompagnent tout le défilement, avec un impact minimal sur les performances. Remplace la scène three.js du hero et l'animation ASCII « preuve ZKP » (retirée à la demande).
+- Décision : shader ASCII WebGL2 en deux passes (`src/components/visuals/ascii/ribbonEngine.ts`) : une image d'un pixel par case de caractère où le GPU calcule les trois rubans (ondulation, torsion, plis, reflet, fils blancs, bords en / | \), puis le dessin des glyphes depuis un atlas. Le processeur ne met à jour que quelques uniformes par image.
+- Accueil : fond `position: fixed` sous l'en-tête (`AsciiRibbonBackdrop`), visible derrière les sections transparentes et masqué par les blocs opaques. Au défilement (lissé), les vagues et la torsion avancent ; après le hero, les rubans se resserrent à droite et s'atténuent. Le curseur écarte la soie et change les caractères proches en hexadécimal. `body` passe en fond transparent sur l'accueil (sinon il recouvre le fond fixe ; `html` reste blanc).
+- Autres pages (bandeau démo, Connexion) : `AsciiRibbonArt`, mêmes rubans sans curseur ni défilement, mouvement plus lent, 30 images/s, arrêt hors écran.
+- Performances : ~1,6 ms par image (GPU compris) à 1009×699 px, dpr plafonné à 1,5 ; écouteurs passifs sans lecture de mise en page ; pause quand l'onglet est masqué. `three`, `@react-three/fiber` et `@types/three` désinstallés (chunk de 932 Ko supprimé).
+- Repli : sans WebGL2, ancien ruban SVG ; `prefers-reduced-motion` : une image ASCII fixe.
+
+## [2026-12-11] Animation ASCII « preuve à divulgation nulle de connaissance » sur l'accueil
+
+- Contexte : raconter visuellement VISAGE → EXTRACTION → ENGAGEMENT → PREUVE ZKP → VÉRIFICATION, sans modifier textes, navigation ni sections existantes.
+- Emplacement : nouvelle carte sombre (`zk-section`) insérée juste après les trois briques (dont « Preuve cryptographique ») et avant le bandeau démo ; aucune autre section touchée.
+- Technique : chaque caractère est une particule (`src/components/home/zk/engine.ts`) avec cible, délai et trajectoire bruitée ; visage calculé (champ de densité, aucune image), dispersion, vecteur, engagement Poseidon, prouveur et 3 nœuds (quorum 2/3), hexagone FaceIN validé. Glyphes pré-dessinés dans un atlas puis dessinés en WebGL2 instancié (`glyphgl.ts`, une commande par image) ; textes et tracés sur un calque Canvas 2D ; repli `drawImage` sans WebGL2.
+- Pourquoi pas Canvas 2D seul : mesuré à ~110 ms par image pour 5 000 caractères sur la machine de test (Intel UHD 620) ; en WebGL2, ~6 ms de calcul par image.
+- Pas de nouvelle dépendance (ni GSAP ni three.js) : chronologie maison, synchronisée avec les chapitres cliquables.
+- Interactions : le curseur repousse et éclaire les caractères (appui = attraction), chapitres cliquables, bouton « Rejouer ». `prefers-reduced-motion` : une image fixe par chapitre. Rendu suspendu hors écran et onglet masqué ; ressources WebGL libérées au démontage (sans perdre le contexte, réutilisé au remontage).
+- Textes de l'animation en anglais, comme demandé (esthétique terminal) ; une légende française est fournie aux lecteurs d'écran.
+
+## [2026-12-10] Hero d'accueil en 3D interactive (Three.js / React Three Fiber)
+
+- Contexte : demande d'une animation 3D immersive (profondeur, shaders, curseur, défilement, parallaxe), sans toucher aux textes, à la navigation ni à la charte, en gardant le dégradé.
+- Décision : scène WebGL (`src/components/visuals/hero3d/`) : trois rubans de soie aux dégradés de la charte, déformés en GLSL (torsion, plis en bruit simplex, éclairage spéculaire et Fresnel irisé), un nuage de particules sur trois plans de profondeur qui forme l'hexagone FaceIN au défilement. Le curseur soulève la matière et incline la caméra (parallaxe) ; l'apparition fait couler la soie depuis le haut.
+- Dépendances : `three`, `@react-three/fiber` (+ `@types/three` en dev). Justification : rendu GPU indispensable à cet effet ; pas de GSAP (lissage maison). La scène est un chunk séparé (≈ 248 Ko gzip) chargé à la demande sur l'accueil seulement.
+- Garde-fous : haut des rubans au-dessus du cadre (jamais de fond visible), scène = tout le bloc hero jusqu'au bandeau défilant, rendu suspendu hors écran, densité réduite sur mobile / écran tactile, repli sur le ruban SVG si WebGL indisponible ou `prefers-reduced-motion`.
+- Couleurs passées telles quelles (sRGB) aux shaders pour ne pas assombrir le dégradé.
+
+## [2026-12-10] Site au ton « service en ligne », illustrations corrigées
+
+- **Contexte** : à la demande de l’équipe, le site doit se lire comme un service professionnel déployé, sans mention interne (« prototype », « à venir », « à définir », « illustration · aucune donnée réelle », chemins du dépôt, URL locales).
+- **Décision** : les textes décrivent ce que fait réellement le back de `develop` : traitement local, défis de vie, preuve Groth16, 3 nœuds avec une majorité de 2, passkey, modèle chiffré sur l’appareil, révocation confirmée par la majorité puis synchronisation Merkle, jeton signé vérifié par `/api/verify-token` ou `facein_verify`. Aucun chiffre n’est inventé. Le bloc « Contrôle, révocation et limites » (4 indicateurs) est supprimé. Le guide d’intégration utilise `facein.example` et `votre-service` à la place des URL locales, et renvoie vers l’équipe pour déclarer un service. L’exemple de code de l’accueil utilise la vraie fenêtre FaceIN (`window.open` vers `/popup/`).
+- **Illustrations** : le ruban du hero commence sous la barre de navigation (essai « derrière l’en-tête » abandonné à la demande de l’équipe) et remplit toute la hauteur du hero jusqu’au bandeau défilant (`fit="cover"` : `preserveAspectRatio="xMaxYMin slice"`, fondu à gauche et en bas), de 320 à 2560 px. Chaque bande est prolongée de 120 unités au-dessus du cadre (`overflow: visible`, rognée par le bloc) : pendant la dérive et l’entrée, son bord haut reste au-dessus du bloc, le fond n’apparaît jamais (mesuré : au moins 99 px de marge). Même correction pour le bandeau démo et la page Connexion (`top: 0`). Le terminal du bandeau démo est opaque.
+- **Conservé volontairement** : les mentions légales et le responsable de traitement (page Confidentialité) gardent « projet étudiant » ; les CGV indiquent qu’aucun paiement n’est demandé en ligne (offres payantes sur contact). La page Démo garde son libellé « Démonstration interactive ».
+- **Points à valider par l’équipe** : contenu des offres Renforcée et Enterprise (« niveau de vérification renforcé », « accompagnement ») ; le configurateur de la page Démo montre encore un script `facein-sdk.js` à attributs `data-*` qui n’existe pas. `ExperienceWidget*` (non affiché) n’a pas été modifié.
 
 ## [2026-12-01] Restauration des modules FaceIN du parcours cloud
 

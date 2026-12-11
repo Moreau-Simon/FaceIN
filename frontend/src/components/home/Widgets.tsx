@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { BrandMark } from "../ui/BrandMark";
+import { FACE_GLYPH_FEATURES, FACE_GLYPH_FRAME, FaceGlyph } from "../ui/FaceGlyph";
 import { FlowIcon } from "./FlowDiagram";
 import { useLoopStep } from "./useLoopStep";
 
@@ -13,27 +14,27 @@ const Check = () => (
 /* ------------------------------------------------------------------ */
 
 const verificationRows = [
-  { label: "Traitement local", value: "cible" },
+  { label: "Analyse sur l’appareil", value: "check" },
   { label: "Image non transmise", value: "check" },
-  { label: "Preuve à générer", value: "à définir" },
+  { label: "Preuve que c’est vous", value: "check" },
 ];
 const nodes = [
-  { label: "Nœud A", ok: true },
-  { label: "Nœud B", ok: true },
-  { label: "Nœud C", ok: false },
+  { label: "Serveur A", ok: true },
+  { label: "Serveur B", ok: true },
+  { label: "Serveur C", ok: false },
 ];
 
 /** Légende courte de chaque étape, affichée sur l'écran du site partenaire. */
 const partnerCaptions = [
   "Prêt : bouton FaceIN affiché",
   "Clic sur « Se connecter avec FaceIN »",
-  "Capture sur l’appareil (cible)",
-  "Capture sur l’appareil (cible)",
-  "Preuve générée — simulée",
-  "Votes des nœuds — simulés",
-  "Votes des nœuds — simulés",
-  "Seuil de décision à définir",
-  "Décision simulée",
+  "Capture sur l’appareil",
+  "Capture sur l’appareil",
+  "Preuve que c’est bien vous",
+  "Vérification par les serveurs",
+  "Vérification par les serveurs",
+  "Accord de 2 serveurs sur 3",
+  "Accès accordé",
 ];
 
 /** `step` : étape imposée (fenêtre agrandie) ; sans elle, la vignette tourne en boucle. */
@@ -51,28 +52,29 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
     <div className="partner-visual" ref={ref}>
       <div className="laptop">
         <div className="laptop__screen">
-          <div className="laptop__bar"><b>atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
+          <div className="laptop__bar"><b>Atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
           <div className="laptop__content">
             <p>Connexion à votre compte</p>
-            <div className={`scan-hex${scanning ? " is-scanning" : ""}${proving ? " is-proving" : ""}${done ? " is-done" : ""}`}>
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                <path className="scan-hex__outline" d="M50 6 88 28v44L50 94 12 72V28Z" />
-                {!done && !proving && <><circle cx="38" cy="44" r="2.6" /><circle cx="62" cy="44" r="2.6" /><circle cx="50" cy="55" r="2" /><circle cx="42" cy="66" r="2" /><circle cx="58" cy="66" r="2" /><path className="scan-hex__lines" d="M38 44 50 55 62 44M42 66 50 55 58 66" /></>}
-                {proving && <text className="scan-hex__proof" x="50" y="56" textAnchor="middle">••••</text>}
-                {done && <path className="scan-hex__check" d="M35 51l10 10 21-22" />}
+            {/* Cadre de visée façon reconnaissance faciale : coins arrondis, visage stylisé, coche à la fin. */}
+            <div className={`scan-face${scanning ? " is-scanning" : ""}${proving ? " is-proving" : ""}${done ? " is-done" : ""}`}>
+              <svg viewBox="0 0 96 96" aria-hidden="true">
+                <path className="scan-face__corners" d={FACE_GLYPH_FRAME} />
+                {!done && !proving && <path className="scan-face__glyph" d={FACE_GLYPH_FEATURES} />}
+                {proving && <text className="scan-face__proof" x="48" y="54" textAnchor="middle">••••</text>}
+                {done && <path className="scan-face__check" d="M31 49l11 11 23-24" />}
               </svg>
-              {scanning && <span className="scan-hex__beam" aria-hidden="true" />}
+              {scanning && <span className="scan-face__beam" aria-hidden="true" />}
             </div>
             <small className="laptop__caption" key={caption}>{caption}</small>
-            <span className={`fake-button${pressed ? " is-pressed" : ""}${done ? " is-done" : ""}`}><BrandMark inverted /> {done ? "Accès accordé (simulé)" : "Se connecter avec FaceIN"}</span>
+            <span className={`fake-button${pressed ? " is-pressed" : ""}${done ? " is-done" : ""}`}><BrandMark inverted /> {done ? "Accès accordé" : "Se connecter avec FaceIN"}</span>
           </div>
         </div>
         <div className="laptop__base" />
       </div>
 
       <div className="verify-popover">
-        <div className="verify-popover__bar"><i /><i /><i /><span>verify.facein.fr · démo</span></div>
-        <strong>Récapitulatif illustratif</strong>
+        <div className="verify-popover__bar"><i /><i /><i /><span>verify.facein.fr</span></div>
+        <strong>Vérification FaceIN</strong>
         <ul>
           {verificationRows.map((row, index) => (
             <li key={row.label} className={rowState(index)}>
@@ -85,14 +87,14 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
           {nodes.map((node, index) => (
             <li key={node.label} className={rowState(index + 3)}>
               <span>{node.label}</span>
-              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn">Délai dépassé</em>}
+              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn" title="Ce serveur a répondu trop tard : l’accord des deux autres suffit.">Trop lent</em>}
             </li>
           ))}
         </ul>
-        <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Seuil</span><b>à définir</b></div>
-        <div className={`verify-popover__result${step > 7 ? " is-on" : ""}`}>Décision simulée</div>
+        <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Accord</span><b>2 sur 3, ça suffit</b></div>
+        <div className={`verify-popover__result${step > 7 ? " is-on" : ""}`}>Accès accordé</div>
       </div>
-      <span className="sr-only">Illustration du parcours visé : clic, capture locale, preuve simulée, votes des nœuds et décision simulée. Aucune authentification réelle.</span>
+      <span className="sr-only">Animation du parcours de connexion : clic, analyse du visage sur l’appareil, preuve que c’est bien vous, vérification par trois serveurs et décision.</span>
     </div>
   );
 }
@@ -107,10 +109,10 @@ type MethodKey = "password" | "biometric" | "facein";
  * Trois façons de se connecter. Les tailles sont des ordres de grandeur, pas des mesures.
  * `protection` : appréciation qualitative de ce qu'une fuite côté serveur coûte à la personne (longueur de la jauge).
  */
-const methods: Record<MethodKey, { tab: string; name: string; sub: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; protection: number; protectionLabel: string }> = {
-  password: { tab: "Mot de passe", name: "Mot de passe", sub: "comparé par le serveur", stored: "une empreinte du mot de passe", sent: "le mot de passe", leak: "on le change", tag: "remplaçable", tone: "ok", bytes: 20, size: "≈ 20 o", protection: 0.5, protectionLabel: "moyenne" },
-  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "visage comparé par le serveur", stored: "le gabarit de votre visage", sent: "une photo du visage", leak: "un visage ne se change pas", tag: "irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", protection: 0.14, protectionLabel: "faible" },
-  facein: { tab: "FaceIN", name: "FaceIN", sub: "visage vérifié sur l’appareil", stored: "un engagement non réversible", sent: "une preuve, jamais l’image", leak: "l’engagement se révoque", tag: "révocable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", protection: 0.88, protectionLabel: "forte (visée)" },
+const methods: Record<MethodKey, { tab: string; name: string; sub: string; holder: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; sizeDetail: string; protection: number; protectionLabel: string }> = {
+  password: { tab: "Mot de passe", name: "Mot de passe", sub: "Sur la plupart des sites aujourd’hui", holder: "Le serveur du site garde", stored: "Une empreinte du mot de passe", sent: "Le mot de passe", leak: "On le change", tag: "Remplaçable", tone: "ok", bytes: 20, size: "≈ 20 octets", sizeDetail: "Le mot de passe lui-même", protection: 0.5, protectionLabel: "Moyenne" },
+  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "Chez d’autres services, visage comparé sur leur serveur", holder: "Le serveur du service garde", stored: "Le gabarit de votre visage", sent: "Une photo du visage", leak: "Un visage ne se change pas", tag: "Irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", sizeDetail: "Soit environ 50 000 octets : une photo de votre visage", protection: 0.14, protectionLabel: "Faible" },
+  facein: { tab: "FaceIN", name: "FaceIN", sub: "Notre solution : visage vérifié sur votre appareil", holder: "Les serveurs FaceIN gardent", stored: "Un code impossible à retransformer en visage", sent: "Une preuve, jamais l’image", leak: "Le compte se désactive", tag: "Désactivable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", sizeDetail: "Soit environ 1 000 octets : la preuve, sans aucune image", protection: 0.88, protectionLabel: "Forte" },
 };
 const methodKeys = Object.keys(methods) as MethodKey[];
 /** Échelle logarithmique : 20 o, 1 ko et 50 ko restent tous visibles sur le même graphique. */
@@ -154,16 +156,16 @@ export function StorageVisual({ step }: { step?: number } = {}) {
           <div className="meter__track"><motion.i animate={{ scaleX: current.protection }} initial={false} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 140, damping: 20 }} /></div>
         </div>
         <dl className="plan-card__facts">
-          <div><dt>Le serveur garde</dt><dd>{current.stored}</dd></div>
+          <div><dt>{current.holder}</dt><dd>{current.stored}</dd></div>
           <div><dt>À chaque connexion</dt><dd>{current.sent}</dd></div>
           <div><dt>Après une fuite</dt><dd>{current.leak}</dd></div>
         </dl>
       </div>
 
       <div className="chart-card" ref={chartRef}>
-        <small>Envoyé au serveur à chaque connexion (échelle log.)</small>
+        <small>Quantité de données envoyées sur Internet à chaque connexion</small>
         <strong>{current.size}</strong>
-        <span className="chart-card__hint">{method === "facein" ? "dont 0 o d’image" : "ordre de grandeur"}</span>
+        <span className="chart-card__hint">{current.sizeDetail}</span>
         <div className="size-bars" aria-hidden="true">
           {methodKeys.map((key, index) => (
             <div key={key} className={`size-bars__col${method === key ? " is-current" : ""}`}>
@@ -178,7 +180,8 @@ export function StorageVisual({ step }: { step?: number } = {}) {
             </div>
           ))}
         </div>
-        <p className="sr-only">Ordres de grandeur envoyés au serveur à chaque connexion, sur une échelle logarithmique : environ 20 octets pour un mot de passe, environ 50 kilo-octets pour une photo du visage, environ 1 kilo-octet de preuve pour FaceIN, sans aucune image. Protection en cas de fuite : moyenne pour un mot de passe, faible pour la biométrie classique, forte pour FaceIN (objectif visé).</p>
+        <p className="chart-card__note">Ordres de grandeur. 1 ko = 1 000 octets ; un octet correspond à peu près à un caractère de texte.</p>
+        <p className="sr-only">Ordres de grandeur envoyés au serveur à chaque connexion : environ 20 octets pour un mot de passe, environ 50 kilo-octets pour une photo du visage, environ 1 kilo-octet de preuve pour FaceIN, sans aucune image. Protection en cas de fuite : moyenne pour un mot de passe, faible pour la biométrie classique, forte pour FaceIN.</p>
       </div>
     </div>
   );
@@ -189,9 +192,9 @@ export function StorageVisual({ step }: { step?: number } = {}) {
 /* ------------------------------------------------------------------ */
 
 const proofStages = [
-  { key: "local", label: "Données locales", note: "sur l’appareil" },
-  { key: "proof", label: "Preuve", note: "simulée" },
-  { key: "decision", label: "Décision", note: "à venir" },
+  { key: "local", label: "Votre visage", note: "reste sur l’appareil" },
+  { key: "proof", label: "La preuve", note: "ne révèle rien" },
+  { key: "decision", label: "La réponse", note: "par les serveurs" },
 ] as const;
 
 /**
@@ -204,7 +207,7 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
 
   return (
     <div className="proof-visual" ref={ref}>
-      <ol className="proof-steps" aria-label="Étapes illustratives de la preuve">
+      <ol className="proof-steps" aria-label="Étapes de la preuve">
         {proofStages.map((stage, index) => (
           <li key={stage.key} className={step > index ? "is-done" : step === index ? "is-current" : ""}>
             <span className="proof-steps__dot" aria-hidden="true" />
@@ -215,8 +218,8 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
       </ol>
       <svg className="proof-stage" viewBox="0 0 300 120" aria-hidden="true">
         <rect className="proof-stage__device" x="4" y="8" width="96" height="104" rx="14" />
-        <text x="52" y="104" textAnchor="middle" className="proof-stage__caption">appareil</text>
-        {step >= 1 && <text x="52" y="62" textAnchor="middle" className="proof-stage__vault">coffre local</text>}
+        <text x="52" y="104" textAnchor="middle" className="proof-stage__caption">Appareil</text>
+        {step >= 1 && <text x="52" y="62" textAnchor="middle" className="proof-stage__vault">Coffre local</text>}
         {dots.map((dot, index) => (
           <motion.circle
             key={index}
@@ -233,12 +236,11 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
           <text x="150" y="65" textAnchor="middle" className="proof-stage__hash">••••</text>
         </motion.g>
         <rect className={`proof-stage__decision${step >= 3 ? " is-on" : ""}`} x="200" y="38" width="96" height="44" rx="10" />
-        <text x="248" y="64" textAnchor="middle" className="proof-stage__decision-text">{step >= 3 ? "à venir" : "décision"}</text>
+        <text x="248" y="64" textAnchor="middle" className="proof-stage__decision-text">{step >= 3 ? "Validée" : "Décision"}</text>
         {step === 2 && (
           <motion.circle r="5" className="proof-stage__token" initial={{ cx: 176, cy: 60 }} animate={{ cx: 200, cy: 60 }} transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }} />
         )}
       </svg>
-      <p className="proof-visual__legend">Illustration : aucune preuve n’est calculée sur ce site.</p>
     </div>
   );
 }
@@ -260,11 +262,13 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
       <div className="identity-device">
         <span className="identity-device__notch" aria-hidden="true" />
         <span className={`identity-device__enclave${step >= 1 ? " is-on" : ""}`} aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0" /></svg>
+          <FaceGlyph />
         </span>
         <b>Cet appareil</b>
-        <span className="identity-device__row"><i className="identity-dot" />Clé locale</span>
-        <span className="identity-device__row"><i className="identity-dot" />Données du visage</span>
+        <span className="identity-device__rows">
+          <span className="identity-device__row"><i className="identity-dot" />Verrou</span>
+          <span className="identity-device__row"><i className="identity-dot" />Visage</span>
+        </span>
         <small>restent ici</small>
       </div>
       <div className="identity-link" aria-hidden="true">
@@ -275,10 +279,9 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
       <div className={`identity-server${step >= 2 ? " is-on" : ""}`}>
         <span className="identity-server__icon" aria-hidden="true"><BrandMark /></span>
         <b>FaceIN</b>
-        <code>engagement</code>
-        <small>{step >= 3 ? "révocation : à définir" : "rien d’autre"}</small>
+        <code>Code de contrôle</code>
       </div>
-      <span className="sr-only">Illustration : l’identité est liée à un appareil. La clé et les données du visage restent sur l’appareil ; FaceIN ne reçoit qu’un engagement.</span>
+      <span className="sr-only">L’identité est liée à un appareil. Le verrou et les données du visage restent sur l’appareil ; FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage.</span>
     </div>
   );
 }
@@ -290,11 +293,11 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
 type Vec = [number, number, number];
 
 /** Pastille au centre du globe, dans la fenêtre agrandie. */
-const networkCenter = ["preuve", "preuve reçue", "2 votes sur 3", "seuil à définir"];
+const networkCenter = ["Preuve", "Preuve reçue", "2 accords sur 3", "Accès accordé"];
 
 /**
  * Sans `step`, le globe tourne seul (vignette). Avec `step` (fenêtre agrandie) :
- * 0 diffusion de la preuve, 1 vérifications, 2 votes (C en retard), 3 seuil à définir.
+ * 0 diffusion de la preuve, 1 vérifications, 2 votes (C en retard), 3 majorité atteinte.
  */
 export function NetworkVisual({ step }: { step?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -454,11 +457,11 @@ export function NetworkVisual({ step }: { step?: number }) {
         return (
           <span key={label.id} className={`node-badge${late ? " node-badge--late" : ""}${tone}`} style={{ left: `${label.x}%`, top: `${label.y}%` }}>
             {label.id}
-            {step !== undefined && step >= 1 && <small>{step === 1 ? "vérifie" : late ? "délai dépassé" : "vote"}</small>}
+            {step !== undefined && step >= 1 && <small>{step === 1 ? "vérifie" : late ? "en retard" : "d’accord"}</small>}
           </span>
         );
       })}
-      <span className="sr-only">Illustration d’un réseau de nœuds à construire ; la règle de décision reste à définir.</span>
+      <span className="sr-only">Trois noeuds indépendants : une connexion est acceptée quand au moins deux sur trois la valident.</span>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from "react";
-import { SiteShell } from "../components/layout/SiteShell";
+import { Layout } from "../inc/Layout";
 import { getCurrentRoute } from "./routes";
 
 export function App() {
@@ -19,10 +19,10 @@ export function App() {
   }, [route.fileName, route.title]);
 
   return (
-    <SiteShell variant={route.variant}>
+    <Layout variant={route.variant}>
       <Suspense fallback={<p className="container section-padding" role="status">Chargement de la page…</p>}>
         <PageComponent />
       </Suspense>
-    </SiteShell>
+    </Layout>
   );
 }
