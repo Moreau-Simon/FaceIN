@@ -20,6 +20,13 @@ const RAMP_SIZE = 15;
 /** Interligne ≈ 1 : corps de 0,95 × la cellule, léger étirement vertical (×1,15) pour remplir la ligne. */
 const FONT_SCALE = 0.95;
 const STRETCH = 1.15;
+/** Caractères gras : traits plus épais, donc plus de pixels colorés par cellule (couleurs plus vives). */
+const FONT_WEIGHT = 800;
+/**
+ * Graisse ajoutée au-delà de la plus lourde graisse de la police (SF Mono s'arrête à 800) : contour du glyphe
+ * de 7 % du corps, soit ≈ 3,5 % ajoutés de chaque côté de chaque trait.
+ */
+const EMBOLDEN = 0.07;
 const FONT_STACK = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 
 export type GlyphAtlas = {
@@ -28,12 +35,26 @@ export type GlyphAtlas = {
   rampSize: number;
 };
 
+/** Encre blanche sur fond noir, police et contour d'épaississement communs à la mesure et à l'atlas. */
+function prepareContext(context: CanvasRenderingContext2D, width: number, height: number, font: string, fontSize: number) {
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#fff";
+  context.strokeStyle = "#fff";
+  context.lineWidth = fontSize * EMBOLDEN;
+  context.lineJoin = "round";
+  context.font = font;
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+}
+
 /** Glyphe centré sur sa hauteur d'x puis étiré verticalement (police à chasse fixe : hauteur d'x ≈ 0,53 em). */
 function drawGlyph(context: CanvasRenderingContext2D, glyph: string, x: number, width: number, height: number, fontSize: number) {
   context.save();
   context.translate(x + width / 2, height / 2);
   context.scale(1, STRETCH);
   context.fillText(glyph, 0, fontSize * 0.265);
+  context.strokeText(glyph, 0, fontSize * 0.265);
   context.restore();
 }
 
@@ -47,12 +68,7 @@ function pickRamp(tileWidth: number, tileHeight: number, font: string, fontSize:
   canvas.height = tileHeight;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return RAMP_CANDIDATES.slice(0, RAMP_SIZE);
-  context.fillStyle = "#000";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#fff";
-  context.font = font;
-  context.textAlign = "center";
-  context.textBaseline = "alphabetic";
+  prepareContext(context, canvas.width, canvas.height, font, fontSize);
   RAMP_CANDIDATES.forEach((glyph, index) => drawGlyph(context, glyph, index * tileWidth, tileWidth, tileHeight, fontSize));
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
 
@@ -91,7 +107,7 @@ export function buildGlyphAtlas(cellWidth: number, cellHeight: number): GlyphAtl
   const tileWidth = Math.max(8, Math.round(cellWidth * 2));
   const tileHeight = Math.max(14, Math.round(cellHeight * 2));
   const fontSize = Math.round(tileHeight * FONT_SCALE);
-  const font = `600 ${fontSize}px ${FONT_STACK}`;
+  const font = `${FONT_WEIGHT} ${fontSize}px ${FONT_STACK}`;
   const ramp = pickRamp(tileWidth, tileHeight, font, fontSize);
   const glyphs = ramp;
 
@@ -100,12 +116,7 @@ export function buildGlyphAtlas(cellWidth: number, cellHeight: number): GlyphAtl
   canvas.height = tileHeight;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas 2D indisponible pour l'atlas de glyphes.");
-  context.fillStyle = "#000";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#fff";
-  context.font = font;
-  context.textAlign = "center";
-  context.textBaseline = "alphabetic";
+  prepareContext(context, canvas.width, canvas.height, font, fontSize);
   glyphs.forEach((glyph, index) => drawGlyph(context, glyph, index * tileWidth, tileWidth, tileHeight, fontSize));
 
   const texture = new CanvasTexture(canvas);

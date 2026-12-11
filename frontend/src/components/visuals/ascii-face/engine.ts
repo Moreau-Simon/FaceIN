@@ -179,7 +179,6 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     uRimDir: { value: rimDir },
     uHeadCenter: { value: headCenter },
     uLight: { value: 1 },
-    uWarmth: { value: 0 },
     uReveal: { value: 0 },
     uTime: timeUniform,
     uWorldToFace: { value: worldToFace },
@@ -210,7 +209,6 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     uCellPx: { value: cellSize },
     uTime: timeUniform,
     uScramble: { value: 1 },
-    uShimmer: { value: 0.05 },
     uInk: { value: 0 },
     uDust: { value: 0 },
     uColor: { value: 0 },
@@ -309,7 +307,7 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Chorégraphie : ouverture (GSAP) + vie permanente (respiration, micro-mouvements, clignements).
+  // Chorégraphie : ouverture (GSAP) + vie permanente (respiration, micro-mouvements, saccades, clignements).
   // ---------------------------------------------------------------------------------------------
   const state: Choreography = reducedMotion || debug ? { ...FINAL_STATE } : {
     ink: 0, dust: 0, reveal: 0, rise: 0, lift: 0, scramble: 1, light: 0, color: 0, idle: 0,
@@ -344,17 +342,14 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
   let forcedBlink: number | null = null; // développement : paupières figées pour contrôle
   let clock = 0;
 
-  const euler = new Euler(0, 0, 0, "YXZ");
-  const bustQuat = new Quaternion();
-  const headQuat = new Quaternion();
-  const gazeQuat = new Quaternion();
-  const tempQuat = new Quaternion();
-  const parentQuat = new Quaternion();
-  const rootQuat = new Quaternion();
+  /** Intensité de la vie permanente : nulle pendant l'ouverture et dans les vues de développement figées. */
+  function lifeAmount() {
+    return debug ? 0 : state.idle;
+  }
 
   /** Clignement toutes les 3 à 6 s, légèrement exagéré (fermeture complète tenue 60 ms) pour rester lisible. */
   function blinkAmount(time: number) {
-    if (state.idle < 0.5) return 0;
+    if (lifeAmount() < 0.5) return 0;
     if (blink.start < 0 && time >= blink.next) {
       blink.start = time;
       blink.double = !blink.double && Math.random() < 0.15;
@@ -370,6 +365,14 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     if (elapsed < 0.16) return 1;
     return 1 - (elapsed - 0.16) / 0.18;
   }
+
+  const euler = new Euler(0, 0, 0, "YXZ");
+  const bustQuat = new Quaternion();
+  const headQuat = new Quaternion();
+  const gazeQuat = new Quaternion();
+  const tempQuat = new Quaternion();
+  const parentQuat = new Quaternion();
+  const rootQuat = new Quaternion();
 
   // ---------------------------------------------------------------------------------------------
   // Modèle facecap.glb : chargé de façon asynchrone ; seuls les blendshapes présents sont animés.
@@ -413,13 +416,14 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
   function applyFace(dt: number, t: number, yaw: number, pitch: number) {
     if (!model) return;
     // Saccades : petits sauts du regard toutes les 0,6 à 2 s, suivis très vite par les yeux.
-    if (state.idle > 0.5 && t >= saccade.next) {
+    const life = lifeAmount();
+    if (life > 0.5 && t >= saccade.next) {
       saccade.next = t + 0.6 + Math.random() * 1.4;
       saccade.yaw = (Math.random() - 0.5) * 0.12;
       saccade.pitch = (Math.random() - 0.5) * 0.07;
     }
-    saccade.eyeYaw = damp(saccade.eyeYaw, saccade.yaw * state.idle, 35, dt);
-    saccade.eyePitch = damp(saccade.eyePitch, saccade.pitch * state.idle, 35, dt);
+    saccade.eyeYaw = damp(saccade.eyeYaw, saccade.yaw * life, 35, dt);
+    saccade.eyePitch = damp(saccade.eyePitch, saccade.pitch * life, 35, dt);
 
     // Regard dans le repère de la tête : les yeux précèdent la tête, bornés.
     const eyeYaw = clamp((look.gazeYaw - yaw) * state.lift + saccade.eyeYaw, -GAZE_LIMIT_YAW, GAZE_LIMIT_YAW);
@@ -444,7 +448,7 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     }
 
     // Blendshapes (ignorés sans erreur s'ils manquent) : yeux fermés pendant la montée, clignements
-    // exagérés (+ plissement), paupières qui accompagnent le regard.
+    // exagérés (+ plissement), paupières qui accompagnent le regard. Aucune expression.
     const closedDuringRise = 1 - smoothstepJs(0.55, 0.95, state.lift);
     const blinkValue = Math.max(forcedBlink ?? blinkAmount(t), closedDuringRise);
     shapes.blink = blinkValue;
@@ -473,7 +477,7 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
   function update(dt: number) {
     clock += dt;
     const t = clock;
-    const idle = state.idle;
+    const life = lifeAmount();
 
     look.yaw = damp(look.yaw, look.targetYaw, 2.6, dt);
     look.pitch = damp(look.pitch, look.targetPitch, 2.6, dt);
@@ -482,18 +486,19 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
 
     // Support : monte depuis le bas du cadre, se redresse, respire.
     const breath = Math.sin((t * Math.PI * 2) / 5.6);
-    const bustPitch = (1 - state.rise) * 0.12 + 0.006 * breath * idle;
+    const bustPitch = (1 - state.rise) * 0.12 + 0.006 * breath * life;
     euler.set(bustPitch, 0, 0, "YXZ");
     bustQuat.setFromEuler(euler);
-    rig.position.set(framing.x, framing.y - (1 - state.rise) * RISE_DISTANCE + 0.012 * breath * idle, -framing.distance);
+    rig.position.set(framing.x, framing.y - (1 - state.rise) * RISE_DISTANCE + 0.012 * breath * life, -framing.distance);
     rig.quaternion.copy(bustQuat);
 
-    // Tête : se relève et se tourne vers le contenu, puis suit le pointeur avec des micro-mouvements.
-    const microYaw = 0.022 * (0.6 * Math.sin(t * 0.31) + 0.4 * Math.sin(t * 0.73 + 1.3)) * idle;
-    const microPitch = 0.014 * (0.6 * Math.sin(t * 0.43 + 0.7) + 0.4 * Math.sin(t * 0.97 + 2.1)) * idle;
-    const microRoll = 0.012 * Math.sin(t * 0.27 + 0.4) * idle;
+    // Tête : se relève et se tourne vers le contenu, puis suit le pointeur avec des micro-mouvements
+    // (pas de gestes des défis de connexion ni d'expressions).
+    const microYaw = 0.022 * (0.6 * Math.sin(t * 0.31) + 0.4 * Math.sin(t * 0.73 + 1.3)) * life;
+    const microPitch = 0.014 * (0.6 * Math.sin(t * 0.43 + 0.7) + 0.4 * Math.sin(t * 0.97 + 2.1)) * life;
+    const microRoll = 0.012 * Math.sin(t * 0.27 + 0.4) * life;
     const yaw = look.yaw * state.lift + microYaw;
-    const pitch = (1 - state.lift) * BOW_PITCH + look.pitch * state.lift + microPitch + 0.01 * Math.sin((t * Math.PI * 2) / 5.6 + 0.9) * idle;
+    const pitch = (1 - state.lift) * BOW_PITCH + look.pitch * state.lift + microPitch + 0.01 * Math.sin((t * Math.PI * 2) / 5.6 + 0.9) * life;
     const roll = microRoll + (1 - state.lift) * 0.05;
     euler.set(pitch, yaw, roll, "YXZ");
     headQuat.setFromEuler(euler);
@@ -506,17 +511,15 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     worldToFace.copy(face.matrixWorld).invert();
 
     // Lumières (repère monde, caméra fixe) : la lumière principale balaie le visage pendant l'ouverture.
-    const sweep = (1 - state.light) * 1.5 + 0.1 * Math.sin(t * 0.19) * idle;
+    const sweep = (1 - state.light) * 1.5;
     keyDir.copy(KEY_LIGHT).applyAxisAngle(Y_AXIS, sweep);
     fillDir.copy(FILL_LIGHT);
     rimDir.copy(RIM_LIGHT);
 
     faceShared.uReveal.value = state.reveal;
     faceShared.uLight.value = 0.62 + 0.38 * state.light;
-    faceShared.uWarmth.value = 0.045 * Math.sin(t * 0.17) * idle;
     timeUniform.value = t;
     cellUniforms.uScramble.value = state.scramble * 0.55;
-    cellUniforms.uShimmer.value = 0.05 + 0.02 * idle;
     cellUniforms.uInk.value = state.ink;
     cellUniforms.uDust.value = state.dust;
     cellUniforms.uColor.value = state.color;
@@ -530,7 +533,7 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     pose[6] = shapes.lookPitch;
     pose[7] = shapes.blink * 0.2;
     pose[8] = sweep;
-    pose[9] = faceShared.uWarmth.value;
+    pose[9] = 0;
     pose[10] = state.reveal;
     pose[11] = state.lift;
     pose[12] = state.ink;
@@ -541,16 +544,6 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
 
   let ready = false;
   const timings = { createdAt: performance.now(), modelAt: 0, readyAt: 0 };
-
-  function renderCells() {
-    if (!cellMaterial || !ready || (state.ink < 0.002 && state.dust < 0.002)) return;
-    quad.material = cellMaterial;
-    renderer.setRenderTarget(cellTarget);
-    renderer.render(scene, camera);
-    quad.material = debug === "sculpt" ? debugMaterial : glyphMaterial;
-    renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
-  }
 
   function render() {
     if (!cellMaterial || !ready || !model) return;
@@ -620,13 +613,12 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     }
   }
 
-  // Rendu à la demande : la passe du modèle ne repart que si la pose, la lumière ou l'ouverture ont bougé
-  // au-delà d'un seuil inférieur à un caractère ; le scintillement seul relance les deux passes légères.
+  // Rendu à la demande : rien n'est redessiné tant que la pose, la lumière ou l'ouverture n'ont pas bougé
+  // au-delà d'un seuil inférieur à un caractère (couleurs et caractères fixes : ni scintillement ni dérive).
   let forceFull = true;
-  let lastTimeBucket = -1;
   const lastPose = new Float32Array(16);
   const pose = new Float32Array(16);
-  const stats = { full: 0, cells: 0, skipped: 0 };
+  const stats = { full: 0, skipped: 0 };
 
   function poseChanged() {
     let changed = false;
@@ -644,16 +636,10 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
     lastTime = now;
     update(dt);
     const animating = (intro !== null && intro.progress() < 1) || state.idle < 1;
-    const bucket = Math.floor(clock * 12);
     if (forceFull || animating || poseChanged()) {
       forceFull = false;
-      lastTimeBucket = bucket;
       render();
       stats.full += 1;
-    } else if (bucket !== lastTimeBucket) {
-      lastTimeBucket = bucket;
-      renderCells();
-      stats.cells += 1;
     } else {
       stats.skipped += 1;
     }
@@ -773,6 +759,10 @@ export function createAsciiFaceEngine(options: AsciiFaceEngineOptions): AsciiFac
       stats,
       get blendshapes() {
         return model?.blendshapes ?? [];
+      },
+      /** Valeurs courantes : paupières et regard (contrôle des clignements et des saccades). */
+      get shapes() {
+        return { ...shapes };
       },
       get bounds() {
         return model?.bounds;

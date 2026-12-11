@@ -12,13 +12,13 @@
 | Géométrie | < 30 000 triangles | 8 042 triangles, 52 cibles de morphing (influences nulles hors clignement et regard) |
 | Temps par image (Mac, Chrome 156, DPR 2, 1728 × 1480 px) | < 16,7 ms | ≈ 4,7 ms en moyenne, mesuré avec relecture GPU forcée (borne haute) |
 | Chargement + compilation | < 150 ms, hors fil principal | modèle en cache prêt en ≈ 19 ms, programmes compilés en ≈ 35 ms (`compileAsync`) |
-| Textures | 1 atlas | atlas de glyphes 14 × 18 px par glyphe (DPR 2), 15 glyphes |
+| Textures | 1 atlas | atlas de glyphes 20 × 26 px par glyphe (cellule de 6,5 px, DPR 2), 15 glyphes épaissis d'un contour |
 | DPR | ≤ 2 | `min(devicePixelRatio, 2)` ; la cible de scène dépend du nombre de caractères, pas du DPR |
 | Mode économie | automatique | médiane de 120 images > 22 ms : cible de scène à 1 px par caractère |
-| Rendu à la demande | au repos | passe scène ≈ 17,5 fois/s (regard, saccades), passes légères ≈ 7,8 fois/s, ≈ 35 images/s sans rendu (1822 px) ; 60 i/s, p95 17,7 ms |
+| Rendu à la demande | au repos | vie permanente (respiration, micro-mouvements, saccades, clignements) : ≈ 13,8 rendus complets/s ; caractères et couleurs fixes, aucune passe légère ; 60 i/s, p95 17,6 ms (1822 px) |
 | Pause | hors écran / onglet masqué | `IntersectionObserver` + `visibilitychange` ; ouverture déclenchée à 35 % de visibilité |
-| Chunk 3D (lazy) | < 200 kB gzip | `engine-*.js` : 737 kB min / 198 kB gzip (dont chargeur glTF et décodeur meshopt WASM), demandé dès le premier rendu, + 325 kB de modèle |
-| Repli | sans WebGL2 ou modèle indisponible | portrait ASCII figé (facecap), chunk de 1,1 kB gzip |
+| Chunk 3D (lazy) | < 200 kB gzip | `engine-*.js` : 737 kB min / 198,3 kB gzip (dont chargeur glTF et décodeur meshopt WASM), demandé dès le premier rendu, + 325 kB de modèle |
+| Repli | sans WebGL2 ou modèle indisponible | portrait ASCII figé (facecap, caractères gras), chunk de 0,64 kB gzip |
 | Mouvement réduit | image fixe | rendu unique, sans boucle |
 
 ---

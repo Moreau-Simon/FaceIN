@@ -81,7 +81,6 @@ uniform vec3 uFillDir;
 uniform vec3 uRimDir;
 uniform vec3 uHeadCenter;
 uniform float uLight;
-uniform float uWarmth;
 uniform float uReveal;
 uniform float uTime;
 uniform float uAlbedo;
@@ -137,11 +136,12 @@ void main() {
   light *= uLight;
 
   float tLight = smoothstep(0.08, 0.92, key);
-  float tpal = 0.06 + 0.88 * tLight;
+  // Demi-teintes poussées vers le corail et l'orange : le lilas, le plus pâle, ne sert plus que de transition.
+  float tpal = 0.04 + 0.92 * pow(tLight, 0.72);
   tpal = mix(tpal, 0.34, clamp(rim * 1.6, 0.0, 1.0) * (1.0 - tLight));
   tpal -= 0.12 * (1.0 - ao);
   tpal += 0.08 * spec;
-  tpal += (vnoise(vFacePos * 1.6 + vec3(0.0, 0.0, uTime * 0.05)) - 0.5) * 0.1 + uWarmth;
+  tpal += (vnoise(vFacePos * 1.6) - 0.5) * 0.1;                 // variation fixe, attachée au visage
   tpal = clamp(tpal, 0.0, 1.0);
 
   // Apparition : les caractères se condensent sur la tête selon un bruit 3D attaché au visage.
@@ -149,7 +149,7 @@ void main() {
   float rn = vnoise(vFacePos * 3.2 + vec3(0.0, uTime * 0.3, 0.0)) * 0.6 + vnoise(vFacePos * 9.0) * 0.25;
   float threshold = 0.35 * h01 + 0.65 * rn;
   float reveal = smoothstep(threshold - 0.08, threshold + 0.08, uReveal * 1.12);
-  float depthFade = 1.0 - 0.3 * smoothstep(-0.2, 1.1, length(vWorldPos) - length(uHeadCenter));
+  float depthFade = 1.0 - 0.15 * smoothstep(-0.2, 1.1, length(vWorldPos) - length(uHeadCenter));
 
   gl_FragColor = vec4(clamp(light, 0.0, 1.0), tpal, reveal * depthFade, cls);
 }
@@ -170,7 +170,6 @@ uniform float uSS;
 uniform vec2 uCellPx;
 uniform float uTime;
 uniform float uScramble;
-uniform float uShimmer;
 uniform float uInk;
 uniform float uDust;
 uniform float uColor;
@@ -247,13 +246,13 @@ void main() {
   if (C.cov > 0.0) {
     float dens = density(C);
     float jitter = (hash13(vec3(vec2(ci), tick)) - 0.5) * uScramble;
-    float drift = (vnoise(vec3(vec2(ci) * vec2(0.21, 0.29), uTime * 0.32)) - 0.5) * uShimmer;
     float dither = (bayer4(ci) - 0.5) / (N_RAMP - 1.0);
     float grain = (vnoise(vec3(vec2(ci) * 0.37, 7.0)) - 0.5) * 0.07;   // grain fixe : les grands plans restent texturés
-    float dd = clamp(0.1 + 0.9 * dens + jitter + drift + dither + grain, 0.0, 1.0);
+    // Plancher d'encre relevé : même les zones très éclairées gardent des glyphes moyens, bien colorés.
+    float dd = clamp(0.26 + 0.74 * dens + jitter + dither + grain, 0.0, 1.0);
     glyph = max(1.0, floor(dd * (N_RAMP - 1.0) + 0.5));
 
-    alpha = uInk * C.pres * smoothstep(0.12, 0.62, C.cov) * mix(0.86, 1.0, dens);
+    alpha = uInk * C.pres * smoothstep(0.12, 0.62, C.cov);
     pal = mix(0.02, C.pal, uColor);
   }
 
@@ -286,10 +285,11 @@ vec3 palette(float t) {
   const vec3 c1 = vec3(0.7529, 0.6549, 0.9686);
   const vec3 c2 = vec3(0.9373, 0.5020, 0.4824);
   const vec3 c3 = vec3(0.9569, 0.7294, 0.4353);
+  // Transitions resserrées : chaque couleur reste pure sur une plus grande plage (moins de mélanges ternes).
   float x = clamp(t, 0.0, 1.0) * 3.0;
-  if (x < 1.0) return mix(c0, c1, smoothstep(0.0, 1.0, x));
-  if (x < 2.0) return mix(c1, c2, smoothstep(0.0, 1.0, x - 1.0));
-  return mix(c2, c3, smoothstep(0.0, 1.0, x - 2.0));
+  if (x < 1.0) return mix(c0, c1, smoothstep(0.35, 0.65, x));
+  if (x < 2.0) return mix(c1, c2, smoothstep(0.35, 0.65, x - 1.0));
+  return mix(c2, c3, smoothstep(0.35, 0.65, x - 2.0));
 }
 `;
 
@@ -325,7 +325,8 @@ void main() {
   vec2 uv = vec2((gi + lc.x) / uGlyphCount, lc.y);
   vec2 dx = vec2(1.0 / (uCellPx.x * uGlyphCount), 0.0);
   vec2 dy = vec2(0.0, 1.0 / uCellPx.y);
-  float ink = textureGrad(uAtlas, uv, dx, dy).r;
+  // Encre resserrée : le cœur des traits est entièrement opaque (couleur pure), seul le bord reste lissé.
+  float ink = smoothstep(0.08, 0.55, textureGrad(uAtlas, uv, dx, dy).r);
   float a = ink * c.b;
   outColor = vec4(palette(c.g) * a, a);
 }

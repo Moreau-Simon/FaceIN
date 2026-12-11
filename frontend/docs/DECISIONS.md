@@ -2,6 +2,50 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Visage ASCII : vie permanente rétablie, visage en fond sur petit écran
+
+- **Contexte** : la demande « enlever les animations de vie » visait les gestes des défis de connexion (tests de vie), pas les mouvements de base du visage, retirés à tort. Sur petit écran, le visage descendait sous les boutons au lieu de rester en fond.
+- **Décisions** :
+  - **Vie permanente rétablie** (réglages d'origine) : respiration (5,6 s), micro-mouvements de la tête, saccades du regard toutes les 0,6 à 2 s, clignements toutes les 3 à 6 s (parfois doubles). Désactivée en mouvement réduit (ticker arrêté) et dans les vues de développement figées.
+  - **Restent retirés** : les gestes des défis (tourner, lever / baisser la tête, sourire, clignement fort), le scintillement des caractères et les dérives lentes de lumière et de teinte (couleurs stables et vives).
+  - **Petit écran (≤ 860 px)** : le visage reste en fond du hero, derrière le texte (`--ascii-face-size` .95, `--ascii-face-y` .44, `--ascii-face-right` .3), au lieu d'une zone réservée sous les boutons. Opacité de 0,42 : sur le cœur d'un glyphe violet, le petit texte ardoise (`#425466`, 12,8 px) garde ≥ 4,8:1 ; le titre ≥ 9,9:1 ; les boutons ont un fond opaque.
+- **Conséquences** : remplace « gestes retirés, visage immobile » pour la partie vie permanente. Le hero mobile retrouve sa hauteur naturelle (≈ 700 px au lieu de ≈ 1 030 px à 375 px).
+
+## [2026-12-11] Visage ASCII : caractères plus gros et plus gras, couleurs plus franches
+
+- **Contexte** : demande d'un rendu plus vif, d'une résolution un peu plus basse pour mieux voir l'ASCII, et de caractères encore plus gras.
+- **Décisions** :
+  - **Résolution** : cellule de 6,5 px CSS (au lieu de 4,5) sur ordinateur et tablette, 6 px (au lieu de 5) sur mobile. À 1440 px, la grille passe de ≈ 230 × 165 à 162 × 114 caractères ; chaque caractère se lit à l'œil nu.
+  - **Graisse** : SF Mono s'arrête à 800, donc l'atlas ajoute un contour blanc de 7 % du corps autour de chaque glyphe (≈ 3,5 % de chaque côté des traits). La rampe reste classée à l'exécution sur l'encre réellement mesurée, contour compris.
+  - **Couleurs plus franches** (toujours les quatre couleurs strictes) : l'encre de l'atlas est resserrée (`smoothstep(0.08, 0.55)`), le cœur des traits est entièrement opaque, donc de couleur pure ; transitions de palette encore resserrées (`smoothstep(0.35, 0.65)`) ; atténuation des zones éloignées réduite de 30 % à 15 %.
+- **Conséquences** : moins de cellules, donc rendu un peu moins coûteux. Portrait de repli réexporté.
+
+## [2026-12-11] Visage ASCII : gestes retirés, visage immobile
+
+- **Contexte** : demande de retirer les animations restantes du visage (tourner la tête, sourire, etc.).
+- **Décisions** : planificateur de gestes (`gestures.ts`) supprimé avec tout ce qui en dépendait : rotations et inclinaisons automatiques, sourire, clignement fort, sourcils, outils de développement `gesture()` / `gestures`. Les yeux restent ouverts une fois la tête levée (plus aucun clignement). Restent seulement l'ouverture (particules → visage) et le suivi du pointeur (tête jusqu'à ≈ 45°, regard), qui ne s'active qu'au mouvement de la souris.
+- **Conséquences** : remplace l'entrée « gestes des défis de connexion » ci-dessous. Sans pointeur, aucune image n'est redessinée après l'ouverture. Chunk `engine-*.js` ramené à 197,9 kB gzip.
+
+## [2026-12-11] Visage ASCII : couleurs plus vives, caractères gras, tête plus grande, plus d'animations de vie
+
+- **Contexte** : demande de couleurs plus vives, de caractères en gras, d'une tête plus grande et de la suppression de toutes les animations de vie.
+- **Décisions** :
+  - **Animations de vie supprimées** : respiration, micro-mouvements de la tête, saccades des yeux, clignements spontanés, balayage lent de la lumière, dérive de la teinte et scintillement des caractères. Restent l'ouverture (particules → visage), le suivi du pointeur et les gestes des défis de connexion (dont le clignement fort). Le rendu à la demande ne redessine plus rien entre deux gestes (les passes « cellules » à 12 Hz, qui ne servaient qu'au scintillement, sont retirées).
+  - **Caractères gras** : atlas en graisse 800 (au lieu de 600), repli `<pre>` aussi en 800 ; la rampe reste classée à l'exécution selon l'encre mesurée (` .:;!+rc*ixoea8`).
+  - **Couleurs plus vives** (toujours les quatre couleurs strictes) : plancher d'encre relevé (les zones éclairées gardent des glyphes moyens), opacité pleine quelle que soit la densité, transitions de palette resserrées (chaque couleur reste pure plus longtemps) et demi-teintes poussées vers le corail et l'orange, le lilas `#c0a7f7` ne servant plus que de transition.
+  - **Tête plus grande** : `--ascii-face-size` 1.45 (au lieu de 1.26), `--ascii-face-y` .43, `--ascii-face-right` .245 ; tablette 1.3 / .44 / .25 ; mobile 1.25 / .45 / .29. La tête occupe toute la hauteur du hero, le haut du crâne passe dans le fondu haut.
+- **Conséquences** : la consigne initiale de « vie permanente subtile » est abandonnée à la demande de l'utilisateur. Portrait de repli réexporté.
+
+## [2026-12-11] Visage ASCII : gestes des défis de connexion
+
+- **Contexte** : faire jouer au visage les mêmes mouvements que ceux demandés à l'utilisateur à la connexion (`LivenessChallenge` : `turn_left`, `turn_right`, `look_up`, `look_down`, `smile`, `blink`), sans les enchaîner.
+- **Décisions** :
+  - Module `gestures.ts` (planificateur sans dépendance) : un seul geste à la fois, suivi d'une pause neutre de 4,5 à 7,5 s ; premier geste ≥ 2,5 s après la fin de l'ouverture ; ordre tiré d'un sac mélangé (les six passent avant qu'un geste revienne, jamais deux fois le même de suite).
+  - Mouvements de tête vers des cibles absolues, atteints et quittés en douceur (montée 0,8–0,9 s, maintien 0,7–0,8 s, retour 0,9–1 s) : gauche −47° (trois-quarts vers le texte), droite +3° (de face), haut −17°, bas +16°. Les yeux devancent la tête de 180 ms et vont un peu plus loin, léger roulis pendant les rotations, sourcils levés quand la tête monte.
+  - Sourire exagéré pour l'ASCII (`mouthSmile` 1, `cheekSquint` 0,6, `mouthDimple` 0,35, `mouthUpperUp` 0,2, `eyeSquint` 0,25) tenu 1,3 s ; clignement fort (`eyeBlink` 1, `eyeSquint` 0,75, `browDown` 0,6, `cheekSquint` 0,45, `noseSneer` 0,3) tenu 0,42 s. Blendshapes absents ignorés comme les autres.
+  - Pas de clignement spontané pendant un geste ni dans la seconde qui suit ; aucun geste ne démarre pendant l'ouverture, en mouvement réduit, en mode développement figé, ni tant que le pointeur pilote la tête (reprise 1,5 s après son dernier mouvement ; un geste commencé va au bout).
+- **Conséquences** : pose de rendu à la demande étendue à 19 valeurs (sourire, serrage, sourcils). Outil de développement `__asciiFace.gesture(nom)` et historique `__asciiFace.gestures`.
+
 ## [2026-12-11] Visage ASCII : plus grand, collé au bord droit, sans trait de grille
 
 - **Contexte** : la ligne verticale droite de la grille (bord de `.grid-lines::before`) traversait le visage ; demande d'un visage plus grand, collé à droite, légèrement coupé par l'écran.
