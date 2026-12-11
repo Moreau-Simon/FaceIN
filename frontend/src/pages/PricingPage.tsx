@@ -98,7 +98,9 @@ function OfferLadder({ active, onSelect }: { active: OfferName | null; onSelect:
 export function PricingPage() {
   // Offre mise en avant au survol / focus d'une carte : la même colonne est surlignée dans le comparatif.
   const [active, setActive] = useState<OfferName | null>(null);
-  const columnClass = (name: OfferName) => (active === name ? "is-highlight" : active ? "is-dim" : "");
+  // Chaque offre a sa couleur (tone-1 à 3), identique sur sa carte et dans sa colonne du comparatif.
+  const tone = (name: OfferName) => `tone-${offers.findIndex((offer) => offer.name === name) + 1}`;
+  const columnClass = (name: OfferName) => `${tone(name)}${active === name ? " is-highlight" : active ? " is-dim" : ""}`;
 
   return (
     <div className="page-pricing">
@@ -115,7 +117,7 @@ export function PricingPage() {
       <section className="container section-padding">
         <div className="pricing-grid" onPointerLeave={() => setActive(null)}>
           {offers.map((offer, index) => (
-            <Reveal className={`pricing-card${offer.featured ? " pricing-card--featured" : ""}${active === offer.name ? " is-active" : ""}`} key={offer.name} delay={index * 0.07}>
+            <Reveal className={`pricing-card ${tone(offer.name)}${offer.featured ? " pricing-card--featured" : ""}${active === offer.name ? " is-active" : ""}`} key={offer.name} delay={index * 0.07}>
               <div className="pricing-card__inner" onPointerEnter={() => setActive(offer.name)} onFocus={() => setActive(offer.name)}>
                 {offer.featured && <span className="pricing-recommended">Recommandée</span>}
                 <p className="pricing-card__level" aria-label={`Niveau ${offer.level} sur 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= offer.level ? "is-on" : ""} aria-hidden="true" />)}</p>
@@ -136,7 +138,7 @@ export function PricingPage() {
           <table className="comparison-table">
             <thead><tr><th scope="col">Fonctionnalité</th>{offers.map((offer) => (
               <th scope="col" key={offer.name} className={columnClass(offer.name)}>
-                <button type="button" className="comparison-table__pick" aria-pressed={active === offer.name} onClick={() => setActive(active === offer.name ? null : offer.name)}>{offer.name}</button>
+                <span className="comparison-table__offer"><i aria-hidden="true" />{offer.name}</span>
               </th>
             ))}</tr></thead>
             <tbody>{comparisons.map(([feature, ...values]) => (
@@ -144,7 +146,6 @@ export function PricingPage() {
             ))}</tbody>
           </table>
         </div>
-        <p className="note">Cliquez sur le nom d’une offre pour la surligner.</p>
       </section>
       <section className="container section-padding">
         <SectionHeading eyebrow="Questions sur les offres." title="Une question sur les formules ?" align="center" />

@@ -1,6 +1,6 @@
 import { pageFiles, pageUrl } from "../../../app/navigation";
 import { TypedTerminal } from "../../../components/ui/TypedTerminal";
-import { AsciiRibbonArt } from "../../../components/visuals/ascii/AsciiRibbons";
+import { RibbonArtwork } from "../../../components/visuals/Artwork";
 
 /** Scénario du terminal : les étapes d'une connexion FaceIN. */
 const demoLines = [
@@ -18,7 +18,7 @@ const demoLines = [
 export function DemoBanner() {
   return (
     <section className="demo-banner" aria-labelledby="demo-banner-title">
-      <AsciiRibbonArt className="demo-banner__art" />
+      <RibbonArtwork className="demo-banner__art" decorative />
       <div className="demo-banner__copy">
         <p className="eyebrow eyebrow--light">Démonstration</p>
         <h2 id="demo-banner-title">Une connexion, étape par étape</h2>

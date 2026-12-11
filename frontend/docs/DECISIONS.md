@@ -2,6 +2,28 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Widgets, appareil perdu, offres : clarifications
+
+- « Délai dépassé » (serveur C) était voulu : il devient « Trop lent », et la ligne d'accord dit « 2 sur 3, ça suffit ».
+- Graphique des données : titre « Quantité de données envoyées sur Internet à chaque connexion », tailles en octets (≈ 20 octets, ≈ 50 ko soit 50 000 octets, ≈ 1 ko soit 1 000 octets) et une note « 1 ko = 1 000 octets ».
+- Un seul visage sur tout le site, celui du client FaceIN : `src/components/ui/FaceGlyph.tsx` (tracés partagés, aussi en 24 × 24 pour les icônes de schéma). Téléphone du widget « identité » réaligné (« Verrou », « Visage » en bloc, « restent ici » en pastille).
+- Fenêtres des widgets : 6 s par étape (au lieu de 3,4 s) ; tous les textes d'étape sont empilés dans la même case, la hauteur ne varie plus et les boutons ne bougent plus.
+- Appareil perdu : FaceIN ne détecte pas une perte, la personne la signale (suppression du compte depuis Mon espace, ou demande à l'équipe via Contact, qui révoque depuis l'administration, comme le permet l'API). Légende réécrite, la règle « 2 serveurs sur 3 » devient une phrase.
+- Espacement : règle générale (couche `layout`) de 24 px entre un texte et le bouton qui le suit, 16 px pour un lien ; les marges déjà fixées par un composant restent prioritaires.
+- Offres : couleur fixe par offre (Standard vert, Renforcée violet, Enterprise bleu) sur la carte et la colonne du comparatif ; bouton de surlignage et consigne supprimés.
+- Menu : l'onglet « Démonstration » n'a plus de fond (il ressemblait à la page en cours) ; la page en cours est marquée par un trait sous l'onglet.
+
+## [2026-12-11] Morceaux communs (src/inc), menu, favicon, retours des camarades
+
+- Widget « atelier lune » : sur les boutons colorés (violet, vert), le logo passe en version entièrement blanche (`BrandMark inverted`), le bleu du logo se perdait sur le violet. L'hexagone en pointillés est remplacé par un cadre de visée façon reconnaissance faciale (quatre coins arrondis, visage stylisé ; les coins pulsent pendant la capture, deviennent violets pendant la preuve, puis verts avec une coche).
+
+- `src/inc/` regroupe ce que toutes les pages partagent : `head.html` (encodage, viewport, couleur, favicons), `Header.tsx`, `Footer.tsx`, `Layout.tsx`. Le `<head>` est inséré par un petit plugin Vite (`htmlIncludes`) plutôt que par une dépendance ; une entrée HTML sans le marqueur fait échouer le build.
+- Un seul pied de page, le complet, sur toutes les pages : la page Connexion avait un pied de page réduit (retour des camarades).
+- Menu : « Démonstration » rejoint les onglets de gauche, mis en avant (violet, pastille animée, coupée si mouvement réduit) ; à droite ne reste que « Se connecter » / « Mon espace ».
+- Favicon : logo FaceIN en SVG (partie sombre en blanc sur onglet sombre), plus `favicon.ico` 16/32/48 et `apple-touch-icon.png` 180 px, tracés depuis les chemins du logo.
+- Rubans ASCII retirés (moteur WebGL supprimé) : les rubans dégradés en SVG restent dans le bandeau démo et sur Connexion. Le haut de l'accueil n'a plus aucun ruban, sur demande (composant et règles CSS `.home-hero__ribbons` supprimés).
+- Retours du document SAE-5 : la plupart visaient une ancienne version (conditionnels, « à définir », SDK « à venir », pseudo « facultatif », Contact vers l'accueil, routes) et sont déjà corrigés. Corrigés ici : comparatif mot de passe / biométrie qui laissait croire que FaceIN gardait ces données (« Ce n'est pas FaceIN », « Le serveur du site garde »), lien « Fonctionnement » du sommaire d'intégration qui quittait la page, description des CGV, première colonne figée du tableau des offres sur mobile.
+
 ## [2026-12-11] Adresses standardisées, page Contact, sélecteur de scénarios
 
 - Adresses : un nom français par page, sans extension, cohérent avec le menu (`/fonctionnement`, `/integration`, `/offres`, `/contact`, `/connexion`, `/inscription`, `/espace`, `/demonstration`, pages légales). Fichiers HTML renommés en conséquence ; `pageFiles` (`src/app/navigation.ts`) reste la seule source des URL internes, en liens relatifs.

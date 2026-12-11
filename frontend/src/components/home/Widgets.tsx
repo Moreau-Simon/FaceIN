@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { BrandMark } from "../ui/BrandMark";
+import { FACE_GLYPH_FEATURES, FACE_GLYPH_FRAME, FaceGlyph } from "../ui/FaceGlyph";
 import { FlowIcon } from "./FlowDiagram";
 import { useLoopStep } from "./useLoopStep";
 
@@ -54,14 +55,15 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
           <div className="laptop__bar"><b>atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
           <div className="laptop__content">
             <p>Connexion à votre compte</p>
-            <div className={`scan-hex${scanning ? " is-scanning" : ""}${proving ? " is-proving" : ""}${done ? " is-done" : ""}`}>
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                <path className="scan-hex__outline" d="M50 6 88 28v44L50 94 12 72V28Z" />
-                {!done && !proving && <><circle cx="38" cy="44" r="2.6" /><circle cx="62" cy="44" r="2.6" /><circle cx="50" cy="55" r="2" /><circle cx="42" cy="66" r="2" /><circle cx="58" cy="66" r="2" /><path className="scan-hex__lines" d="M38 44 50 55 62 44M42 66 50 55 58 66" /></>}
-                {proving && <text className="scan-hex__proof" x="50" y="56" textAnchor="middle">••••</text>}
-                {done && <path className="scan-hex__check" d="M35 51l10 10 21-22" />}
+            {/* Cadre de visée façon reconnaissance faciale : coins arrondis, visage stylisé, coche à la fin. */}
+            <div className={`scan-face${scanning ? " is-scanning" : ""}${proving ? " is-proving" : ""}${done ? " is-done" : ""}`}>
+              <svg viewBox="0 0 96 96" aria-hidden="true">
+                <path className="scan-face__corners" d={FACE_GLYPH_FRAME} />
+                {!done && !proving && <path className="scan-face__glyph" d={FACE_GLYPH_FEATURES} />}
+                {proving && <text className="scan-face__proof" x="48" y="54" textAnchor="middle">••••</text>}
+                {done && <path className="scan-face__check" d="M31 49l11 11 23-24" />}
               </svg>
-              {scanning && <span className="scan-hex__beam" aria-hidden="true" />}
+              {scanning && <span className="scan-face__beam" aria-hidden="true" />}
             </div>
             <small className="laptop__caption" key={caption}>{caption}</small>
             <span className={`fake-button${pressed ? " is-pressed" : ""}${done ? " is-done" : ""}`}><BrandMark inverted /> {done ? "Accès accordé" : "Se connecter avec FaceIN"}</span>
@@ -85,11 +87,11 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
           {nodes.map((node, index) => (
             <li key={node.label} className={rowState(index + 3)}>
               <span>{node.label}</span>
-              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn">Délai dépassé</em>}
+              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn" title="Ce serveur a répondu trop tard : l’accord des deux autres suffit.">Trop lent</em>}
             </li>
           ))}
         </ul>
-        <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Majorité</span><b>2 sur 3</b></div>
+        <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Accord</span><b>2 sur 3, ça suffit</b></div>
         <div className={`verify-popover__result${step > 7 ? " is-on" : ""}`}>Accès accordé</div>
       </div>
       <span className="sr-only">Animation du parcours de connexion : clic, analyse du visage sur l’appareil, preuve que c’est bien vous, vérification par trois serveurs et décision.</span>
@@ -107,10 +109,10 @@ type MethodKey = "password" | "biometric" | "facein";
  * Trois façons de se connecter. Les tailles sont des ordres de grandeur, pas des mesures.
  * `protection` : appréciation qualitative de ce qu'une fuite côté serveur coûte à la personne (longueur de la jauge).
  */
-const methods: Record<MethodKey, { tab: string; name: string; sub: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; protection: number; protectionLabel: string }> = {
-  password: { tab: "Mot de passe", name: "Mot de passe", sub: "comparé par le serveur", stored: "une empreinte du mot de passe", sent: "le mot de passe", leak: "on le change", tag: "remplaçable", tone: "ok", bytes: 20, size: "≈ 20 o", protection: 0.5, protectionLabel: "moyenne" },
-  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "visage comparé par le serveur", stored: "le gabarit de votre visage", sent: "une photo du visage", leak: "un visage ne se change pas", tag: "irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", protection: 0.14, protectionLabel: "faible" },
-  facein: { tab: "FaceIN", name: "FaceIN", sub: "visage vérifié sur l’appareil", stored: "un code impossible à retransformer en visage", sent: "une preuve, jamais l’image", leak: "le compte se désactive", tag: "désactivable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", protection: 0.88, protectionLabel: "forte" },
+const methods: Record<MethodKey, { tab: string; name: string; sub: string; holder: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; sizeDetail: string; protection: number; protectionLabel: string }> = {
+  password: { tab: "Mot de passe", name: "Mot de passe", sub: "sur la plupart des sites aujourd’hui", holder: "Le serveur du site garde", stored: "une empreinte du mot de passe", sent: "le mot de passe", leak: "on le change", tag: "remplaçable", tone: "ok", bytes: 20, size: "≈ 20 octets", sizeDetail: "le mot de passe lui-même", protection: 0.5, protectionLabel: "moyenne" },
+  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "chez d’autres services, visage comparé sur leur serveur", holder: "Le serveur du service garde", stored: "le gabarit de votre visage", sent: "une photo du visage", leak: "un visage ne se change pas", tag: "irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", sizeDetail: "soit environ 50 000 octets : une photo de votre visage", protection: 0.14, protectionLabel: "faible" },
+  facein: { tab: "FaceIN", name: "FaceIN", sub: "notre solution : visage vérifié sur votre appareil", holder: "Les serveurs FaceIN gardent", stored: "un code impossible à retransformer en visage", sent: "une preuve, jamais l’image", leak: "le compte se désactive", tag: "désactivable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", sizeDetail: "soit environ 1 000 octets : la preuve, sans aucune image", protection: 0.88, protectionLabel: "forte" },
 };
 const methodKeys = Object.keys(methods) as MethodKey[];
 /** Échelle logarithmique : 20 o, 1 ko et 50 ko restent tous visibles sur le même graphique. */
@@ -154,16 +156,16 @@ export function StorageVisual({ step }: { step?: number } = {}) {
           <div className="meter__track"><motion.i animate={{ scaleX: current.protection }} initial={false} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 140, damping: 20 }} /></div>
         </div>
         <dl className="plan-card__facts">
-          <div><dt>Le serveur garde</dt><dd>{current.stored}</dd></div>
+          <div><dt>{current.holder}</dt><dd>{current.stored}</dd></div>
           <div><dt>À chaque connexion</dt><dd>{current.sent}</dd></div>
           <div><dt>Après une fuite</dt><dd>{current.leak}</dd></div>
         </dl>
       </div>
 
       <div className="chart-card" ref={chartRef}>
-        <small>Envoyé au serveur à chaque connexion</small>
+        <small>Quantité de données envoyées sur Internet à chaque connexion</small>
         <strong>{current.size}</strong>
-        <span className="chart-card__hint">{method === "facein" ? "dont 0 o d’image" : "ordre de grandeur"}</span>
+        <span className="chart-card__hint">{current.sizeDetail}</span>
         <div className="size-bars" aria-hidden="true">
           {methodKeys.map((key, index) => (
             <div key={key} className={`size-bars__col${method === key ? " is-current" : ""}`}>
@@ -178,6 +180,7 @@ export function StorageVisual({ step }: { step?: number } = {}) {
             </div>
           ))}
         </div>
+        <p className="chart-card__note">Ordres de grandeur. 1 ko = 1 000 octets ; un octet correspond à peu près à un caractère de texte.</p>
         <p className="sr-only">Ordres de grandeur envoyés au serveur à chaque connexion : environ 20 octets pour un mot de passe, environ 50 kilo-octets pour une photo du visage, environ 1 kilo-octet de preuve pour FaceIN, sans aucune image. Protection en cas de fuite : moyenne pour un mot de passe, faible pour la biométrie classique, forte pour FaceIN.</p>
       </div>
     </div>
@@ -259,11 +262,13 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
       <div className="identity-device">
         <span className="identity-device__notch" aria-hidden="true" />
         <span className={`identity-device__enclave${step >= 1 ? " is-on" : ""}`} aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0" /></svg>
+          <FaceGlyph />
         </span>
         <b>Cet appareil</b>
-        <span className="identity-device__row"><i className="identity-dot" />Verrou de l’appareil</span>
-        <span className="identity-device__row"><i className="identity-dot" />Données du visage</span>
+        <span className="identity-device__rows">
+          <span className="identity-device__row"><i className="identity-dot" />Verrou</span>
+          <span className="identity-device__row"><i className="identity-dot" />Visage</span>
+        </span>
         <small>restent ici</small>
       </div>
       <div className="identity-link" aria-hidden="true">
