@@ -2,7 +2,7 @@
 
 ## Cartographie de FaceIN (branche HA)
 
-Relevée dans `docker-compose.yml`, les configurations et le code — aucun nom n'est supposé.
+Relevée dans `docker-compose.yml`, les configurations et le code - aucun nom n'est supposé.
 
 | Service Compose | Rôle | Port(s) internes | Réseaux | Santé existante |
 |---|---|---|---|---|
@@ -13,10 +13,10 @@ Relevée dans `docker-compose.yml`, les configurations et le code — aucun nom 
 | `haproxy` | Entrée PostgreSQL (primaire 5000, réplicas 5001) | 5000, 5001 ; 7000 (stats) | `reseau-base-client`, `reseau-postgres` | page de statistiques |
 | `pg-1/2/3` | PostgreSQL 16 + Patroni | 5432 ; 8008 (API REST interne, écritures authentifiées) | `reseau-postgres`, `reseau-patroni` | `GET :8008/health` |
 | `etcd-1/2/3` | DCS de Patroni (quorum 2/3), authentification active | 2379, 2380 (internes) ; 2381 (`/health`, `/metrics`) | `reseau-patroni` | `etcdctl endpoint status` |
-| `etcd-auth` | Active l'authentification etcd avant Patroni (une fois) | — | `reseau-patroni` | code retour 0 |
+| `etcd-auth` | Active l'authentification etcd avant Patroni (une fois) | - | `reseau-patroni` | code retour 0 |
 | `docker-proxy` | API Docker en lecture seule pour l'agent natif | 2375 (publié sur `127.0.0.1`) | `reseau-supervision` | Routes GET filtrées |
 | `monitoring-readonly-proxy` | Passerelle de collecte : exécute `facein_check.py` dans les réseaux Docker | 8000 (publié sur `127.0.0.1:18111`) | `reseau-supervision`, `reseau-api`, `reseau-noeuds`, `reseau-patroni`, `reseau-base-client`, `reseau-entree` | `GET /collecte/<composant>`, `GET /nginx_status` |
-| `client_api` | Pop-up FaceIN (statique) | 3000 | `reseau-entree` | — |
+| `client_api` | Pop-up FaceIN (statique) | 3000 | `reseau-entree` | - |
 
 La passerelle de collecte rejoint plusieurs réseaux, mais elle ne détient aucun
 droit d'écriture (audit R3) : etcd exige un compte (seul `patroni` peut écrire,

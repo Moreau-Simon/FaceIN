@@ -65,10 +65,10 @@ message DemandeVerification {
   string service_cible = 5;        // Service ou site demandeur
   string appareil_signature = 6;   // Signature matérielle ou d'appareil optionnelle
   // Signaux publics ZKP (4 valeurs, ordre strict) :
-  //   [0] engagementAttendu  — Poseidon hash du vecteur de référence (entier BN254)
-  //   [1] seuilMax           — Distance maximale tolérée (entier BN254)
-  //   [2] nonceHi            — 128 bits de poids fort du nonce (nonce >> 128)
-  //   [3] nonceLo            — 128 bits de poids faible du nonce (nonce & 0xFFFF...FFFF)
+  //   [0] engagementAttendu  - Poseidon hash du vecteur de référence (entier BN254)
+  //   [1] seuilMax           - Distance maximale tolérée (entier BN254)
+  //   [2] nonceHi            - 128 bits de poids fort du nonce (nonce >> 128)
+  //   [3] nonceLo            - 128 bits de poids faible du nonce (nonce & 0xFFFF...FFFF)
   // nonceHi et nonceLo lient cryptographiquement la preuve à ce challenge unique.
   repeated string public_signals = 7;
 }

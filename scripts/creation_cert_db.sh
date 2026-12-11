@@ -68,6 +68,10 @@ basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
 subjectAltName=DNS:${service},DNS:localhost,IP:127.0.0.1
+# Explicites : OpenSSL 1.1.1 (WSL) ne les ajoute pas, et Python >= 3.13
+# (etcd-auth) refuse un certificat sans Authority Key Identifier.
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer
 EOF
     openssl x509 -req -in "${travail}/${service}.csr" \
         -CA "$ca_cert" -CAkey "$ca_key" -CAcreateserial -CAserial "${travail}/ca.srl" \

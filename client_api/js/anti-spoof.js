@@ -1,5 +1,5 @@
 /**
- * FaceIn — Analyse passive anti-falsification (photo, écran, rejeu)
+ * FaceIn - Analyse passive anti-falsification (photo, écran, rejeu)
  *
  * Ce module ne remplace pas les défis actifs : il les complète. Trois signaux
  * sont mesurés localement, sans envoyer d'image :

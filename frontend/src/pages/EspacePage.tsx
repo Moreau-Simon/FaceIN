@@ -325,7 +325,7 @@ export function EspacePage() {
                         </div>
                       </td>
                       <td>{dateFormat.format(record.startedAt)}</td>
-                      <td>{status === "refused" ? "—" : `${Math.max(1, Math.round((end - record.startedAt) / 60_000))} min`}</td>
+                      <td>{status === "refused" ? "-" : `${Math.max(1, Math.round((end - record.startedAt) / 60_000))} min`}</td>
                       <td>
                         <span className={`status-pill status-pill--${status}`}>{STATUS_LABELS[status]}</span>
                         {record.reason && <small className="cell-reason">{record.reason}</small>}

@@ -1,5 +1,5 @@
 /**
- * FaceIn — Glyphe « Face ID » animé du scanner.
+ * FaceIn - Glyphe « Face ID » animé du scanner.
  *
  * Pendant un défi de vie, le glyphe montre le geste attendu (clignement,
  * rotation, sourire, tête haute/basse) : d'abord en grand au centre de la

@@ -746,7 +746,7 @@ template = {
     "discovery_rules": regles,
     "tags": [{"tag": "service", "value": "facein"}],
     "macros": [{"macro": m, "value": v, "description": d} for m, v, d in MACROS],
-    "dashboards": [{"uuid": uid("dashboard", "global"), "name": "FaceIN — vue globale",
+    "dashboards": [{"uuid": uid("dashboard", "global"), "name": "FaceIN - vue globale",
                     "pages": [{"name": "Synthèse", "widgets": widgets}]}],
 }
 
@@ -827,7 +827,7 @@ ORDRE = ["DISASTER", "HIGH", "AVERAGE", "WARNING", "INFO"]
 
 def _chemin(item):
     etape = next((e for e in item.get("preprocessing", []) if e["type"] == "JSONPATH"), None)
-    return etape["parameters"][0] if etape else "—"
+    return etape["parameters"][0] if etape else "-"
 
 
 def ecrire_documentation(dossier_docs):
@@ -849,7 +849,7 @@ def ecrire_documentation(dossier_docs):
     lignes += ["## Découverte (LLD)", ""]
     for r in regles:
         macros_lld = ", ".join(m["lld_macro"] for m in r.get("lld_macro_paths", [])) or "{#IFNAME}"
-        lignes += [f"### {r['name']} — `{r['key']}` ({macros_lld})", "",
+        lignes += [f"### {r['name']} - `{r['key']}` ({macros_lld})", "",
                    "| Clé | Nom | Unité |", "|---|---|---|"]
         for p in r.get("item_prototypes", []):
             lignes.append(f"| `{p['key']}` | {p['name']} | {p.get('units', '')} |")
@@ -880,7 +880,7 @@ def ecrire_documentation(dossier_docs):
         lignes += ["", f"## {GRAVITES[gravite]} ({len(choisis)})", "",
                    "| Alerte | Expression | Dépend de |", "|---|---|---|"]
         for t, _ in choisis:
-            dependances = "<br>".join(d["name"] for d in t.get("dependencies", [])) or "—"
+            dependances = "<br>".join(d["name"] for d in t.get("dependencies", [])) or "-"
             expression = t["expression"].replace(f"/{T}/", "/").replace("|", "\\|")
             lignes.append(f"| {t['name']} | `{expression}` | {dependances} |")
     with open(os.path.join(dossier_docs, "ALERTS.md"), "w", encoding="utf-8", newline="\n") as f:

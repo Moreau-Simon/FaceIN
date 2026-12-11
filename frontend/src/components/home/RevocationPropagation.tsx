@@ -62,14 +62,14 @@ export function RevocationPropagation() {
               )}
               <circle cx="572" cy={node.y} r="20" className={`revocation__node${on ? ` is-${node.tone}` : ""}${pending ? " is-pending" : ""}`} />
               <text x="572" y={node.y + 5} textAnchor="middle" className="revocation__node-id">{node.id}</text>
-              <text x="604" y={node.y + 5} className="revocation__node-status">{on ? node.status : pending ? "en attente…" : "—"}</text>
+              <text x="604" y={node.y + 5} className="revocation__node-status">{on ? node.status : pending ? "en attente…" : "-"}</text>
             </g>
           );
         })}
       </svg>
       <ul className="revocation__statuses" aria-hidden="true">
         {nodeRows.map((node, index) => (
-          <li key={node.id}><b>Vérificateur {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "—"}</span></li>
+          <li key={node.id}><b>Vérificateur {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "-"}</span></li>
         ))}
       </ul>
       <figcaption className="revocation__legend">

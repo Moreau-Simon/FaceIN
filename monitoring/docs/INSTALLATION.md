@@ -89,7 +89,7 @@ ZABBIX_URL='https://<serveur-zabbix>' FACEIN_ZABBIX_HOST='<hôte-technique>' \
 `ZABBIX_URL` est l'URL de base du serveur Zabbix joignable depuis la machine qui lance
 le script (sans `/api_jsonrpc.php`). Il importe le template et le lie à l'hôte dont le nom
 technique est indiqué par `FACEIN_ZABBIX_HOST` (par défaut `facein`), puis crée le groupe
-`FaceIN` et le tableau de bord « FaceIN — alertes », privé par défaut pour les nouveaux
+`FaceIN` et le tableau de bord « FaceIN - alertes », privé par défaut pour les nouveaux
 tableaux. Il **corrige aussi l'interface agent** de l'hôte existant (IP via
 `FACEIN_ZABBIX_AGENT_IP`, sinon DNS via
 `FACEIN_ZABBIX_AGENT_DNS`) et applique le PSK si `ZABBIX_TLS_PSK_IDENTITY` et
@@ -159,7 +159,7 @@ déploiement. Les certificats publics doivent être lisibles par `zabbix` (`0644
 les répertoires parents traversables ; le générateur Bash règle le droit de traversée
 sans autoriser le listage. Le fichier PSK doit être `zabbix:zabbix` `0600`.
 
-Le tableau de bord d'hôte **« FaceIN — vue globale »** est fourni par le template :
+Le tableau de bord d'hôte **« FaceIN - vue globale »** est fourni par le template :
 *Surveillance > Hôtes > `<hôte-technique>` > Tableaux de bord*. Il affiche l'état de l'API, du quorum
 gRPC, du consensus, de Patroni, d'etcd, de HAProxy, de NGINX, des conteneurs, des
 certificats et les ressources de l'hôte.

@@ -2,12 +2,12 @@
  * Shaders GLSL ES 3.0 du visage ASCII.
  *
  * Trois passes plein écran :
- *  1. `faceVertex` / `faceFragment` — rastérisation du modèle facecap.glb (blendshapes compris) sur une
+ *  1. `faceVertex` / `faceFragment` - rastérisation du modèle facecap.glb (blendshapes compris) sur une
  *     grille sur-échantillonnée (uSS × uSS échantillons par caractère). Sortie : lumière, coordonnée de
  *     palette, présence (apparition) et classe de matériau.
- *  2. `cellsFragment` — une invocation par caractère : couverture, densité d'encre, contours orientés,
+ *  2. `cellsFragment` - une invocation par caractère : couverture, densité d'encre, contours orientés,
  *     scintillement et poussière d'apparition. Sortie : index de glyphe, palette, opacité.
- *  3. `glyphFragment` — dessine chaque caractère depuis l'atlas, coloré par le dégradé des quatre couleurs FaceIN.
+ *  3. `glyphFragment` - dessine chaque caractère depuis l'atlas, coloré par le dégradé des quatre couleurs FaceIN.
  *
  * Repère de la tête (unités ≈ 10 cm) : origine entre les yeux, y vers le haut, z vers l'avant du visage,
  * x vers la droite de l'observateur quand le visage lui fait face.

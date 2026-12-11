@@ -1,4 +1,4 @@
-# Partie réseau — Noeuds de vérification décentralisés
+# Partie réseau - Noeuds de vérification décentralisés
 
 ## Lancer le squelette
 
@@ -99,7 +99,7 @@ troisième est arrêté.
 
 Le parcours réel (nonce, défis, passkey, preuve Groth16, consensus) se teste de
 bout en bout avec `scripts/e2e_authentication.py`, lancé sur la pile Docker
-(voir la CI, job « Docker — stack complète »). L'ancien client manuel
+(voir la CI, job « Docker - stack complète »). L'ancien client manuel
 `client_verification.py`, qui envoyait une preuve non ZKP, a été retiré
 (audit Q3).
 

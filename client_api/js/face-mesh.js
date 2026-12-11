@@ -1,5 +1,5 @@
 /**
- * FaceIn — Moteur de repères faciaux MediaPipe Face Landmarker
+ * FaceIn - Moteur de repères faciaux MediaPipe Face Landmarker
  *
  * Remplace les ratios 2D fragiles de face-api.js (68 points) par :
  * - 468 landmarks 3D normalisés (x, y, z) ;

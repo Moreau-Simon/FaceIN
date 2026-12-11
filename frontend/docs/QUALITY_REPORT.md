@@ -7,7 +7,7 @@
 - Vérifié à l'écran : widgets partenaire et serveur à 1280 px (dégradés au même niveau, graphique centré), widget partenaire et sa vue agrandie à 375 px, pages Démo, Connexion et Offres à 375 px, Offres à 1024 px.
 - Pas vérifié : tablette en mode portrait sur un vrai appareil, Safari.
 
-## Visage ASCII — vie permanente rétablie, fond sur petit écran (2026-12-11)
+## Visage ASCII - vie permanente rétablie, fond sur petit écran (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -17,7 +17,7 @@
 | Petit écran | 375 et 768 px : visage en fond derrière le texte, texte lisible ; contraste calculé au pire cas (glyphe violet pur à 42 %) : ardoise ≥ 4,8:1, titre ≥ 9,9:1 |
 | Non vérifié | Mouvement réduit émulé (chemin inchangé : ticker arrêté, image fixe) ; appareils mobiles réels |
 
-## Visage ASCII — caractères plus gros et plus gras (2026-12-11)
+## Visage ASCII - caractères plus gros et plus gras (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -27,7 +27,7 @@
 | Repos | 0 rendu sans pointeur |
 | Rendu | Contrôle à la loupe : glyphes épais, cœur des traits en couleur pure ; lisible sur ordinateur, tablette (1024 px) et mobile (375 px) |
 
-## Visage ASCII — gestes retirés (2026-12-11)
+## Visage ASCII - gestes retirés (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -36,7 +36,7 @@
 | Pointeur | Toujours actif : 107 rendus pendant 1 s de mouvements simulés, retour à la pose de repos à la sortie |
 | Ouverture | Terminée normalement (progression 1) |
 
-## Visage ASCII — couleurs vives, gras, tête agrandie, sans animations de vie (2026-12-11)
+## Visage ASCII - couleurs vives, gras, tête agrandie, sans animations de vie (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -48,7 +48,7 @@
 | Rendu | Glyphes gras contrôlés à la loupe (×8) ; couleurs : orange et corail dominants sur les zones éclairées, violet dans les ombres |
 | Non vérifié | `prefers-reduced-motion` émulé (chemin inchangé) ; appareils réels hors Mac |
 
-## Visage ASCII — gestes des défis de connexion (2026-12-11)
+## Visage ASCII - gestes des défis de connexion (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -60,7 +60,7 @@
 | Fréquence (1822 × 1024, DPR 2) | Gestes enchaînés de force pendant 17,5 s : 60,0 i/s, p95 17,6 ms, max 17,8 ms, 0 % > 20 ms. Enregistrement de 45 s : 59,6 i/s, p95 17,7 ms, 0,7 % > 20 ms (un pic à 50 ms, non reproduit, probablement dû à l'outil de mesure) ; passe scène 25 fois/s en moyenne (60 pendant un geste) |
 | Non vérifié | `prefers-reduced-motion` émulé (gestes désactivés et geste en cours annulé, relu) ; appareils tactiles réels |
 
-## Visage ASCII — agrandi, collé à droite, sans trait (2026-12-11)
+## Visage ASCII - agrandi, collé à droite, sans trait (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -70,7 +70,7 @@
 | Écart visage → texte | ≥ 187 px de 1280 à 1920 px, ≥ 83 px à 1024 px ; mobile : visage sous les boutons |
 | Fréquence réelle (1822 × 1024, DPR 2, 5 s au repos) | 60,0 i/s, p95 17,6 ms, max 17,8 ms, 0 % > 20 ms |
 
-## Visage ASCII — modèle facecap.glb (2026-12-11)
+## Visage ASCII - modèle facecap.glb (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -85,7 +85,7 @@
 | Animation | Clignement (fermeture complète), regard (±25°), saccades, ouverture et rotation contrôlés image par image ; mobile (375 px) : visage sous les boutons |
 | Non vérifié | `prefers-reduced-motion` émulé (même chemin que `?face=static`, relu) ; appareils réels hors Mac ; licence de `facecap.glb` |
 
-## Visage ASCII — grille fine, tête entière, modèle corrigé (2026-12-11)
+## Visage ASCII - grille fine, tête entière, modèle corrigé (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -98,7 +98,7 @@
 | Animation | Ouverture (poussière → visage) et rotation contrôlées image par image |
 | Non vérifié | `prefers-reduced-motion` émulé (chemin de code inchangé, relu) ; appareils réels hors Mac |
 
-## Visage ASCII — corrections après revue (2026-12-11)
+## Visage ASCII - corrections après revue (2026-12-11)
 
 | Vérification | Résultat |
 |---|---|
@@ -279,7 +279,7 @@ Le rapport de présence reste un contrôle local de défense en profondeur, non 
 - **Périmètre** : six pages React (accueil, connexion, espace client, comment ça marche, intégrer, tarifs)
 - **Verdict** : prêt pour une première version, avec les réserves listées plus bas.
 
-## Modèle 3D actuel du hero — sceau d’identité (2026-11-17)
+## Modèle 3D actuel du hero - sceau d’identité (2026-11-17)
 
 | Vérification | Résultat |
 |---|---|
@@ -294,7 +294,7 @@ Le rapport de présence reste un contrôle local de défense en profondeur, non 
 | Console | Aucune erreur de rendu après rechargement complet ; avertissement de dépréciation `THREE.Clock` provenant de R3F/Three.js |
 | Dépendances | Aucune nouvelle dépendance ; Three.js et React Three Fiber déjà installés |
 
-## Effets premium (upgrade R3F + effets DOM) — état antérieur (2026-11-17)
+## Effets premium (upgrade R3F + effets DOM) - état antérieur (2026-11-17)
 
 Analyse des cinq dépôts demandés puis implémentation (détails et licences dans `docs/DECISIONS.md`) ; budget 3D inchangé (`docs/PERF_BUDGET_3D.md`).
 
@@ -302,7 +302,7 @@ Analyse des cinq dépôts demandés puis implémentation (détails et licences d
 |---|---|
 | `npm run typecheck` | Réussi, 0 erreur |
 | `npm run build` | Réussi ; 5 entrées HTML générées |
-| Chunk 3D | `RibbonScene-*.js` 926,71 kB min / **245,82 kB gzip** — sous le budget 450 kB gzip (budget inchangé : apparition + parallaxe + scintillement ne coûtent ni draw call ni triangle) |
+| Chunk 3D | `RibbonScene-*.js` 926,71 kB min / **245,82 kB gzip** - sous le budget 450 kB gzip (budget inchangé : apparition + parallaxe + scintillement ne coûtent ni draw call ni triangle) |
 | Bundle principal | `main-*.js` 439,43 kB min / 136,31 kB gzip, dont +2,7 kB gzip pour les cinq effets DOM (0 nouvelle dépendance npm) |
 | CSS | 65,17 kB (14,94 kB gzip), +0,42 kB pour `shiny-text`, `spotlight-card`, `typed-terminal` |
 | Nouveaux composants | `BlurText`, `Magnet`, `ShinyText`, `useSpotlight`, `TypedTerminal` dans `components/ui/` |
@@ -310,7 +310,7 @@ Analyse des cinq dépôts demandés puis implémentation (détails et licences d
 | Statut prototype | Libellés du terminal alignés (« cible », « simulé », « à venir ») |
 | Mesures runtime 3D (draw calls, FPS, pause) | **Exécutées** (fenêtre redevenue visible) : 61 fps, 3 draw calls, 900 triangles, 180 points, 0 texture ; pause hors viewport vérifiée par compteur de frames |
 
-## Premier modèle en rubans du hero — remplacé (2026-11-17)
+## Premier modèle en rubans du hero - remplacé (2026-11-17)
 
 Intégration R3F cadrée par `docs/PERF_BUDGET_3D.md` ; décision consignée dans `docs/DECISIONS.md`.
 
@@ -318,7 +318,7 @@ Intégration R3F cadrée par `docs/PERF_BUDGET_3D.md` ; décision consignée dan
 |---|---|
 | `npm run typecheck` | Réussi, 0 erreur (avec `@types/three@^0.187.0` ajouté en devDependency) |
 | `npm run build` | Réussi ; le bundle principal passe de 428,95 à 431,86 kB (+2,91 kB : wrapper, détection, repli) |
-| Chunk 3D différé | `RibbonScene-*.js` 924,89 kB min / **245,22 kB gzip** — sous le budget de 450 kB gzip, chargé après le premier rendu (fallback SVG pendant le chargement) |
+| Chunk 3D différé | `RibbonScene-*.js` 924,89 kB min / **245,22 kB gzip** - sous le budget de 450 kB gzip, chargé après le premier rendu (fallback SVG pendant le chargement) |
 | CSS | 63,72 kB (14,52 kB gzip), +0,21 kB pour `.ribbon-3d*` |
 | Montage DOM | Wrapper `.ribbon-3d.home-hero__ribbons` présent, `aria-hidden="true"`, libellé `sr-only`, canvas monté |
 | Console | Aucune erreur pendant le chargement et le montage |

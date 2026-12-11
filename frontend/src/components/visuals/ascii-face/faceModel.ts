@@ -45,7 +45,7 @@ export async function loadFaceModel(url: string, headHeight: number): Promise<Fa
   // Liste complète des blendshapes, dans l'ordre du dictionnaire.
   const dictionary = head.morphTargetDictionary ?? {};
   const blendshapes = Object.entries(dictionary).sort((a, b) => a[1] - b[1]).map(([name]) => name);
-  console.info(`[AsciiFace] facecap.glb — ${blendshapes.length} blendshapes :`, blendshapes.join(", "));
+  console.info(`[AsciiFace] facecap.glb - ${blendshapes.length} blendshapes :`, blendshapes.join(", "));
 
   // Le fichier applique par défaut les poids d'une image de capture (regard baissé, lèvres pincées…) :
   // on repart du visage neutre, seuls les blendshapes animés seront ensuite modifiés.

@@ -44,7 +44,7 @@ La scène du hero est une illustration 3D procédurale : un bouclier, des orbite
 
 Les éléments ci-dessous sont un backlog proposé, pas des fonctionnalités déjà promises par le prototype.
 
-### Priorité 0 — définir et connecter les services réels
+### Priorité 0 - définir et connecter les services réels
 
 1. **Raccorder les pages publiques au parcours cloud.** La page de connexion active reste une démonstration. L’espace client et son historique local ne sont pas raccordés à une route de production.
 2. **Valider l’intégration derrière HTTPS/NGINX.** Tester `/api` avec l’API courante, le circuit mis à jour, les défis de vie et le parcours WebAuthn sur des appareils réels.
@@ -53,7 +53,7 @@ Les éléments ci-dessous sont un backlog proposé, pas des fonctionnalités dé
 5. **Connecter les offres à la facturation.** Confirmer les montants, conditions et règles d’abonnement (notamment les offres de groupe/Enterprise), puis intégrer le prestataire de paiement et ses états d’abonnement. Les prix affichés ne déclenchent aucun paiement.
 6. **Fournir le vrai kit d’intégration.** Publier et documenter le SDK, les endpoints et des exemples testés. Les extraits actuels sont illustratifs et ne doivent pas être présentés comme une intégration utilisable.
 
-### Priorité 1 — fiabiliser la qualité du frontend
+### Priorité 1 - fiabiliser la qualité du frontend
 
 1. **Ajouter des tests automatisés.** Aucun runner de test ou linter n’est actuellement configuré. Commencer par les routes, les formulaires et les interactions critiques ; ajouter des parcours navigateur pour l’inscription, le contact, le menu mobile et les pages multipages.
 2. **Compléter l’audit d’accessibilité.** Vérifier au clavier et avec un lecteur d’écran les formulaires, dialogues, états d’erreur, contrastes et ordre du focus. Faire un contrôle WCAG complet avant publication ; le rapport qualité existant ne constitue pas un audit formel.
@@ -61,7 +61,7 @@ Les éléments ci-dessous sont un backlog proposé, pas des fonctionnalités dé
 4. **Mesurer les performances.** Collecter LCP, INP et CLS, ainsi que le FPS et la consommation de la scène 3D sur un appareil mobile représentatif. Le build signale un chunk 3D supérieur à 500 kB minifié, bien que son poids gzip reste sous le budget défini : mesurer avant de décider s’il faut davantage le découper.
 5. **Valider tous les textes et prix.** Faire confirmer les promesses produit, tarifs, mentions légales et conditions par les responsables du projet. Maintenir les avertissements « prototype », « cible » et « à venir » tant que les services correspondants ne sont pas opérationnels.
 
-### Priorité 2 — préparer la livraison
+### Priorité 2 - préparer la livraison
 
 - Choisir l’hébergement statique et vérifier qu’il sert correctement les dix fichiers HTML.
 - Ajouter une intégration continue qui exécute le contrôle TypeScript et le build sur chaque changement.
@@ -122,8 +122,8 @@ Aucune commande de test automatisé ni de lint n’est disponible pour l’insta
 
 ## Documents utiles
 
-- `README.md` — installation rapide, architecture et scripts.
-- `docs/IMPLEMENTATION_PLAN.md` — jalons déjà réalisés.
-- `docs/QUALITY_REPORT.md` — résultats des builds et contrôles manuels, avec leurs réserves.
-- `docs/PERF_BUDGET_3D.md` — contraintes de performance de la scène 3D.
-- `docs/DECISIONS.md` — décisions techniques et éléments de contexte.
+- `README.md` - installation rapide, architecture et scripts.
+- `docs/IMPLEMENTATION_PLAN.md` - jalons déjà réalisés.
+- `docs/QUALITY_REPORT.md` - résultats des builds et contrôles manuels, avec leurs réserves.
+- `docs/PERF_BUDGET_3D.md` - contraintes de performance de la scène 3D.
+- `docs/DECISIONS.md` - décisions techniques et éléments de contexte.

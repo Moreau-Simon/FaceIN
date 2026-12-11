@@ -32,7 +32,7 @@ export function DemoBanner() {
         </div>
       </div>
       <div className="demo-terminal">
-        <div className="demo-terminal__bar" aria-hidden="true"><span>facein : connexion</span></div>
+        <div className="demo-terminal__bar" aria-hidden="true"><i /><i /><i /><span>facein - connexion</span></div>
         <TypedTerminal className="demo-banner__terminal" lines={demoLines} />
       </div>
     </section>

@@ -1,5 +1,5 @@
 -- ============================================================
--- FaceIN — Initialisation de la Base de Données (PostgreSQL 16)
+-- FaceIN - Initialisation de la Base de Données (PostgreSQL 16)
 -- Schéma complet : blocs A, B, D, E, F + nonces, jetons révoqués, migrations.
 -- Chaque évolution a aussi son fichier dans database/migrations/ (même
 -- version dans schema_migrations) pour les volumes existants : facein-migrer.

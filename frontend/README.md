@@ -1,4 +1,4 @@
-# FaceIN — frontend React
+# FaceIN - frontend React
 
 Application multipage en React et TypeScript, construite avec Vite. Les entrées HTML conservent les URLs statiques; aucun routeur serveur n’est nécessaire.
 
@@ -25,14 +25,14 @@ Pour le backlog restant, les limites du prototype et les étapes détaillées de
 
 Pages servies (adresses sans extension ; chaque page correspond à une entrée HTML du même nom, déclarée dans `vite.config.ts` et `src/app/navigation.ts`) :
 
-- `/` — accueil
-- `/connexion` et `/inscription` — carte FaceIN intégrée (onglet Connexion ou Inscription)
-- `/espace` — Mon espace (compte, déconnexion, suppression)
-- `/fonctionnement` — explication du parcours
-- `/integration` — guide et exemples d’intégration
-- `/offres` — offres
-- `/contact` — formulaire de contact (seule page qui le contient)
-- `/demonstration` — démo interactive (`/demo` est réservé à la démo partenaire, port 8443)
+- `/` - accueil
+- `/connexion` et `/inscription` - carte FaceIN intégrée (onglet Connexion ou Inscription)
+- `/espace` - Mon espace (compte, déconnexion, suppression)
+- `/fonctionnement` - explication du parcours
+- `/integration` - guide et exemples d’intégration
+- `/offres` - offres
+- `/contact` - formulaire de contact (seule page qui le contient)
+- `/demonstration` - démo interactive (`/demo` est réservé à la démo partenaire, port 8443)
 - `/a-propos`, `/confidentialite`, `/conditions-generales`, `/mentions-legales`
 
 En développement, Vite sert ces adresses (`cleanUrls` dans `vite.config.ts`) ; en production, NGINX. Les anciennes adresses (`/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `*.html`) redirigent en 301.
@@ -65,7 +65,7 @@ src/
 
 Toutes les pages partagent les mêmes morceaux, rangés dans `src/inc/` : le `<head>` commun (`head.html`, inséré dans chaque entrée HTML par le plugin `htmlIncludes` de `vite.config.ts` à la place de `<!-- inc:head (src/inc/head.html) -->`), l’en-tête (`Header.tsx`), le pied de page (`Footer.tsx`) et le gabarit qui les assemble (`Layout.tsx`). Chaque entrée HTML ne garde que son titre et sa description. La feuille `styles/site.css` porte le design system. Le modèle multipage est conservé : les treize entrées HTML sont compilées dans `dist/`. Les URLs internes et les libellés de navigation sont centralisés dans `src/app/navigation.ts`; la table des pages (titre + composant) dans `src/app/routes.ts`.
 
-## Environnement OpenCode — Frontend Premium
+## Environnement OpenCode - Frontend Premium
 
 Équipe d'agents IA pour concevoir des sites web modernes, premium, animés (et en 3D si pertinent) à partir d'une simple idée.
 
@@ -78,7 +78,7 @@ Contenu : **1 agent principal + 7 sous-agents**, **9 skills**, une configuration
 
 ## Installation
 
-### Option A — Dans un projet (recommandé)
+### Option A - Dans un projet (recommandé)
 Décompresse l'archive à la racine de ton projet (ou d'un dossier vide) :
 ```bash
 unzip opencode-frontend-premium.zip -d mon-site
@@ -87,7 +87,7 @@ opencode
 ```
 `frontend-lead` est l'agent par défaut (`default_agent` dans `opencode.json`).
 
-### Option B — Globalement
+### Option B - Globalement
 Copie les agents et skills dans la configuration globale :
 ```bash
 mkdir -p ~/.config/opencode/agents ~/.config/opencode/skills

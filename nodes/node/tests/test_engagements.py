@@ -63,7 +63,7 @@ class TestEngagementsStore(unittest.TestCase):
         self.assertIsNone(self.store.get("bob"))
 
     # ------------------------------------------------------------------
-    # 3. Mise à jour — idempotence temporelle
+    # 3. Mise à jour - idempotence temporelle
     # ------------------------------------------------------------------
     def test_mise_a_jour_plus_recente_ecrase(self):
         t0 = time.time() - 10
@@ -143,7 +143,7 @@ class TestEngagementsStore(unittest.TestCase):
         self.assertEqual(entries["bob"]["statut"], "actif")
 
     # ------------------------------------------------------------------
-    # 8. sync_batch — idempotent (doublon ignoré)
+    # 8. sync_batch - idempotent (doublon ignoré)
     # ------------------------------------------------------------------
     def test_sync_batch_idempotent(self):
         ts = time.time()
@@ -154,7 +154,7 @@ class TestEngagementsStore(unittest.TestCase):
         self.assertEqual(self.store.count(), 1)
 
     # ------------------------------------------------------------------
-    # 9. sync_batch — mise à jour si plus récent
+    # 9. sync_batch - mise à jour si plus récent
     # ------------------------------------------------------------------
     def test_sync_batch_met_a_jour_si_plus_recent(self):
         t0 = time.time() - 5
@@ -165,7 +165,7 @@ class TestEngagementsStore(unittest.TestCase):
         self.assertEqual(self.store.get("alice"), "v2")
 
     # ------------------------------------------------------------------
-    # 10. Persistance atomique — rechargement depuis fichier
+    # 10. Persistance atomique - rechargement depuis fichier
     # ------------------------------------------------------------------
     def test_persistance_atomique(self):
         self.store.save("alice", "0xabc")
@@ -182,7 +182,7 @@ class TestEngagementsStore(unittest.TestCase):
         self.assertEqual(store2.count(), 1)
 
     # ------------------------------------------------------------------
-    # 11. Rétrocompatibilité — ancien format chaîne JSON
+    # 11. Rétrocompatibilité - ancien format chaîne JSON
     # ------------------------------------------------------------------
     def test_retro_compatibilite_format_chaine(self):
         # Simuler un fichier JSON au format v1 (clé → chaîne)

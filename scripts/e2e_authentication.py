@@ -66,7 +66,7 @@ echecs = []
 
 
 def verifier(condition: bool, libelle: str, detail: str = "") -> None:
-    print(f"  [{'OK' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    print(f"  [{'OK' if condition else 'ÉCHEC'}] {libelle}" + (f" - {detail}" if detail and not condition else ""))
     if not condition:
         echecs.append(libelle)
 

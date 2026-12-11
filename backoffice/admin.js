@@ -25,7 +25,7 @@ function formatHash(hash) {
 }
 
 function formatDateTime(value) {
-  if (!value) return "—";
+  if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat("fr-FR", {
@@ -171,7 +171,7 @@ function renderStatsAndCharts() {
     : null;
 
   document.getElementById("kpi-success-rate").textContent =
-    successRate === null ? "—" : `${successRate} %`;
+    successRate === null ? "-" : `${successRate} %`;
   document.getElementById("kpi-success-bar").style.width = `${successRate || 0}%`;
   document.getElementById("kpi-auth-summary").textContent =
     totalAudits > 0
@@ -182,7 +182,7 @@ function renderStatsAndCharts() {
   const onlineNodes = state.nodes.filter((n) => n.online);
   const avgLatency = onlineNodes.length > 0
     ? `${Math.round(onlineNodes.reduce((sum, n) => sum + n.latencyMs, 0) / onlineNodes.length)} ms`
-    : "—";
+    : "-";
 
   document.getElementById("kpi-avg-latency").textContent = avgLatency;
   document.getElementById("kpi-nodes-badge").textContent =
@@ -291,7 +291,7 @@ function renderStatsAndCharts() {
             <span class="node-dot ${node.online ? "" : "node-dot--offline"}" title="${node.online ? "En ligne" : "Hors ligne"}"></span>
           </div>
           <span class="node-mini-card__stat">${share} %</span>
-          <small>${node.handledCount} votes · ${node.latencyMs === null ? "—" : `${node.latencyMs} ms`}</small>
+          <small>${node.handledCount} votes · ${node.latencyMs === null ? "-" : `${node.latencyMs} ms`}</small>
         </div>
       `;
     })
@@ -372,7 +372,7 @@ function renderAll() {
             <td class="user-cell">${escapeHtml(user.user_id)}</td>
             <td>
               <span class="hash-cell">
-                <code title="${escapeHtml(user.commitment || "")}">${escapeHtml(formatHash(user.commitment) || "—")}</code>
+                <code title="${escapeHtml(user.commitment || "")}">${escapeHtml(formatHash(user.commitment) || "-")}</code>
                 ${user.commitment ? `<button type="button" class="copy-mini" data-copy-hash="${escapeHtml(user.commitment)}">Copier</button>` : ""}
               </span>
             </td>
@@ -407,7 +407,7 @@ function renderAll() {
         <tr>
           <td class="user-cell">${escapeHtml(node.name)}</td>
           <td><code>${escapeHtml(node.address)}</code></td>
-          <td>${node.latencyMs === null ? "—" : `${node.latencyMs} ms`}</td>
+          <td>${node.latencyMs === null ? "-" : `${node.latencyMs} ms`}</td>
           <td>${node.handledCount} votes</td>
           <td>
             <span class="badge ${node.online ? "badge--success" : "badge--danger"}">

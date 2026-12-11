@@ -36,7 +36,7 @@ Tous les refus de `/authenticate` sont renvoyés en HTTP 200 avec `authenticated
 ```mermaid
 flowchart TD
     %% ---------- Phase 1 : défi ----------
-    subgraph P1["1 · Demande du défi — GET /api/nonce/{user_id}?service=…"]
+    subgraph P1["1 · Demande du défi - GET /api/nonce/{user_id}?service=…"]
         N0([Client : site FaceIN ou popup site client]) --> N1{"user_id et service<br/>au bon format ?"}
         N1 -- non --> X422[["422"]]
         N1 -- oui --> N1b{"Site partenaire déclaré et actif ?<br/>(absent = espace FaceIN)"}
@@ -61,7 +61,7 @@ flowchart TD
     C4 --> A0
 
     %% ---------- Phase 3 : API ----------
-    subgraph P3["3 · API Gateway — POST /api/authenticate"]
+    subgraph P3["3 · API Gateway - POST /api/authenticate"]
         A0{"Pydantic : user_id, nonce hex,<br/>pi_a / pi_b / pi_c, signaux BN254,<br/>service_cible"} -- non --> Y422[["422"]]
         A0 -- oui --> A1{"Rate limit auth<br/>15 req / identifiant"}
         A1 -- dépassé --> Y429[["429"]]
@@ -148,13 +148,13 @@ flowchart TD
 | C7 | Faible | Quatre vérifications snarkjs par connexion | Recommandation |
 | C8 | Faible | Incohérences mineures (validateur nonce, docstrings, horodatage) | Docstrings corrigées |
 
-### C0 — Un coordinateur isolé décide seul (critique)
+### C0 - Un coordinateur isolé décide seul (critique)
 
 Le nœud coordinateur ne passe à `decider()` que les pairs **non hors ligne** (`registre.get_non_offline_peers()`, `nodes/node/main.py`). Or `decider()` ramenait le seuil au nombre de nœuds restants (`elif seuil > total_noeuds: seuil = total_noeuds`, `nodes/node/consensus/validation.py`). Si les deux pairs sont marqués hors ligne, la liste est vide, le seuil de 2 tombe à 1 et le coordinateur **accepte seul** la preuve. Le consensus 2/3 ne protège alors plus contre un nœud compromis ou désynchronisé (engagement révoqué non propagé, par exemple).
 
 **Correction** : le seuil reste la majorité des nœuds configurés. Avec trop peu de pairs joignables, la demande est refusée (tests `test_coordinateur_isole_ne_decide_jamais_seul` et `test_un_seul_pair_joignable_suffit_pour_la_majorite`).
 
-### C1 — Service cible jamais lié (élevée)
+### C1 - Service cible jamais lié (élevée)
 
 Sur `develop` :
 
@@ -173,19 +173,19 @@ Sur `develop` :
 - Popup `client_api` : lit `?service=`, affiche le site demandeur, transmet le service au nonce et à `/authenticate`, et n'envoie le jeton qu'aux origines déclarées par ce site (la liste fixe `ORIGINES_PARTENAIRES` est supprimée). Le jeton n'est plus écrit dans le journal, et l'ajout de passkey ou la suppression du compte ne sont proposés que dans l'espace FaceIN.
 - Site React (`ConnectionPage.tsx`) : plus de repli `postMessage` vers `"*"` quand l'origine du partenaire n'est pas une URL http(s).
 
-### C2 — Failover et nonce mono-nœud (moyenne)
+### C2 - Failover et nonce mono-nœud (moyenne)
 
 Le nonce n'existe que dans la mémoire du nœud qui l'a émis. Or `request_nonce_from_node` et `verify_on_nodes` parcourent chacun la liste `node-a → b → c` de leur côté. Si `node-a` est injoignable au moment du nonce (émis par `node-b`) puis de nouveau joignable au moment de la preuve, `node-a` répond « nonce invalide ou expiré ». Cette réponse était traitée comme une décision définitive : la connexion échouait alors que `node-b` détenait le nonce.
 
 **Correction** : ce refus précède tout consensus. L'API essaie donc le nœud suivant (`RAISON_NONCE_INVALIDE`, partagée entre `nodes/node/network/server.py` et `api/services/grpc_bridge.py`). Aucun rejeu n'est possible, puisque chaque nœud retire le nonce dès sa présentation. Un refus de consensus reste définitif (test `test_refus_de_consensus_reste_definitif`).
 
-### C3 — Délai de 3 s sur `VerifierPreuve` (moyenne)
+### C3 - Délai de 3 s sur `VerifierPreuve` (moyenne)
 
 Le coordinateur exécute d'abord sa propre vérification snarkjs (`validation.py:570`), **puis** attend les votes des pairs pendant au plus 1,5 s (`nodes/shared/config/noeuds.yaml`). Un appel snarkjs CLI prend souvent près d'une seconde (démarrage de Node.js compris). Avec 3 s côté API (`grpc_bridge.py:65`), un dépassement est plausible. Il est coûteux : le coordinateur a déjà consommé le nonce, donc l'utilisateur doit tout recommencer.
 
 **Correction** : délai propre à `VerifierPreuve`, `GRPC_VERIFY_TIMEOUT_SECONDS` (6 s par défaut). Les autres appels gardent 3 s. **Valeur non mesurée** : à ajuster après un relevé des temps réels en Docker.
 
-### C4 — Les pairs ne vérifient pas la fraîcheur (moyenne, non corrigé)
+### C4 - Les pairs ne vérifient pas la fraîcheur (moyenne, non corrigé)
 
 Seul le coordinateur connaît le nonce. Un pair qui reçoit `DemanderVote` vérifie la preuve et sa liaison au nonce indiqué, mais pas que ce nonce a été émis, qu'il est récent ou qu'il n'a pas déjà servi. Le champ `timestamp` n'est pas contrôlé (et son unité diffère : secondes dans `grpc_bridge.py:192`, millisecondes dans l'ancien `client_verification.py`, retiré depuis).
 
@@ -193,7 +193,7 @@ Conséquence : un coordinateur compromis peut rejouer une ancienne preuve et obt
 
 **Recommandation** : nonce signé par le nœud émetteur (HMAC avec une clé commune aux nœuds, ou signature Ed25519) contenant utilisateur, service et expiration, vérifiable par chaque pair. À défaut, répliquer le nonce sur les trois nœuds.
 
-### C5 — Le site client ne peut pas valider le jeton (moyenne, corrigé)
+### C5 - Le site client ne peut pas valider le jeton (moyenne, corrigé)
 
 Le jeton est signé en HS256 (`api/services/jwt_manager.py:37`) : seul le détenteur du secret peut le vérifier, et aucun endpoint d'introspection n'est exposé. Un site partenaire reçoit le jeton par `postMessage` sans moyen de contrôler sa signature, son audience ou sa révocation ; `partner-demo` ne fait d'ailleurs aucun appel. Par ailleurs, `ORIGINES_PARTENAIRES` vaut `http://localhost:8000`, qui est l'origine de l'API elle-même (`client_api/js/config.js:26`).
 
@@ -205,15 +205,15 @@ Le jeton est signé en HS256 (`api/services/jwt_manager.py:37`) : seul le déten
 
 Dans la démo, la vérification part du navigateur parce que la page est servie par l'API elle-même. Un vrai partenaire doit l'appeler depuis son serveur. Une signature asymétrique (RS256/EdDSA, clé publique publiée) permettrait plus tard aux sites de vérifier le jeton sans appeler FaceIN.
 
-### C6 — Rapport de défis déclaratif (moyenne, connu)
+### C6 - Rapport de défis déclaratif (moyenne, connu)
 
 Le HMAC garantit que le rapport correspond bien à la session, mais c'est le navigateur qui déclare les défis exécutés. Un client modifié peut produire un rapport conforme sans les avoir réalisés. Le code le documente (`api/routes/authenticate.py:15`). La vraie barrière reste la preuve ZKP, qui exige un descripteur proche de la référence.
 
-### C7 — Quatre exécutions de snarkjs par connexion (faible)
+### C7 - Quatre exécutions de snarkjs par connexion (faible)
 
 Une connexion lance la même vérification Groth16 quatre fois : pré-filtre API, coordinateur, deux pairs. Le pré-filtre API évite un appel réseau pour une preuve invalide, mais coûte environ une seconde à chaque connexion valide. Pistes : vérification en mémoire (bibliothèque plutôt que CLI), ou vote local du coordinateur lancé en parallèle des pairs.
 
-### C8 — Incohérences mineures (faible)
+### C8 - Incohérences mineures (faible)
 
 - Le validateur Pydantic acceptait un nonce de 32 à 64 caractères hexadécimaux, alors que la route exige exactement 64. Sans effet sur la sécurité (refus à l'étape suivante), mais trompeur : **corrigé**, le modèle exige désormais 64 caractères (réponse 422) et la route garde son propre contrôle.
 - Les docstrings de `nonces.py` et `server.py` affirmaient qu'un nonce invalide « n'est PAS supprimé », alors que le code le retire : **corrigé** pour décrire le comportement réel.

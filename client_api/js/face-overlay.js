@@ -1,5 +1,5 @@
 /**
- * FaceIn — Maillage facial 3D léger (points et traits)
+ * FaceIn - Maillage facial 3D léger (points et traits)
  *
  * Dessine les 468 repères MediaPipe sur un canvas superposé à la vidéo, pendant
  * le test de vie. Le rendu est volontairement discret : quelques dizaines de

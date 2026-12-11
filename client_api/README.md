@@ -1,4 +1,4 @@
-# FaceIN — Pop-up d'inscription et de connexion (`client_api/`)
+# FaceIN - Pop-up d'inscription et de connexion (`client_api/`)
 
 Ce module est la **fenêtre FaceIN** qu'ouvre un site partenaire ayant intégré l'API FaceIN, lorsqu'un
 utilisateur veut s'inscrire ou se connecter sur ce site. Elle réalise la capture biométrique, la preuve
@@ -240,7 +240,7 @@ python3 serve.py 3000
 `serve.py` ajoute `Cache-Control: no-cache, must-revalidate`. C'est important avec
 Safari : `python -m http.server` n'envoie aucun en-tête de cache et le navigateur
 peut continuer à exécuter une ancienne version de `face-capture.js` après une mise
-à jour — l'ancien message d'erreur caméra réapparaît alors, sans bouton de relance.
+à jour - l'ancien message d'erreur caméra réapparaît alors, sans bouton de relance.
 
 Si vous utilisez Docker Compose, le service `client_api` lance déjà `serve.py`.
 Après une modification de `docker-compose.yml`, recréez le conteneur :
