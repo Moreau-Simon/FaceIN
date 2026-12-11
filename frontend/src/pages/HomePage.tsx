@@ -1,5 +1,4 @@
 import { pageFiles, pageUrl } from "../app/navigation";
-import { AsciiRibbonBackdrop, HeroRibbonFallback } from "../components/visuals/ascii/AsciiRibbons";
 import { RevocationPropagation } from "../components/home/RevocationPropagation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { WidgetCard } from "../components/home/WidgetCard";
@@ -51,9 +50,7 @@ const benefits = [
 export function HomePage() {
   return (
     <div className="home-page">
-      <AsciiRibbonBackdrop />
       <section className="home-hero grid-lines">
-        <HeroRibbonFallback />
         <div className="container home-hero__inner">
           <Reveal className="home-hero__copy">
             <h1>
@@ -115,8 +112,9 @@ export function HomePage() {
           <div className="revocation-block">
             <div className="revocation-block__copy">
               <p className="lead-label">Appareil perdu : que se passe-t-il ?</p>
-              <h3>Votre compte est désactivé sur tous les serveurs avant toute nouvelle connexion.</h3>
-              <p>Dès que la majorité des serveurs a confirmé la désactivation, plus personne ne peut se connecter avec l’ancien appareil. Si cette majorité n’est pas atteinte, rien n’est perdu et vous pouvez réessayer.</p>
+              <h3>Vous signalez la perte, votre compte est bloqué sur tous les serveurs.</h3>
+              <p>FaceIN ne peut pas deviner qu’un appareil a été perdu ou volé : c’est vous qui le signalez. Depuis un onglet où vous êtes encore connecté, supprimez votre compte dans Mon espace ; sinon, <a className="text-link" href={pageUrl(pageFiles.contact)}>écrivez-nous</a> et l’équipe bloque le compte après vérification.</p>
+              <p>Dès que la majorité des serveurs est informée, plus personne ne peut se connecter à votre compte avec l’ancien appareil.</p>
             </div>
             <RevocationPropagation />
           </div>

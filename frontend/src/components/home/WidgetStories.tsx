@@ -29,9 +29,9 @@ const stories = {
     label: "Trois façons de se connecter, comparées",
     render: (step) => <StorageVisual step={step} />,
     steps: [
-      { title: "Mot de passe", range: [0, 0], detail: "Le site garde une version hashée du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par la connexion sécurisée. En cas de fuite, il peut être deviné, mais il suffit de le changer." },
-      { title: "Biométrie classique", range: [1, 1], detail: "Le site garde un modèle de votre visage et reçoit une photo à chaque connexion pour la comparer lui-même. En cas de fuite, rien ne se répare : un visage ne se change pas, et ce modèle peut resservir ailleurs." },
-      { title: "FaceIN", range: [2, 2], detail: "Le visage est vérifié sur l’appareil. Le serveur ne garde qu’un code de contrôle, impossible à retransformer en visage, et ne reçoit qu’une preuve, sans aucune image. En cas de fuite, ce code se désactive et l’appareil en crée un nouveau." },
+      { title: "Mot de passe", range: [0, 0], detail: "Ce n’est pas FaceIN : c’est la connexion classique de la plupart des sites. Le site garde une version hashée du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par la connexion sécurisée. En cas de fuite, il peut être deviné, mais il suffit d’en changer." },
+      { title: "Biométrie classique", range: [1, 1], detail: "Ce n’est pas FaceIN non plus : c’est ce que font d’autres services de reconnaissance faciale. Leur serveur garde un modèle de votre visage et reçoit une photo à chaque connexion pour la comparer lui-même. En cas de fuite, rien ne se répare : un visage ne se change pas, et ce modèle peut resservir ailleurs." },
+      { title: "FaceIN", range: [2, 2], detail: "Avec FaceIN, le visage est vérifié sur votre appareil. Nos serveurs ne gardent qu’un code de contrôle, impossible à retransformer en visage, et ne reçoit qu’une preuve, sans aucune image. En cas de fuite, ce code se désactive et l’appareil en crée un nouveau." },
     ],
   },
   proof: {
@@ -93,7 +93,7 @@ function StoryStage({ story, step, className }: { story: Story; step: number; cl
 export function WidgetStory({ name, stageClassName }: { name: StoryName; stageClassName: string }) {
   const story: Story = stories[name];
   return (
-    <StepPlayer steps={story.steps} label={story.label} interval={3400}>
+    <StepPlayer steps={story.steps} label={story.label} interval={6000}>
       {(step) => <StoryStage story={story} step={step} className={stageClassName} />}
     </StepPlayer>
   );

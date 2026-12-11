@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { pageFiles, pageUrl } from "../../app/navigation";
-import { AsciiRibbonArt } from "../../components/visuals/ascii/AsciiRibbons";
+import { RibbonArtwork } from "../../components/visuals/Artwork";
 import { recordConnection } from "../../lib/facein/connections";
 import { mountFaceinClient, showClientTab } from "../../lib/facein/embed";
 import { createSession, getSession } from "../../lib/facein/session";
@@ -100,7 +100,7 @@ export function ConnectionPage() {
 
   return (
     <div className="auth-page connection-page">
-      <AsciiRibbonArt className="auth-page__ribbons" />
+      <RibbonArtwork className="auth-page__ribbons" decorative />
       <div className="connection-page__inner">
         {user && (
           <p className="connection-page__session" role="status">

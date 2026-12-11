@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 
 /* En développement, /api et /popup sont relayés vers la pile Docker (NGINX en HTTPS sur localhost,
@@ -10,6 +10,32 @@ import { defineConfig, type Plugin } from "vite";
 const apiProxyTarget = process.env.FACEIN_API_PROXY || "https://localhost";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
+
+/**
+ * Morceaux communs des pages (dossier src/inc) : chaque entrée HTML contient
+ * `<!-- inc:head (src/inc/head.html) -->`, remplacé par le <head> commun en dev comme au build.
+ */
+function htmlIncludes(): Plugin {
+  const head = resolve(root, "src/inc/head.html");
+  return {
+    name: "facein-html-includes",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const marker = "<!-- inc:head (src/inc/head.html) -->";
+        if (!html.includes(marker)) throw new Error("Entrée HTML sans <!-- inc:head --> : le <head> commun manquerait.");
+        return html.replace(marker, readFileSync(head, "utf8").trim());
+      },
+    },
+    configureServer(server) {
+      // Modifier head.html recharge toutes les pages.
+      server.watcher.add(head);
+      server.watcher.on("change", (file) => {
+        if (resolve(file) === head) server.ws.send({ type: "full-reload" });
+      });
+    },
+  };
+}
 
 /**
  * Adresses propres en développement : /offres sert offres.html, comme NGINX en production
@@ -33,7 +59,7 @@ function cleanUrls(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), cleanUrls()],
+  plugins: [react(), htmlIncludes(), cleanUrls()],
   server: {
     proxy: {
       "/api": { target: apiProxyTarget, changeOrigin: true, secure: false },

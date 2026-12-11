@@ -1,7 +1,8 @@
-import { footerGroups, pageFiles } from "../../app/navigation";
-import { BrandMark } from "../ui/BrandMark";
+import { footerGroups, pageFiles } from "../app/navigation";
+import { BrandMark } from "../components/ui/BrandMark";
 
-export function SiteFooter() {
+/** Pied de page commun à toutes les pages (gabarit `Layout`), connexion comprise. */
+export function Footer() {
   return (
     <footer className="site-footer">
       <div className="site-footer__main container">

@@ -23,7 +23,7 @@ export function RevocationPropagation() {
     <figure className="revocation" ref={ref}>
       <svg className="revocation__svg" viewBox="0 0 720 240" role="img" aria-labelledby="revocation-title revocation-desc">
         <title id="revocation-title">Désactivation d’un appareil perdu sur les serveurs</title>
-        <desc id="revocation-desc">Un appareil perdu est désactivé ; l’information part vers les serveurs A et B, le serveur C, en retard, la reçoit à sa prochaine mise à jour. L’accord de deux serveurs sur trois suffit à valider la désactivation.</desc>
+        <desc id="revocation-desc">Vous signalez la perte de votre appareil ; l’information part vers les serveurs A et B, qui bloquent le compte. Le serveur C, en retard, le bloque à sa prochaine mise à jour. Deux serveurs sur trois suffisent pour que plus personne ne puisse se connecter avec l’ancien appareil.</desc>
 
         {/* Appareil perdu */}
         <g className={`revocation__device${revoked ? " is-revoked" : ""}`}>
@@ -40,8 +40,8 @@ export function RevocationPropagation() {
         <path d="M110 124H250" className={`revocation__wire${sent ? " is-on" : ""}`} />
         <g className={`revocation__hub${sent ? " is-on" : ""}`}>
           <rect x="258" y="92" width="150" height="64" rx="14" />
-          <text x="333" y="120" textAnchor="middle" className="revocation__hub-title">Désactivation</text>
-          <text x="333" y="140" textAnchor="middle" className="revocation__hub-sub">{sent ? "Demande envoyée" : "En attente"}</text>
+          <text x="333" y="120" textAnchor="middle" className="revocation__hub-title">Signalement</text>
+          <text x="333" y="140" textAnchor="middle" className="revocation__hub-sub">{sent ? "Perte signalée" : "En attente"}</text>
         </g>
         {revoked && !sent && !reduce && (
           <motion.circle r="5" cy="124" className="revocation__packet" initial={{ cx: 110 }} animate={{ cx: 250 }} transition={{ duration: 1.1, ease: "easeInOut" }} />
@@ -73,9 +73,9 @@ export function RevocationPropagation() {
         ))}
       </ul>
       <figcaption className="revocation__legend">
-        <span><i className="dot dot--ok" /> Désactivation confirmée par un serveur</span>
-        <span><i className="dot dot--warn" /> Serveur en retard : mis à jour ensuite</span>
-        <span><i className="dot dot--muted" /> Validée dès 2 serveurs sur 3</span>
+        <span><i className="dot dot--ok" /> Serveur informé : il refuse désormais l’ancien appareil</span>
+        <span><i className="dot dot--warn" /> Serveur en retard : il sera informé un peu plus tard</span>
+        <span className="revocation__rule">Dès que 2 serveurs sur 3 sont informés, l’ancien appareil ne peut plus se connecter.</span>
       </figcaption>
     </figure>
   );

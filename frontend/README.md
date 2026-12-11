@@ -52,8 +52,8 @@ La caméra exige HTTPS ou `localhost`. Le guide d’intégration présente des e
 ```text
 src/
 ├── app/                  # composition, table des routes, URLs et navigation
+├── inc/                  # morceaux communs à toutes les pages : head.html, Header, Footer, Layout
 ├── components/
-│   ├── layout/           # SiteShell, SiteHeader, SiteFooter
 │   ├── ui/               # composants réutilisables (BrandMark, Reveal, …)
 │   └── visuals/          # illustrations SVG et aperçu interactif
 ├── features/
@@ -63,7 +63,7 @@ src/
 └── main.tsx              # point d’entrée React
 ```
 
-Les pages publiques, les nouvelles pages du pied de page, l’en-tête et le pied de page reprennent le visuel cloud. Les textes conservent les informations locales utiles et signalent les fonctionnalités encore à valider. La feuille `styles/site.css` à la racine porte ce design system. Le modèle multipage est conservé : les dix entrées HTML sont compilées dans `dist/`. Les URLs internes et les libellés de navigation sont centralisés dans `src/app/navigation.ts`; la table des pages (titre + composant) dans `src/app/routes.ts`.
+Toutes les pages partagent les mêmes morceaux, rangés dans `src/inc/` : le `<head>` commun (`head.html`, inséré dans chaque entrée HTML par le plugin `htmlIncludes` de `vite.config.ts` à la place de `<!-- inc:head (src/inc/head.html) -->`), l’en-tête (`Header.tsx`), le pied de page (`Footer.tsx`) et le gabarit qui les assemble (`Layout.tsx`). Chaque entrée HTML ne garde que son titre et sa description. La feuille `styles/site.css` porte le design system. Le modèle multipage est conservé : les treize entrées HTML sont compilées dans `dist/`. Les URLs internes et les libellés de navigation sont centralisés dans `src/app/navigation.ts`; la table des pages (titre + composant) dans `src/app/routes.ts`.
 
 ## Environnement OpenCode — Frontend Premium
 

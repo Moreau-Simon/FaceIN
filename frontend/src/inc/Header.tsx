@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { getCurrentRoute } from "../../app/routes";
-import { mainNavigation, pageFiles } from "../../app/navigation";
-import { getSession } from "../../lib/facein/session";
-import { BrandMark } from "../ui/BrandMark";
+import { getCurrentRoute } from "../app/routes";
+import { mainNavigation, pageFiles } from "../app/navigation";
+import { getSession } from "../lib/facein/session";
+import { BrandMark } from "../components/ui/BrandMark";
 
 /** Session lue au chargement : chaque page du site est une entrée HTML distincte. */
 function readSignedIn(): boolean {
@@ -13,7 +13,8 @@ function readSignedIn(): boolean {
   }
 }
 
-export function SiteHeader() {
+/** En-tête commun à toutes les pages (gabarit `Layout`). */
+export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const currentPage = getCurrentRoute().fileName;
@@ -65,22 +66,16 @@ export function SiteHeader() {
                 <a
                   key={item.label}
                   href={item.href}
+                  className={item.highlight ? "site-nav__highlight" : undefined}
                   aria-current={item.href === currentPage ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                 >
+                  {item.highlight && <span className="site-nav__dot" aria-hidden="true" />}
                   {item.label}
                 </a>
               ))}
             </div>
             <div className="site-nav__actions">
-              <a
-                className="button button-outline button-small"
-                href={pageFiles.demo}
-                aria-current={currentPage === pageFiles.demo ? "page" : undefined}
-                onClick={() => setMenuOpen(false)}
-              >
-                Voir la démo
-              </a>
               <a
                 className="button button-primary button-small"
                 href={signedIn ? pageFiles.espace : pageFiles.connection}
