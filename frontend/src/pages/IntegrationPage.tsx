@@ -195,8 +195,7 @@ export function IntegrationPage() {
       <section className="page-hero page-hero--single grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label">Guide d’intégration</p>
-            <h1>Intégrer FaceIN <span>en trois étapes</span></h1>
+                        <h1>Intégrer FaceIN <span>en trois étapes</span></h1>
             <p className="note">Le site partenaire redirige le visiteur vers FaceIN, récupère un jeton JWT à son retour, puis le vérifie côté serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
             <div className="requirements" id="requirements">
               <span><i>✓</i> Un identifiant de service fourni par FaceIN</span>
@@ -221,8 +220,7 @@ export function IntegrationPage() {
           </aside>
           <div className="docs-content">
             <div id="overview" className="docs-intro">
-              <p className="lead-label">Vue d’ensemble</p>
-              <h2>Le principe</h2>
+              <h2>Vue d’ensemble : le principe</h2>
               <p><strong>Frontend partenaire</strong> : redirige vers FaceIN et reçoit au retour <code>{"#facein_token=…&user_id=…&service=…&etat=…"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
             </div>
             {filteredSteps.length === 0 ? (
@@ -234,8 +232,7 @@ export function IntegrationPage() {
               </Reveal>
             ))}
             <Reveal className="docs-next-step" id="resources">
-              <span className="lead-label">Aller plus loin</span>
-              <h2>Voir l’espace partenaire</h2>
+                            <h2>Voir l’espace partenaire</h2>
               <p>Découvrez en démonstration le tableau de bord d’un service partenaire et la configuration de son bouton FaceIN.</p>
               <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Voir l’espace partenaire <span className="button-arrow" aria-hidden="true" /></a>
             </Reveal>

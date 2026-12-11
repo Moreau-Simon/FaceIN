@@ -104,8 +104,7 @@ export function ExperienceWidget() {
           </button>
           <header className="experience-modal__intro">
             <div className="experience-modal__copy">
-              <p className="experience-modal__eyebrow">FACEIN · IDENTITÉ NUMÉRIQUE</p>
-              <h2 id="experience-modal-title">Une preuve plutôt<br />qu’une image.</h2>
+                            <h2 id="experience-modal-title">Une preuve plutôt<br />qu’une image.</h2>
               <p>Le parcours que FaceIN cherche à construire, sans faire de la biométrie brute le mécanisme central.</p>
               <div className="experience-modal__actions">
                 <a className="button button-primary" href={pageFiles.connection}>Voir le parcours de démonstration <span aria-hidden="true">↗</span></a>

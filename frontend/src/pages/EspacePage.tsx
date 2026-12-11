@@ -203,8 +203,7 @@ export function EspacePage() {
       <section className="espace-hero">
         <div className="container espace-hero__inner">
           <div>
-            <p className="lead-label">Espace client</p>
-            <h1>Bonjour, {session.userId}.</h1>
+                        <h1>Bonjour, {session.userId}.</h1>
             <p className="espace-hero__lead">Retrouvez ici les sites partenaires auxquels votre identité FaceIN est connectée.</p>
           </div>
           <div className="session-card">

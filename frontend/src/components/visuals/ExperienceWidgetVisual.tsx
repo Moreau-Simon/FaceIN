@@ -54,8 +54,7 @@ function CheckoutPreview({
         <span className="experience-checkout__secure"><span aria-hidden="true">⌑</span> Aperçu</span>
       </div>
       <div className="experience-checkout__body">
-        <p className="experience-checkout__eyebrow">ABONNEMENT PARTENAIRE</p>
-        <h3>Choisissez votre formule</h3>
+                <h3>Choisissez votre formule</h3>
         <p className="experience-checkout__description">Un aperçu du parcours et des offres envisagés.</p>
         <PlanSelector selectedPlan={selectedPlan} onSelect={onSelect} />
         <div className="experience-checkout__summary">

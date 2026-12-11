@@ -68,7 +68,7 @@ export function CommentCaMarchePage() {
       <SectionNav items={sections} label="Sections de la page Fonctionnement" />
 
       <section className="container section-padding" id="etapes">
-        <SectionHeading eyebrow="Cinq étapes" title="De la création du compte à la connexion." align="center" />
+        <SectionHeading title="Cinq étapes, de la création du compte à la connexion." align="center" />
         <HowStory steps={steps} />
       </section>
 
@@ -86,7 +86,7 @@ export function CommentCaMarchePage() {
       </section>
 
       <section className="container section-padding" id="architecture">
-        <SectionHeading eyebrow="Qui fait quoi" title="Les acteurs d’une connexion." align="center" />
+        <SectionHeading title="Les acteurs d’une connexion." align="center" />
         <div className="actor-grid">
           <Reveal className="actor-card actor-card--browser">
             <span className="actor-icon" aria-hidden="true"><FlowIcon name="device" /></span>
@@ -112,14 +112,14 @@ export function CommentCaMarchePage() {
       </section>
 
       <section className="container section-padding" id="privacy">
-        <SectionHeading eyebrow="Vos données" title="Ce qui reste chez vous, et ce qui est échangé." align="center" />
+        <SectionHeading title="Ce qui reste chez vous, et ce qui est échangé." align="center" />
         <div className="privacy-columns">
           <article className="privacy-column privacy-column--local">
-            <p className="eyebrow">Reste sur votre appareil</p>
+            <h3>Reste sur votre appareil</h3>
             <ul><li>L’image de la caméra</li><li>Ce qui sert à reconnaître votre visage, sous clé</li><li>Le déverrouillage de l’appareil qui le protège</li></ul>
           </article>
           <article className="privacy-column privacy-column--sent">
-            <p className="eyebrow">Échangé avec FaceIN</p>
+            <h3>Échangé avec FaceIN</h3>
             <ul><li>La preuve que c’est bien vous</li><li>Le site qui demande la connexion</li><li>Quelques informations utiles à la sécurité, gardées pour une durée limitée</li></ul>
           </article>
         </div>
@@ -129,8 +129,7 @@ export function CommentCaMarchePage() {
       <section className="renewal-section" id="revocation">
         <div className="container renewal-section__inner">
           <div>
-            <p className="lead-label">Appareil perdu</p>
-            <h2>Votre compte est désactivé partout.</h2>
+            <h2>Appareil perdu : votre compte est désactivé partout.</h2>
             <p>Après la perte d’un appareil, la désactivation est envoyée à tous les nœuds et n’est validée qu’une fois confirmée par la majorité. Un nœud absent la reçoit dès son retour.</p>
           </div>
           <div className="renewal-timelines"><div><strong>2 sur 3</strong><span>nœuds pour valider la désactivation</span></div><div><strong>Auto</strong><span>mise à jour des nœuds en retard</span></div></div>
@@ -138,7 +137,7 @@ export function CommentCaMarchePage() {
       </section>
 
       <section className="container section-padding" id="questions">
-        <SectionHeading eyebrow="Questions fréquentes" title="Vos questions, nos réponses." align="center" />
+        <SectionHeading title="Questions fréquentes." align="center" />
         <div className="faq-list">
           {questions.map(({ question, answer }) => (
             <details key={question}>

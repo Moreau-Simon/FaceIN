@@ -97,17 +97,25 @@ class FaceOverlay {
     // Épaisseur proportionnelle à la résolution : la vidéo est souvent
     // analysée en 640×480 mais affichée dans un cercle de ~300 px.
     const echelle = Math.max(0.8, Math.min(2.4, largeur / 640));
-    const epaisseur = 1.35 * echelle;
+    const epaisseur = 0.9 * echelle;
     const px = (point) => point.x * largeur;
     const py = (point) => point.y * hauteur;
 
-    // Halo très léger : deux traits, le large reste presque transparent.
-    const styles = getComputedStyle(document.documentElement);
-    for (const [couleur, facteur] of [
-      [styles.getPropertyValue("--mesh-line-a07").trim(), 3.2],
-      [styles.getPropertyValue("--mesh-line-a30").trim(), 1],
+    // Couleurs lues sur le canvas lui-même : intégrée au site (/connexion), la feuille du client
+    // déclare ses variables sur le conteneur de la carte et non sur <html>. Lues sur <html>, elles
+    // étaient vides et le canvas gardait son noir par défaut. Repli explicite si une variable manque.
+    const styles = getComputedStyle(canvas);
+    const couleur = (nom, repli) => styles.getPropertyValue(nom).trim() || repli;
+    const ligneHalo = couleur("--mesh-line-a07", "rgb(83 58 253 / 7%)");
+    const ligne = couleur("--mesh-line-a30", "rgb(83 58 253 / 30%)");
+    const pointCouleur = couleur("--mesh-point-a55", "rgb(122 92 255 / 55%)");
+
+    // Halo très léger : deux traits fins, le large reste presque transparent.
+    for (const [couleurTrait, facteur] of [
+      [ligneHalo, 2.4],
+      [ligne, 1],
     ]) {
-      ctx.strokeStyle = couleur;
+      ctx.strokeStyle = couleurTrait;
       ctx.lineWidth = epaisseur * facteur;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -130,9 +138,9 @@ class FaceOverlay {
       const point = landmarks[i];
       if (!point) continue;
       const profondeur = Math.max(-0.05, Math.min(0.05, point.z || 0));
-      const rayon = 1.7 * echelle * (1 - profondeur * 5);
+      const rayon = 1.3 * echelle * (1 - profondeur * 5);
       ctx.beginPath();
-      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--mesh-point-a55").trim();
+      ctx.fillStyle = pointCouleur;
       ctx.arc(px(point), py(point), Math.max(0.7, rayon), 0, Math.PI * 2);
       ctx.fill();
     }

@@ -3,19 +3,17 @@ import { contactEmail } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
 
 type InformationPageProps = {
-  eyebrow: string;
   title: string;
   description: string;
   children: ReactNode;
 };
 
-function InformationPage({ eyebrow, title, description, children }: InformationPageProps) {
+function InformationPage({ title, description, children }: InformationPageProps) {
   return (
     <div className="footer-content-page">
       <section className="page-hero page-hero--single grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label">{eyebrow}</p>
             <h1>{title}</h1>
             <p className="note">{description}</p>
           </div>
@@ -234,7 +232,7 @@ export function TermsPage() {
     <InformationPage
       eyebrow="Conditions de vente"
       title="Conditions générales de vente."
-      description="Bienvenue sur FaceIN."
+      description="Les conditions d’utilisation du compte FaceIN et de souscription aux offres."
     >
       <InformationSection>
         <p>Les présentes conditions générales de vente ont pour objectif de définir les modalités d’accès aux services FaceIN, les conditions applicables aux offres proposées ainsi que les engagements respectifs de l’équipe FaceIN et de ses utilisateurs.</p>
@@ -323,9 +321,8 @@ export function TermsPage() {
 export function LegalNoticePage() {
   return (
     <InformationPage
-      eyebrow="Informations réglementaires"
       title="Mentions légales."
-      description="Bienvenue sur le site FaceIN."
+      description="Retrouvez ici les informations légales relatives à l’édition, à l’hébergement et à l’utilisation du site FaceIN."
     >
       <InformationSection>
         <p>Conformément aux dispositions applicables à la publication de services en ligne, cette page présente les informations relatives à l’éditeur du site, à son hébergement, à la propriété intellectuelle et à la gestion des données personnelles.</p>

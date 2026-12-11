@@ -105,7 +105,7 @@ export function ConnectionPage() {
         {user && (
           <p className="connection-page__session" role="status">
             Vous êtes connecté en tant que <b>{user}</b>.{" "}
-            <a className="text-link" href={pageUrl(pageFiles.espace)}>Accéder à Mon espace ›</a>
+            <a className="text-link" href={pageUrl(pageFiles.espace)}>Accéder à Mon espace</a>
           </p>
         )}
         {client.kind === "loading" && <p className="connection-page__loading" role="status">Chargement de FaceIN…</p>}
@@ -116,7 +116,7 @@ export function ConnectionPage() {
           </div>
         )}
         <div ref={containerRef} className={SCOPE_CLASS} />
-        <p className="connection-page__back"><a className="text-link" href={pageUrl(pageFiles.home)}>‹ Retour à l’accueil</a></p>
+        <p className="connection-page__back"><a className="text-link" href={pageUrl(pageFiles.home)}>Retour à l’accueil</a></p>
       </div>
     </div>
   );

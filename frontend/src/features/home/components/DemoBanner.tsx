@@ -20,8 +20,7 @@ export function DemoBanner() {
     <section className="demo-banner" aria-labelledby="demo-banner-title">
       <RibbonArtwork className="demo-banner__art" decorative />
       <div className="demo-banner__copy">
-        <p className="eyebrow eyebrow--light">Démonstration</p>
-        <h2 id="demo-banner-title">Une connexion, étape par étape</h2>
+                <h2 id="demo-banner-title">Une connexion, étape par étape</h2>
         <p>Analyse du visage sur l’appareil, preuve que c’est bien vous, accord des vérificateurs et réponse : voyez ce qui se passe en coulisses à chaque connexion.</p>
         <div className="button-row demo-banner__actions">
           <a className="button button-light" href={pageFiles.howItWorks}>
