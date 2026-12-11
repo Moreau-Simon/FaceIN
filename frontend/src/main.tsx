@@ -5,6 +5,9 @@ import "@fontsource-variable/inter";
 import "../styles/site.css";
 import { App } from "./app/App";
 
+// Les états cachés au repos (menu mobile, diapositives, phases) ne s'appliquent que sous html.js : sans script, tout reste visible.
+document.documentElement.classList.add("js");
+
 const mountNode = document.getElementById("root");
 
 if (!mountNode) {

@@ -73,7 +73,7 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
       </div>
 
       <div className="verify-popover">
-        <div className="verify-popover__bar"><i /><i /><i /><span>verify.facein.fr</span></div>
+        <div className="verify-popover__bar"><span>verify.facein.fr</span></div>
         <strong>Vérification FaceIN</strong>
         <ul>
           {verificationRows.map((row, index) => (
@@ -203,7 +203,7 @@ const proofStages = [
  */
 export function ProofVisual({ step: controlled }: { step?: number }) {
   const { ref, step } = useLoopStep<HTMLDivElement>(3, 1300, 3400, controlled);
-  const dots = useMemo(() => Array.from({ length: 24 }, (_, i) => ({ x: 14 + (i % 6) * 14, y: 22 + Math.floor(i / 6) * 14, c: ["#7a5cff", "#ef6fb4", "#ff9a3d"][i % 3] })), []);
+  const dots = useMemo(() => Array.from({ length: 24 }, (_, i) => ({ x: 14 + (i % 6) * 14, y: 22 + Math.floor(i / 6) * 14, tone: i % 3 })), []);
 
   return (
     <div className="proof-visual" ref={ref}>
@@ -224,7 +224,7 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
           <motion.circle
             key={index}
             r="3.4"
-            fill={dot.c}
+            className={`proof-dot proof-dot--${dot.tone}`}
             initial={false}
             animate={step >= 1 ? { cx: 150, cy: 60, opacity: 0, r: 1 } : { cx: dot.x, cy: dot.y, opacity: 1, r: 3.4 }}
             transition={{ duration: 0.7, delay: step >= 1 ? index * 0.012 : index * 0.01, ease: [0.22, 1, 0.36, 1] }}

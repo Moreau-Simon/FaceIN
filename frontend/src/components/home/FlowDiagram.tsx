@@ -104,7 +104,6 @@ export function StepPlayer({ steps, children, interval = 6000, label, initialSte
       <div className="step-player__text">
         {steps.map((item, index) => (
           <div key={item.title} className={`step-player__slide${index === step ? " is-current" : ""}`} aria-hidden={index !== step}>
-            <p className="step-player__kicker">Étape {index + 1} sur {steps.length}</p>
             <h3 className="step-player__heading">{item.title}</h3>
             <p className="step-player__detail">{item.detail}</p>
           </div>
@@ -112,11 +111,12 @@ export function StepPlayer({ steps, children, interval = 6000, label, initialSte
       </div>
       <p className="sr-only" aria-live="polite">Étape {step + 1} sur {steps.length} : {steps[step].title}. {steps[step].detail}</p>
       <div className="step-player__controls">
-        <button type="button" className="step-player__btn" onClick={() => go(step - 1)} aria-label="Étape précédente">‹</button>
+        <button type="button" className="step-player__btn" onClick={() => go(step - 1)} aria-label="Étape précédente"><svg className="step-player__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" /></svg></button>
         <button type="button" className="step-player__btn step-player__btn--play" aria-controls={listId} aria-pressed={playing} onClick={() => setPlaying((value) => !value)}>
           {playing ? "Pause" : "Lecture"}
         </button>
-        <button type="button" className="step-player__btn" onClick={() => go(step + 1)} aria-label="Étape suivante">›</button>
+        <span className="step-player__count" aria-hidden="true">Étape {step + 1} sur {steps.length}</span>
+        <button type="button" className="step-player__btn" onClick={() => go(step + 1)} aria-label="Étape suivante"><svg className="step-player__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" /></svg></button>
       </div>
     </div>
   );

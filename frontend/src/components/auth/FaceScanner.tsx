@@ -115,7 +115,7 @@ export function FaceScanner({ videoRef, frameRef, state, progress, idleTitle, on
               key={`l${i}`}
               {...{ x1: tick.x1, y1: tick.y1, x2: tick.x2, y2: tick.y2 }}
               className="scanner__tick scanner__tick--lit"
-              style={{ stroke: success ? "#34F5B0" : tick.color, opacity: i < lit ? 1 : 0, transitionDelay: reduce ? "0ms" : `${(i % 20) * 18}ms` }}
+              style={{ stroke: success ? "var(--scan-success)" : tick.color, opacity: i < lit ? 1 : 0, transitionDelay: reduce ? "0ms" : `${(i % 20) * 18}ms` }}
             />
           ))}
         </svg>

@@ -3,19 +3,17 @@ import { contactEmail, teamName } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
 
 type InformationPageProps = {
-  eyebrow: string;
   title: string;
   description: string;
   children: ReactNode;
 };
 
-function InformationPage({ eyebrow, title, description, children }: InformationPageProps) {
+function InformationPage({ title, description, children }: InformationPageProps) {
   return (
     <div className="footer-content-page">
       <section className="page-hero page-hero--single grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label">{eyebrow}</p>
             <h1>{title}</h1>
             <p className="note">{description}</p>
           </div>
@@ -46,7 +44,6 @@ function InformationSection({ id, title, children }: InformationSectionProps) {
 export function AboutPage() {
   return (
     <InformationPage
-      eyebrow="Le projet"
       title="À propos de FaceIN."
       description="Une autre façon de se connecter en ligne : avec son visage, sans jamais l’envoyer."
     >
@@ -70,7 +67,6 @@ export function AboutPage() {
 export function PrivacyPage() {
   return (
     <InformationPage
-      eyebrow="Données personnelles"
       title="Confidentialité et données."
       description="Les données traitées par FaceIN, combien de temps elles sont gardées, et comment exercer vos droits."
     >
@@ -113,7 +109,6 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <InformationPage
-      eyebrow="Conditions de vente"
       title="Conditions générales."
       description="Les conditions d’utilisation du compte FaceIN et de souscription aux offres."
     >
@@ -132,13 +127,12 @@ export function TermsPage() {
 export function LegalNoticePage() {
   return (
     <InformationPage
-      eyebrow="Informations réglementaires"
       title="Mentions légales."
       description="FaceIN est un projet étudiant non commercial, réalisé dans le cadre d’une SAE de BUT Informatique."
     >
       <InformationSection title="Éditeur du site">
         <dl className="footer-content-page__details">
-          <dt>Projet</dt><dd>FaceIN — projet étudiant non commercial, SAE 5.</dd>
+          <dt>Projet</dt><dd>FaceIN, projet étudiant non commercial, SAE 5.</dd>
           <dt>Éditeur</dt><dd>{teamName}.</dd>
           <dt>Responsable de la publication</dt><dd>{teamName}.</dd>
           <dt>Contact</dt>

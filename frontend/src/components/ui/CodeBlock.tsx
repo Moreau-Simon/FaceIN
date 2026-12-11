@@ -18,7 +18,6 @@ export function CodeBlock({ label, code, className = "" }: CodeBlockProps) {
   return (
     <div className={`code-block ${className}`}>
       <div className="code-block__top">
-        <span className="code-block__dots" aria-hidden="true"><i /><i /><i /></span>
         <span>{label}</span>
         <button className={`copy-button${copied === "ok" ? " is-done" : ""}`} type="button" onClick={copyCode}>
           {copied === "ok" ? "Copié" : copied === "error" ? "Copie impossible" : "Copier"}
