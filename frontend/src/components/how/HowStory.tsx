@@ -40,9 +40,9 @@ const ACTORS: { id: ActorId; label: string; icon: FlowIconName; round?: boolean;
   { id: "device", label: "Votre appareil", icon: "device" },
   { id: "device2", label: "Autre appareil", icon: "device" },
   { id: "gateway", label: "Serveur FaceIN", icon: "data", noteAbove: true },
-  { id: "a", label: "Serveur A", icon: "node", round: true },
-  { id: "b", label: "Serveur B", icon: "node", round: true },
-  { id: "c", label: "Serveur C", icon: "node", round: true },
+  { id: "a", label: "Nœud A", icon: "node", round: true },
+  { id: "b", label: "Nœud B", icon: "node", round: true },
+  { id: "c", label: "Nœud C", icon: "node", round: true },
 ];
 const EDGES: [ActorId, ActorId][] = [["service", "gateway"], ["device", "gateway"], ["device2", "gateway"], ["gateway", "a"], ["gateway", "b"], ["gateway", "c"]];
 

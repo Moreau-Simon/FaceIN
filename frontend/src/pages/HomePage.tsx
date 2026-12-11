@@ -4,6 +4,7 @@ import { RevocationPropagation } from "../components/home/RevocationPropagation"
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { WidgetCard } from "../components/home/WidgetCard";
 import { LeakIntro } from "../components/home/LeakIntro";
+import { useAlignedBand } from "../components/home/useAlignedBand";
 import { IdentityVisual, NetworkVisual, PartnerLoginVisual, ProofVisual, StorageVisual } from "../components/home/Widgets";
 import { BrandMark } from "../components/ui/BrandMark";
 import { DemoBanner } from "../features/home/components/DemoBanner";
@@ -16,8 +17,8 @@ const compatibility = [
   "Windows Hello, Face ID",
   "Protection anti-photo",
   "Désactivation en cas de perte",
-  "Trois serveurs indépendants",
-  "Accord de 2 serveurs sur 3",
+  "Trois vérificateurs indépendants",
+  "Accord de 2 vérificateurs sur 3",
 ];
 
 function TrustTicker() {
@@ -46,11 +47,12 @@ const benefits = [
   },
   {
     title: "Appareil perdu : un accès coupé aussitôt",
-    detail: "Vous désactivez votre compte et les serveurs de vérification cessent de l’accepter. La désactivation n’est validée qu’une fois confirmée par la majorité d’entre eux : personne ne peut plus se connecter avec l’ancien appareil.",
+    detail: "Vous désactivez votre compte et les vérificateurs cessent de l’accepter. La désactivation n’est validée qu’une fois confirmée par la majorité d’entre eux : personne ne peut plus se connecter avec l’ancien appareil.",
   },
 ];
 
 export function HomePage() {
+  const bandGridRef = useAlignedBand<HTMLDivElement>();
   return (
     <div className="home-page">
       <section className="home-hero grid-lines">
@@ -58,11 +60,6 @@ export function HomePage() {
         <div className="container home-hero__inner">
           {/* Pas d'apparition en fondu : le texte du hero est visible dès le premier affichage, en même temps que la navigation. */}
           <div className="home-hero__copy">
-            <p className="hero-kpis">
-              <span>Projet étudiant <b>en développement</b></span>
-              <i aria-hidden="true" />
-              <span>Vérification de bout en bout <b>en ligne</b></span>
-            </p>
             <h1>
               Se connecter avec son visage, sans jamais l’envoyer.
             </h1>
@@ -71,7 +68,7 @@ export function HomePage() {
               <a className="button button-primary" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
               <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Comment c’est protégé <span className="button-arrow" aria-hidden="true" /></a>
             </div>
-            <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve vérifiée par le réseau de nœuds.</span></p>
+            <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve contrôlée par plusieurs vérificateurs indépendants.</span></p>
           </div>
         </div>
       </section>
@@ -86,7 +83,7 @@ export function HomePage() {
             <p className="lead-label">Le problème</p>
             <h2>Un visage ne se change pas comme un mot de passe. Avec FaceIN, il ne quitte jamais votre appareil.</h2>
           </div>
-          <div className="widget-grid widget-grid--two">
+          <div className="widget-grid widget-grid--two" ref={bandGridRef}>
             <WidgetCard className="widget--partner" story="partner" label="Connexion à un service partenaire" title="Se connecter à un service partenaire" description="Le site demande une vérification, votre appareil la fait lui-même et seule une réponse « Oui, c’est bien vous » revient au site.">
               {() => <PartnerLoginVisual />}
             </WidgetCard>
@@ -97,7 +94,7 @@ export function HomePage() {
           <div className="section-lead">
             <p className="lead-label">FaceIN en quelques mots</p>
             <h2>Trois garanties pour une identité qui vous appartient.</h2>
-            <p>Votre visage analysé sur votre appareil, une preuve que c’est bien vous, et plusieurs serveurs indépendants qui la vérifient.</p>
+            <p>Votre visage analysé sur votre appareil, une preuve que c’est bien vous, et plusieurs vérificateurs indépendants qui la contrôlent.</p>
           </div>
           <div className="widget-grid widget-grid--three">
             <WidgetCard className="widget--proof" story="proof" label="Prouver sans montrer" title="Prouver sans montrer" description="Le cœur de FaceIN : prouver que c’est bien votre visage sans jamais l’envoyer. Suivez le trajet des informations, de votre appareil jusqu’à la réponse.">
@@ -106,7 +103,7 @@ export function HomePage() {
             <WidgetCard className="widget--identity" story="identity" label="Une identité liée à votre appareil" title="Une identité liée à votre appareil" description="Votre compte FaceIN est attaché à votre appareil et protégé par son déverrouillage. Ce qui sert à vous reconnaître y reste ; FaceIN garde seulement un code de contrôle, impossible à retransformer en visage.">
               {() => <IdentityVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--network" story="network" label="Plusieurs noeuds, pas un seul" title="Plusieurs noeuds, pas un seul" description="Plutôt qu’un noeud unique, trois noeuds indépendants vérifient chaque connexion. Elle n’est acceptée que si au moins deux d’entre eux sont d’accord.">
+            <WidgetCard className="widget--network" story="network" label="Plusieurs vérificateurs, pas un seul" title="Plusieurs vérificateurs, pas un seul" description="Plutôt qu’un vérificateur unique, trois vérificateurs indépendants vérifient chaque connexion. Elle n’est acceptée que si au moins deux d’entre eux sont d’accord.">
               {() => <NetworkVisual />}
             </WidgetCard>
           </div>
@@ -122,9 +119,9 @@ export function HomePage() {
           <div className="revocation-block">
             <div className="revocation-block__copy">
               <p className="lead-label">Appareil perdu : que se passe-t-il ?</p>
-              <h3>Vous signalez la perte, votre compte est bloqué sur tous les serveurs.</h3>
+              <h3>Vous signalez la perte, votre compte est bloqué chez tous les vérificateurs.</h3>
               <p>FaceIN ne peut pas deviner qu’un appareil a été perdu ou volé : c’est vous qui le signalez. Depuis un onglet où vous êtes encore connecté, supprimez votre compte dans Mon espace ; sinon, <a className="text-link" href={pageUrl(pageFiles.contact)}>écrivez-nous</a> et l’équipe bloque le compte après vérification.</p>
-              <p>Dès que la majorité des serveurs est informée, plus personne ne peut se connecter à votre compte avec l’ancien appareil.</p>
+              <p>Dès que la majorité des vérificateurs est informée, plus personne ne peut se connecter à votre compte avec l’ancien appareil.</p>
             </div>
             <RevocationPropagation />
           </div>
@@ -148,7 +145,7 @@ export function HomePage() {
           <div className="audience-grid">
             <article><h3>Pour les services.</h3><p>Chaque site partenaire reçoit une confirmation signée, valable pour lui seul et pour une durée limitée, qu’il vérifie avant d’ouvrir la session.</p><a className="text-link" href={pageFiles.integration}>Intégrer FaceIN <span className="button-arrow" aria-hidden="true" /></a></article>
             <article><h3>Protection contre la fraude.</h3><p>De petits gestes demandés au hasard (cligner des yeux, tourner la tête) et une détection des photos écartent les tentatives simples. Chaque connexion ne sert qu’une fois.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "privacy")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Des serveurs qui se surveillent.</h3><p>Les serveurs comparent régulièrement leurs données : si l’un d’eux diverge, c’est détecté et corrigé automatiquement.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "revocation")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Des vérificateurs qui se surveillent.</h3><p>Les vérificateurs comparent régulièrement leurs données : si l’un d’eux diverge, c’est détecté et corrigé automatiquement.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "revocation")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
           </div>
         </div>
       </section>

@@ -51,7 +51,7 @@ export function AboutPage() {
       description="Une autre façon de se connecter en ligne : avec son visage, sans jamais l’envoyer."
     >
       <InformationSection id="projet" title="Notre mission">
-        <p>FaceIN permet de se connecter aux sites avec son visage. Au lieu d’envoyer l’image de votre visage, votre appareil envoie seulement la preuve que c’est bien vous, vérifiée par plusieurs serveurs indépendants.</p>
+        <p>FaceIN permet de se connecter aux sites avec son visage. Au lieu d’envoyer l’image de votre visage, votre appareil envoie seulement la preuve que c’est bien vous, contrôlée par plusieurs vérificateurs indépendants (les nœuds du réseau FaceIN).</p>
         <p>Résultat : une connexion sans mot de passe, et aucune base de visages à protéger ou à voir fuiter.</p>
       </InformationSection>
       <InformationSection title="Notre approche">
@@ -89,8 +89,8 @@ export function PrivacyPage() {
         <p>Configuration par défaut du service FaceIN (création de compte et connexion). Aucune image de votre visage, ni rien qui permette de le reconnaître, n’est envoyé au serveur.</p>
         <ul>
           <li><b>Sur votre appareil</b> : les mesures de votre visage qui servent à vous reconnaître, chiffrées, jusqu’à la suppression du compte ou l’effacement des données du navigateur.</li>
-          <li><b>Compte</b> : pseudo, adresse e-mail, code de contrôle (impossible à retransformer en visage), identifiant public du déverrouillage de votre appareil et version du consentement accepté, jusqu’à la suppression du compte depuis votre espace (effacement des données et désactivation sur tous les serveurs).</li>
-          <li><b>Serveurs de vérification</b> : après une suppression, seule une trace brouillée du code de contrôle désactivé est gardée 90 jours, pour empêcher qu’il soit réutilisé.</li>
+          <li><b>Compte</b> : pseudo, adresse e-mail, code de contrôle (impossible à retransformer en visage), identifiant public du déverrouillage de votre appareil et version du consentement accepté, jusqu’à la suppression du compte depuis votre espace (effacement des données et désactivation sur tous les nœuds de vérification).</li>
+          <li><b>Nœuds de vérification</b> : après une suppression, seule une trace brouillée du code de contrôle désactivé est gardée 90 jours, pour empêcher qu’il soit réutilisé.</li>
           <li><b>Journal des connexions</b> : 90 jours, purgé automatiquement toutes les heures.</li>
           <li><b>Session</b> : le défi de sécurité d’une connexion expire après 120 secondes, la session après une heure ou dès la déconnexion. Elle est gardée dans l’onglet et effacée à sa fermeture.</li>
         </ul>

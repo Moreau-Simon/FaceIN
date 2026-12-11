@@ -15,7 +15,7 @@ const offers = [
     action: "Créer mon compte",
     features: [
       "Connexion par le visage et le déverrouillage de l’appareil",
-      "Vérifiée par 3 serveurs indépendants",
+      "Contrôlée par 3 vérificateurs indépendants",
       "Désactivation en cas d’appareil perdu",
       "Suppression du compte à tout moment",
     ],
@@ -75,7 +75,7 @@ function OfferLadder({ active, onSelect }: { active: OfferName | null; onSelect:
           <button
             key={offer.name}
             type="button"
-            className={`offer-ladder__bar${active === offer.name ? " is-active" : ""}${offer.featured ? " is-featured" : ""}`}
+            className={`offer-ladder__bar tone-${index + 1}${active === offer.name ? " is-active" : ""}`}
             aria-pressed={active === offer.name}
             onClick={() => onSelect(active === offer.name ? null : offer.name)}
           >

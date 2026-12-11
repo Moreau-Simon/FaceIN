@@ -19,9 +19,9 @@ const verificationRows = [
   { label: "Preuve que c’est vous", value: "check" },
 ];
 const nodes = [
-  { label: "Serveur A", ok: true },
-  { label: "Serveur B", ok: true },
-  { label: "Serveur C", ok: false },
+  { label: "Vérificateur A", ok: true },
+  { label: "Vérificateur B", ok: true },
+  { label: "Vérificateur C", ok: false },
 ];
 
 /** Légende courte de chaque étape, affichée sur l'écran du site partenaire. */
@@ -31,9 +31,9 @@ const partnerCaptions = [
   "Capture sur l’appareil",
   "Capture sur l’appareil",
   "Preuve que c’est bien vous",
-  "Vérification par les serveurs",
-  "Vérification par les serveurs",
-  "Accord de 2 serveurs sur 3",
+  "Vérification indépendante",
+  "Vérification indépendante",
+  "Accord de 2 vérificateurs sur 3",
   "Accès accordé",
 ];
 
@@ -87,14 +87,14 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
           {nodes.map((node, index) => (
             <li key={node.label} className={rowState(index + 3)}>
               <span>{node.label}</span>
-              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn" title="Ce serveur a répondu trop tard : l’accord des deux autres suffit.">Trop lent</em>}
+              {step === index + 4 ? <span className="mini-spinner" aria-hidden="true" /> : node.ok ? <Check /> : <em className="tag tag--warn" title="Ce vérificateur a répondu trop tard : l’accord des deux autres suffit.">Trop lent</em>}
             </li>
           ))}
         </ul>
         <div className={`verify-popover__total${step > 6 ? " is-on" : ""}`}><span>Accord</span><b>2 sur 3, ça suffit</b></div>
         <div className={`verify-popover__result${step > 7 ? " is-on" : ""}`}>Accès accordé</div>
       </div>
-      <span className="sr-only">Animation du parcours de connexion : clic, analyse du visage sur l’appareil, preuve que c’est bien vous, vérification par trois serveurs et décision.</span>
+      <span className="sr-only">Animation du parcours de connexion : clic, analyse du visage sur l’appareil, preuve que c’est bien vous, vérification par trois vérificateurs indépendants et décision.</span>
     </div>
   );
 }
@@ -194,7 +194,7 @@ export function StorageVisual({ step }: { step?: number } = {}) {
 const proofStages = [
   { key: "local", label: "Votre visage", note: "reste sur l’appareil" },
   { key: "proof", label: "La preuve", note: "ne révèle rien" },
-  { key: "decision", label: "La réponse", note: "par les serveurs" },
+  { key: "decision", label: "La réponse", note: "par les vérificateurs" },
 ] as const;
 
 /**
@@ -461,7 +461,7 @@ export function NetworkVisual({ step }: { step?: number }) {
           </span>
         );
       })}
-      <span className="sr-only">Trois noeuds indépendants : une connexion est acceptée quand au moins deux sur trois la valident.</span>
+      <span className="sr-only">Trois vérificateurs indépendants (des nœuds du réseau FaceIN) : une connexion est acceptée quand au moins deux sur trois la valident.</span>
     </div>
   );
 }

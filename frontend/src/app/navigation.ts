@@ -27,10 +27,10 @@ export function pageUrl(page: PageFile, hash?: string): string {
   return hash ? `${page}#${hash}` : page;
 }
 
-/** Menu principal. `highlight` : onglet mis en avant (pastille et couleur). */
-export const mainNavigation: readonly { label: string; href: string; highlight?: boolean }[] = [
+/** Menu principal : tous les onglets ont le même style. */
+export const mainNavigation: readonly { label: string; href: string }[] = [
   { label: "Fonctionnement", href: pageUrl(pageFiles.howItWorks) },
-  { label: "Démonstration", href: pageUrl(pageFiles.demo), highlight: true },
+  { label: "Démonstration", href: pageUrl(pageFiles.demo) },
   { label: "Intégrer", href: pageUrl(pageFiles.integration) },
   { label: "Offres", href: pageUrl(pageFiles.pricing) },
   { label: "Contact", href: pageUrl(pageFiles.contact) },

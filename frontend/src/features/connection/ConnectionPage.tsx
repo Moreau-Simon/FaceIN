@@ -31,7 +31,7 @@ function syncAddress(tab: Tab) {
   target.search = window.location.search;
   if (target.pathname === window.location.pathname && !window.location.hash) return;
   window.history.replaceState(null, "", target);
-  document.title = tab === "register" ? "Inscription — FaceIN" : "Connexion — FaceIN";
+  document.title = tab === "register" ? "Inscription - FaceIN" : "Connexion - FaceIN";
 }
 
 function signedInUser(): string | null {
@@ -100,7 +100,7 @@ export function ConnectionPage() {
 
   return (
     <div className="auth-page connection-page">
-      <RibbonArtwork className="auth-page__ribbons" decorative />
+      <RibbonArtwork className="auth-page__ribbons" decorative length="long" />
       <div className="connection-page__inner">
         {user && (
           <p className="connection-page__session" role="status">

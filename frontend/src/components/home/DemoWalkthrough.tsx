@@ -7,7 +7,7 @@ const steps = [
   { title: "Votre navigateur lit votre visage", text: "Deux défis aléatoires, comme cligner des yeux ou tourner la tête, prouvent que vous êtes bien là." },
   { title: "128 valeurs, calculées ici", text: "Votre visage devient un vecteur de 128 valeurs. L’image est effacée aussitôt." },
   { title: "Une preuve, pas une photo", text: "Le navigateur prouve que ce vecteur ressemble à celui de l’inscription, sans le révéler." },
-  { title: "Trois serveurs vérifient", text: "Deux validations sur trois suffisent : le site reçoit un jeton de connexion." },
+  { title: "Trois vérificateurs contrôlent", text: "Deux validations sur trois suffisent : le site reçoit un jeton de connexion." },
 ];
 
 const STEP_MS = 3600;

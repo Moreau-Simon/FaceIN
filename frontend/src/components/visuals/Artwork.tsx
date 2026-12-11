@@ -11,35 +11,45 @@ type RibbonProps = {
    * « cover » : le dessin remplit toute la boîte imposée par le CSS (largeur ET hauteur), quitte à être rogné à gauche et en bas.
    */
   fit?: "contain" | "cover";
+  /**
+   * « short » (défaut) : rubans coupés en bas du dessin, prévus pour un bloc qui les rogne (bandeau démo).
+   * « long » : rubans prolongés qui se terminent par une pointe ou un bout arrondi, sans fondu (page Connexion).
+   */
+  length?: "short" | "long";
 };
 
 /** Trois bandes (le « drap ») : formes, dégradés et durée de dérive propre à chacune. */
-type Band = { key: string; d: string; drift: { x: number[]; y: number[]; rotate: number[] }; duration: number };
+type Band = { key: string; d: string; dLong: string; drift: { x: number[]; y: number[]; rotate: number[] }; duration: number };
 
 /**
- * Chaque bande est prolongée au-dessus du cadre (y < 0, hors du viewBox) par un rectangle de même largeur que son bord haut.
- * Rendu avec `overflow: visible` puis rogné par le bloc parent : quand la bande dérive (translation, rotation) ou entre
- * en scène, son bord haut reste toujours au-dessus du bloc, et le fond n'apparaît jamais entre le bloc et le ruban.
+ * Chaque bande commence 120 unités au-dessus du cadre (y = -120, hors du viewBox) : ses deux côtés y sont prolongés
+ * en ligne droite dans la direction qu'ils ont en y = 0. Rendu avec `overflow: visible` puis rogné par le bloc parent :
+ * quand la bande dérive (translation, rotation) ou entre en scène, le haut du bloc reste couvert et les bords restent
+ * d'un seul tenant, sans marche (un rectangle aux bords verticaux en faisait apparaître une dès que la bande bougeait).
  */
-const TOP_BLEED = 120;
-const topBleed = (fromX: number, toX: number) => `M${fromX} ${-TOP_BLEED}H${toX}V1H${fromX}Z`;
 
 const ribbonBands: Band[] = [
   {
     key: "blue",
-    d: `${topBleed(-20, 362)}M0 0h362c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 184 132 0 0Z`,
+    // Bord gauche presque vertical près du haut : aucun coin de fond entre le haut du bloc et le ruban.
+    d: "M-45 -120H307L362 0c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 60 160 0 0Z",
+    // Fin ramenée vers la gauche pour sortir sous les deux autres rubans au lieu d'être cachée derrière.
+    dLong: "M-45 -120H307L362 0c72 156 157 290 215 421 30 70 30 150 0 240-22 66-62 110-118 140 18-60 30-120 18-200C455 560 470 470 440 420C380 300 60 160 0 0Z",
     drift: { x: [0, 7, -3, 0], y: [0, 5, 2, 0], rotate: [0, 0.5, -0.3, 0] },
     duration: 14,
   },
   {
     key: "sunset",
-    d: `${topBleed(228, 514)}M228 0h286c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z`,
+    d: "M152 -120H465L514 0c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z",
+    dLong: "M152 -120H465L514 0c60 148 85 282 68 389-6 120-30 230-80 320C480 560 412 292 228 0Z",
     drift: { x: [0, -5, 4, 0], y: [0, 7, 3, 0], rotate: [0, -0.6, 0.4, 0] },
     duration: 11.5,
   },
   {
     key: "lilac",
-    d: `${topBleed(470, 622)}M470 0h152c59 168 58 349 13 493-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z`,
+    // Bord droit au-delà du cadre (x = 700 > 680) en haut : aucun coin de fond visible en haut à droite, même en dérive.
+    d: "M366 -120H700V0C700 168 680 349 635 493c-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z",
+    dLong: "M366 -120H700V0C700 168 680 349 635 493c-22 70-40 150-50 230-4 30-20 52-40 60C540 700 545 560 567 402c36-135 16-272-97-402Z",
     drift: { x: [0, 4, -6, 0], y: [0, 4, 8, 0], rotate: [0, 0.4, -0.5, 0] },
     duration: 16.5,
   },
@@ -59,7 +69,8 @@ const enterEase: [number, number, number, number] = [0.16, 1, 0.3, 1];
  * Repos : dérive lente et décalée (transform uniquement, composité GPU), suspendue hors écran.
  * prefers-reduced-motion : rendu statique.
  */
-export function RibbonArtwork({ className = "", animated = true, decorative = false, fit = "contain" }: RibbonProps) {
+export function RibbonArtwork({ className = "", animated = true, decorative = false, fit = "contain", length = "short" }: RibbonProps) {
+  const long = length === "long";
   const gradientId = useId().replaceAll(":", "");
   const ref = useRef<SVGSVGElement>(null);
   const inView = useInView(ref, { amount: 0.1 });
@@ -72,7 +83,7 @@ export function RibbonArtwork({ className = "", animated = true, decorative = fa
     <svg
       ref={ref}
       className={`ribbon-art ${className}`}
-      viewBox="0 0 680 620"
+      viewBox={long ? "0 0 680 820" : "0 0 680 620"}
       preserveAspectRatio={fit === "cover" ? "xMaxYMin slice" : "xMaxYMin meet"}
       overflow="visible"
       {...(decorative
@@ -107,7 +118,7 @@ export function RibbonArtwork({ className = "", animated = true, decorative = fa
             : { duration: 0.8, ease: "easeOut" }}
         >
           <motion.path
-            d={band.d}
+            d={long ? band.dLong : band.d}
             fill={`url(#${gradientId}-${band.key})`}
             style={{ transformBox: "fill-box", transformOrigin: "50% 0%" }}
             initial={shouldAnimate ? { opacity: 0, y: -48, scaleY: 0.82 } : false}

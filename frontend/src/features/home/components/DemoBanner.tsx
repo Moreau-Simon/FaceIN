@@ -6,7 +6,7 @@ import { RibbonArtwork } from "../../../components/visuals/Artwork";
 const demoLines = [
   { text: "Capture du visage sur l’appareil", delay: 0.6 },
   { text: "Preuve que c’est bien vous", delay: 0 },
-  { text: "Accord des noeuds : 3 sur 3", delay: 0 },
+  { text: "Accord des nœuds : 3 sur 3", delay: 0 },
   { text: "Décision : accès autorisé", delay: 0 },
 ] as const;
 
@@ -22,7 +22,7 @@ export function DemoBanner() {
       <div className="demo-banner__copy">
         <p className="eyebrow eyebrow--light">Démonstration</p>
         <h2 id="demo-banner-title">Une connexion, étape par étape</h2>
-        <p>Analyse du visage sur l’appareil, preuve que c’est bien vous, accord des serveurs et réponse : voyez ce qui se passe en coulisses à chaque connexion.</p>
+        <p>Analyse du visage sur l’appareil, preuve que c’est bien vous, accord des vérificateurs et réponse : voyez ce qui se passe en coulisses à chaque connexion.</p>
         <div className="button-row demo-banner__actions">
           <a className="button button-light" href={pageFiles.howItWorks}>
             Découvrir le parcours <span className="button-arrow" aria-hidden="true" />

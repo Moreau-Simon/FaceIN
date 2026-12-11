@@ -528,7 +528,7 @@ class FaceInCore {
             hint.classList.toggle('is-success', resultat.ok && !vide);
             hint.textContent = erreur
                 ? resultat.message
-                : (hint.dataset.normal || hint.textContent);
+                : (hint.dataset.normal ?? '');
         }
 
         return { ok: resultat.ok, valeur: String(valeur).trim() };

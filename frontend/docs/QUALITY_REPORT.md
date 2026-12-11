@@ -1,5 +1,12 @@
 # Rapport qualité
 
+## Widgets alignés, menu uniforme, responsive (2026-12-11)
+
+- `tsc --noEmit` et `npm run build` passent ; NGINX reconstruit, `/`, `/offres`, `/connexion`, `/demonstration` et `/popup/` répondent 200.
+- Débordement horizontal mesuré sur 12 pages × 4 largeurs (360, 375, 768, 1024 px) : aucun, hors champ anti-robot volontairement hors écran.
+- Vérifié à l'écran : widgets partenaire et serveur à 1280 px (dégradés au même niveau, graphique centré), widget partenaire et sa vue agrandie à 375 px, pages Démo, Connexion et Offres à 375 px, Offres à 1024 px.
+- Pas vérifié : tablette en mode portrait sur un vrai appareil, Safari.
+
 ## Visage ASCII — vie permanente rétablie, fond sur petit écran (2026-12-11)
 
 | Vérification | Résultat |

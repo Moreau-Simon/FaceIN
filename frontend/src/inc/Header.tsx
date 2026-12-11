@@ -66,11 +66,9 @@ export function Header() {
                 <a
                   key={item.label}
                   href={item.href}
-                  className={item.highlight ? "site-nav__highlight" : undefined}
                   aria-current={item.href === currentPage ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                 >
-                  {item.highlight && <span className="site-nav__dot" aria-hidden="true" />}
                   {item.label}
                 </a>
               ))}

@@ -20,9 +20,9 @@ const stories = {
     steps: [
       { title: "Clic sur le bouton", range: [0, 1], detail: "Sur le site partenaire, vous choisissez « Se connecter avec FaceIN ». Le site vous ouvre une popup de connexion." },
       { title: "Analyse sur l’appareil", range: [2, 3], detail: "La caméra s’allume sur votre appareil et vous demande quelques gestes simples, comme cligner des yeux. L’image est analysée sur place : elle ne quitte jamais l’appareil, et le site partenaire ne la voit pas." },
-      { title: "Preuve", range: [4, 4], detail: "Le serveur fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Personne ne peut la réutiliser plus tard." },
-      { title: "Vérification", range: [5, 7], detail: "Trois noeuds indépendants vérifient la preuve et donnent chacun leur avis. L’un peut répondre négativement, comme le noeud C ici : les deux autres suffisent." },
-      { title: "Décision", range: [8, 8], detail: "Si au moins deux noeuds sur trois sont d’accord, l’accès est accordé. Le site partenaire reçoit une confirmation signée, valable pour lui seul et pour un temps limité." },
+      { title: "Preuve", range: [4, 4], detail: "L’appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Personne ne peut la réutiliser plus tard." },
+      { title: "Vérification", range: [5, 7], detail: "Trois vérificateurs indépendants contrôlent la preuve et donnent chacun leur avis. L’un peut répondre négativement, comme le vérificateur C ici : les deux autres suffisent." },
+      { title: "Décision", range: [8, 8], detail: "Si au moins deux vérificateurs sur trois sont d’accord, l’accès est accordé. Le site partenaire reçoit une confirmation signée, valable pour lui seul et pour un temps limité." },
     ],
   },
   storage: {
@@ -40,7 +40,7 @@ const stories = {
     steps: [
       { title: "Votre visage", range: [0, 0], detail: "Ce qui permet de reconnaître votre visage reste sur l’appareil. À l’inscription, FaceIN n’a enregistré qu’un code de contrôle, impossible à retransformer en visage : il sert de référence sans rien révéler." },
       { title: "Preuve", range: [1, 2], detail: "À chaque connexion, l’appareil fabrique une preuve : elle montre que c’est bien le même visage qu’à l’inscription, sans le révéler. Un peu comme prouver qu’on connaît un secret sans le dire." },
-      { title: "La réponse", range: [3, 3], detail: "Les noeuds vérifient la preuve et donnent leur réponse. Le site reçoit une confirmation signée permettant de valider la connexion." },
+      { title: "La réponse", range: [3, 3], detail: "Les vérificateurs contrôlent la preuve et donnent leur réponse. Le site reçoit une confirmation signée permettant de valider la connexion." },
     ],
   },
   identity: {
@@ -50,17 +50,17 @@ const stories = {
       { title: "Inscription", range: [0, 0], detail: "Votre identité est créée sur votre appareil, au moment de l’inscription, et protégée par le déverrouillage de l’appareil (Windows Hello, Touch ID, code de l’appareil…)." },
       { title: "Sous clé", range: [1, 1], detail: "Ce qui sert à reconnaître votre visage est rangé sous clé sur cet appareil, et seul son déverrouillage peut l’ouvrir. Il n’est envoyé nulle part." },
       { title: "Code de contrôle", range: [2, 2], detail: "Seul un code de contrôle est envoyé à FaceIN. Il sert à vérifier vos connexions suivantes, mais ne permet pas de reconstituer votre visage." },
-      { title: "Désactivation", range: [3, 3], detail: "Si l’appareil est perdu ou volé, ce code est désactivé sur tous les serveurs. Vous pouvez ensuite recréer votre identité sur un nouvel appareil." },
+      { title: "Désactivation", range: [3, 3], detail: "Si l’appareil est perdu ou volé, ce code est désactivé chez tous les vérificateurs. Vous pouvez ensuite recréer votre identité sur un nouvel appareil." },
     ],
   },
   network: {
-    label: "Étapes de la vérification par les noeuds",
+    label: "Étapes du contrôle par les vérificateurs",
     render: (step) => <NetworkVisual step={step} />,
     steps: [
-      { title: "Envoi", range: [0, 0], detail: "La preuve est envoyée à trois noeuds indépendants, et non à un seul : personne ne décide seul." },
-      { title: "Vérifications", range: [1, 1], detail: "Chaque noeud vérifie la preuve de son côté, sans jamais recevoir d’image ni rien de votre visage." },
-      { title: "Avis", range: [2, 2], detail: "Les noeuds donnent chacun leur avis. Un noeud lent ou en panne, comme le noeud C ici, ne bloque pas les autres." },
-      { title: "Majorité", range: [3, 3], detail: "Il faut l’accord d’au moins deux noeuds sur trois pour accepter la connexion. Sinon, l’accès est refusé." },
+      { title: "Envoi", range: [0, 0], detail: "La preuve est envoyée à trois vérificateurs indépendants (des « nœuds » du réseau FaceIN), et non à un seul : personne ne décide seul." },
+      { title: "Vérifications", range: [1, 1], detail: "Chaque vérificateur contrôle la preuve de son côté, sans jamais recevoir d’image ni rien de votre visage." },
+      { title: "Avis", range: [2, 2], detail: "Les vérificateurs donnent chacun leur avis. Un vérificateur lent ou en panne, comme le vérificateur C ici, ne bloque pas les autres." },
+      { title: "Majorité", range: [3, 3], detail: "Il faut l’accord d’au moins deux vérificateurs sur trois pour accepter la connexion. Sinon, l’accès est refusé." },
     ],
   },
 } satisfies Record<string, Story>;
