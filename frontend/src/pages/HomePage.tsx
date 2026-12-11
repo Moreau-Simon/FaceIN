@@ -39,7 +39,7 @@ const benefits = [
   },
   {
     title: "Un visage qui reste sur votre appareil",
-    detail: "L’image de la caméra est analysée dans votre navigateur. Ce qui permet de vous reconnaître reste sur votre appareil, protégé : rien de votre visage n’est envoyé.",
+    detail: "L’image de la caméra est analysée dans votre navigateur. Ce qui permet de vous reconnaître reste sur votre appareil. Rien de votre visage n’est envoyé.",
   },
   {
     title: "Appareil perdu : un accès coupé aussitôt",
@@ -53,11 +53,6 @@ export function HomePage() {
       <section className="home-hero grid-lines">
         <div className="container home-hero__inner">
           <Reveal className="home-hero__copy">
-            <p className="hero-kpis">
-              <span>Visage analysé <b>sur l’appareil</b></span>
-              <i aria-hidden="true" />
-              <span>Vérifié par <b>3 serveurs indépendants</b></span>
-            </p>
             <h1>
               Se connecter avec son visage, sans jamais l’envoyer.
             </h1>
@@ -82,7 +77,7 @@ export function HomePage() {
             <h2>Un visage ne se change pas comme un mot de passe. Avec FaceIN, il ne quitte jamais votre appareil.</h2>
           </div>
           <div className="widget-grid widget-grid--two">
-            <WidgetCard className="widget--partner" story="partner" label="Connexion à un service partenaire" title="Se connecter à un service partenaire" description="Le site demande une vérification, votre appareil la fait lui-même et seule une réponse « oui, c’est bien vous » revient au site.">
+            <WidgetCard className="widget--partner" story="partner" label="Connexion à un service partenaire" title="Se connecter à un service partenaire" description="Le site demande une vérification, votre appareil la fait lui-même et seule une réponse « Oui, c’est bien vous » revient au site.">
               {() => <PartnerLoginVisual />}
             </WidgetCard>
             <WidgetCard className="widget--security" story="storage" label="Que garde le serveur ?" title="Que garde le serveur ?" description="Trois façons de se connecter, comparées : ce que le site garde, ce qui part à chaque connexion et ce qu’une fuite de données exposerait. Les tailles sont des ordres de grandeur.">
@@ -90,7 +85,7 @@ export function HomePage() {
             </WidgetCard>
           </div>
           <div className="section-lead">
-            <p className="lead-label">FaceIN en bref</p>
+            <p className="lead-label">FaceIN en quelques mots</p>
             <h2>Trois garanties pour une identité qui vous appartient.</h2>
             <p>Votre visage analysé sur votre appareil, une preuve que c’est bien vous, et plusieurs serveurs indépendants qui la vérifient.</p>
           </div>
@@ -101,7 +96,7 @@ export function HomePage() {
             <WidgetCard className="widget--identity" story="identity" label="Une identité liée à votre appareil" title="Une identité liée à votre appareil" description="Votre compte FaceIN est attaché à votre appareil et protégé par son déverrouillage. Ce qui sert à vous reconnaître y reste ; FaceIN garde seulement un code de contrôle, impossible à retransformer en visage.">
               {() => <IdentityVisual />}
             </WidgetCard>
-            <WidgetCard className="widget--network" story="network" label="Plusieurs serveurs, pas un seul" title="Plusieurs serveurs, pas un seul" description="Plutôt qu’un serveur unique, trois serveurs indépendants vérifient chaque connexion. Elle n’est acceptée que si au moins deux d’entre eux sont d’accord.">
+            <WidgetCard className="widget--network" story="network" label="Plusieurs noeuds, pas un seul" title="Plusieurs noeuds, pas un seul" description="Plutôt qu’un noeud unique, trois noeuds indépendants vérifient chaque connexion. Elle n’est acceptée que si au moins deux d’entre eux sont d’accord.">
               {() => <NetworkVisual />}
             </WidgetCard>
           </div>

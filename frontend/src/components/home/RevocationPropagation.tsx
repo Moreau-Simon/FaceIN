@@ -2,9 +2,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { useLoopStep } from "./useLoopStep";
 
 const nodeRows = [
-  { id: "A", y: 46, status: "compte bloqué", tone: "ok" },
-  { id: "B", y: 120, status: "compte bloqué", tone: "ok" },
-  { id: "C", y: 194, status: "bloqué ensuite", tone: "warn" },
+  { id: "A", y: 46, status: "Désactivé", tone: "ok" },
+  { id: "B", y: 120, status: "Désactivé", tone: "ok" },
+  { id: "C", y: 194, status: "Mis à jour", tone: "warn" },
 ] as const;
 
 /**
@@ -41,7 +41,7 @@ export function RevocationPropagation() {
         <g className={`revocation__hub${sent ? " is-on" : ""}`}>
           <rect x="258" y="92" width="150" height="64" rx="14" />
           <text x="333" y="120" textAnchor="middle" className="revocation__hub-title">Signalement</text>
-          <text x="333" y="140" textAnchor="middle" className="revocation__hub-sub">{sent ? "perte signalée" : "en attente"}</text>
+          <text x="333" y="140" textAnchor="middle" className="revocation__hub-sub">{sent ? "Perte signalée" : "En attente"}</text>
         </g>
         {revoked && !sent && !reduce && (
           <motion.circle r="5" cy="124" className="revocation__packet" initial={{ cx: 110 }} animate={{ cx: 250 }} transition={{ duration: 1.1, ease: "easeInOut" }} />

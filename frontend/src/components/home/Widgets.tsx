@@ -52,7 +52,7 @@ export function PartnerLoginVisual({ step: controlled }: { step?: number }) {
     <div className="partner-visual" ref={ref}>
       <div className="laptop">
         <div className="laptop__screen">
-          <div className="laptop__bar"><b>atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
+          <div className="laptop__bar"><b>Atelier lune</b><span>Boutique</span><span>Journal</span><span>Compte</span></div>
           <div className="laptop__content">
             <p>Connexion à votre compte</p>
             {/* Cadre de visée façon reconnaissance faciale : coins arrondis, visage stylisé, coche à la fin. */}
@@ -110,9 +110,9 @@ type MethodKey = "password" | "biometric" | "facein";
  * `protection` : appréciation qualitative de ce qu'une fuite côté serveur coûte à la personne (longueur de la jauge).
  */
 const methods: Record<MethodKey, { tab: string; name: string; sub: string; holder: string; stored: string; sent: string; leak: string; tag: string; tone: "ok" | "danger"; bytes: number; size: string; sizeDetail: string; protection: number; protectionLabel: string }> = {
-  password: { tab: "Mot de passe", name: "Mot de passe", sub: "sur la plupart des sites aujourd’hui", holder: "Le serveur du site garde", stored: "une empreinte du mot de passe", sent: "le mot de passe", leak: "on le change", tag: "remplaçable", tone: "ok", bytes: 20, size: "≈ 20 octets", sizeDetail: "le mot de passe lui-même", protection: 0.5, protectionLabel: "moyenne" },
-  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "chez d’autres services, visage comparé sur leur serveur", holder: "Le serveur du service garde", stored: "le gabarit de votre visage", sent: "une photo du visage", leak: "un visage ne se change pas", tag: "irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", sizeDetail: "soit environ 50 000 octets : une photo de votre visage", protection: 0.14, protectionLabel: "faible" },
-  facein: { tab: "FaceIN", name: "FaceIN", sub: "notre solution : visage vérifié sur votre appareil", holder: "Les serveurs FaceIN gardent", stored: "un code impossible à retransformer en visage", sent: "une preuve, jamais l’image", leak: "le compte se désactive", tag: "désactivable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", sizeDetail: "soit environ 1 000 octets : la preuve, sans aucune image", protection: 0.88, protectionLabel: "forte" },
+  password: { tab: "Mot de passe", name: "Mot de passe", sub: "Sur la plupart des sites aujourd’hui", holder: "Le serveur du site garde", stored: "Une empreinte du mot de passe", sent: "Le mot de passe", leak: "On le change", tag: "Remplaçable", tone: "ok", bytes: 20, size: "≈ 20 octets", sizeDetail: "Le mot de passe lui-même", protection: 0.5, protectionLabel: "Moyenne" },
+  biometric: { tab: "Biométrie", name: "Biométrie classique", sub: "Chez d’autres services, visage comparé sur leur serveur", holder: "Le serveur du service garde", stored: "Le gabarit de votre visage", sent: "Une photo du visage", leak: "Un visage ne se change pas", tag: "Irremplaçable", tone: "danger", bytes: 50_000, size: "≈ 50 ko", sizeDetail: "Soit environ 50 000 octets : une photo de votre visage", protection: 0.14, protectionLabel: "Faible" },
+  facein: { tab: "FaceIN", name: "FaceIN", sub: "Notre solution : visage vérifié sur votre appareil", holder: "Les serveurs FaceIN gardent", stored: "Un code impossible à retransformer en visage", sent: "Une preuve, jamais l’image", leak: "Le compte se désactive", tag: "Désactivable", tone: "ok", bytes: 1_000, size: "≈ 1 ko", sizeDetail: "Soit environ 1 000 octets : la preuve, sans aucune image", protection: 0.88, protectionLabel: "Forte" },
 };
 const methodKeys = Object.keys(methods) as MethodKey[];
 /** Échelle logarithmique : 20 o, 1 ko et 50 ko restent tous visibles sur le même graphique. */
@@ -218,8 +218,8 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
       </ol>
       <svg className="proof-stage" viewBox="0 0 300 120" aria-hidden="true">
         <rect className="proof-stage__device" x="4" y="8" width="96" height="104" rx="14" />
-        <text x="52" y="104" textAnchor="middle" className="proof-stage__caption">appareil</text>
-        {step >= 1 && <text x="52" y="62" textAnchor="middle" className="proof-stage__vault">coffre local</text>}
+        <text x="52" y="104" textAnchor="middle" className="proof-stage__caption">Appareil</text>
+        {step >= 1 && <text x="52" y="62" textAnchor="middle" className="proof-stage__vault">Coffre local</text>}
         {dots.map((dot, index) => (
           <motion.circle
             key={index}
@@ -236,7 +236,7 @@ export function ProofVisual({ step: controlled }: { step?: number }) {
           <text x="150" y="65" textAnchor="middle" className="proof-stage__hash">••••</text>
         </motion.g>
         <rect className={`proof-stage__decision${step >= 3 ? " is-on" : ""}`} x="200" y="38" width="96" height="44" rx="10" />
-        <text x="248" y="64" textAnchor="middle" className="proof-stage__decision-text">{step >= 3 ? "validée" : "décision"}</text>
+        <text x="248" y="64" textAnchor="middle" className="proof-stage__decision-text">{step >= 3 ? "Validée" : "Décision"}</text>
         {step === 2 && (
           <motion.circle r="5" className="proof-stage__token" initial={{ cx: 176, cy: 60 }} animate={{ cx: 200, cy: 60 }} transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }} />
         )}
@@ -279,8 +279,7 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
       <div className={`identity-server${step >= 2 ? " is-on" : ""}`}>
         <span className="identity-server__icon" aria-hidden="true"><BrandMark /></span>
         <b>FaceIN</b>
-        <code>code de contrôle</code>
-        <small>{step >= 3 ? "désactivable" : "rien d’autre"}</small>
+        <code>Code de contrôle</code>
       </div>
       <span className="sr-only">L’identité est liée à un appareil. Le verrou et les données du visage restent sur l’appareil ; FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage.</span>
     </div>
@@ -294,7 +293,7 @@ export function IdentityVisual({ step: controlled }: { step?: number }) {
 type Vec = [number, number, number];
 
 /** Pastille au centre du globe, dans la fenêtre agrandie. */
-const networkCenter = ["preuve", "preuve reçue", "2 accords sur 3", "accès accordé"];
+const networkCenter = ["Preuve", "Preuve reçue", "2 accords sur 3", "Accès accordé"];
 
 /**
  * Sans `step`, le globe tourne seul (vignette). Avec `step` (fenêtre agrandie) :
@@ -462,7 +461,7 @@ export function NetworkVisual({ step }: { step?: number }) {
           </span>
         );
       })}
-      <span className="sr-only">Trois serveurs indépendants : une connexion est acceptée quand au moins deux sur trois la valident.</span>
+      <span className="sr-only">Trois noeuds indépendants : une connexion est acceptée quand au moins deux sur trois la valident.</span>
     </div>
   );
 }

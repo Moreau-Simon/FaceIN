@@ -21,23 +21,23 @@ type Anchor = { x: number; y: number; visible: number };
 
 /** « Sans FaceIN » : une donnée par secteur de l'éventail, de gauche à droite. Valeurs fictives. */
 const LEAK_EXAMPLES: Example[] = [
-  { label: "Adresse IP", value: "203.0.113.42", status: "exposée", tone: "danger", note: "Révèle d’où vous vous connectez." },
-  { label: "Date de naissance", value: "14/03/1998", status: "exposée", tone: "danger", note: "Aide à usurper votre identité." },
-  { label: "Adresse e-mail", value: "camille.d@exemple.fr", status: "exposée", tone: "danger", note: "Ouvre la porte aux faux messages." },
-  { label: "Photo du visage", value: "selfie_inscription.jpg", status: "irréparable", tone: "danger", note: "Votre visage ne se change pas." },
-  { label: "Empreinte du visage", value: "une suite de nombres propre à vos traits", status: "irréparable", tone: "danger", note: "Permet de vous reconnaître ailleurs, à vie." },
-  { label: "Mot de passe", value: "••••••••••", status: "exposé", tone: "danger", note: "Souvent réutilisé sur d’autres sites." },
-  { label: "Numéro de téléphone", value: "06 39 98 12 34", status: "exposé", tone: "danger", note: "Arnaques par SMS et par appel." },
-  { label: "Historique de connexion", value: "lundi, 8 h 12, Lyon", status: "exposé", tone: "danger", note: "Dessine vos habitudes." },
+  { label: "Adresse IP", value: "203.0.113.42", status: "Exposée", tone: "danger", note: "Révèle d’où vous vous connectez." },
+  { label: "Date de naissance", value: "14/03/1998", status: "Exposée", tone: "danger", note: "Aide à usurper votre identité." },
+  { label: "Adresse e-mail", value: "camille.d@exemple.fr", status: "Exposée", tone: "danger", note: "Ouvre la porte aux faux messages." },
+  { label: "Photo du visage", value: "selfie_inscription.jpg", status: "Irréparable", tone: "danger", note: "Votre visage ne se change pas." },
+  { label: "Empreinte du visage", value: "Une suite de nombres propre à vos traits", status: "Irréparable", tone: "danger", note: "Permet de vous reconnaître ailleurs, à vie." },
+  { label: "Mot de passe", value: "••••••••••", status: "Exposé", tone: "danger", note: "Souvent réutilisé sur d’autres sites." },
+  { label: "Numéro de téléphone", value: "06 39 98 12 34", status: "Exposé", tone: "danger", note: "Arnaques par SMS et par appel." },
+  { label: "Historique de connexion", value: "Lundi, 8 h 12, Lyon", status: "Exposé", tone: "danger", note: "Dessine vos habitudes." },
 ];
 
 /** « Avec FaceIN » : d'abord ce qui reste dans le bouclier, puis ce que le service garde encore. */
 const SHIELD_EXAMPLES: Example[] = [
-  { label: "Photo du visage", value: "reste sur votre téléphone", status: "protégée", tone: "safe", note: "Jamais envoyée au service." },
-  { label: "Empreinte du visage", value: "reste sur votre téléphone", status: "protégée", tone: "safe", note: "Le service ne la voit jamais." },
-  { label: "Adresse e-mail", value: "camille.d@exemple.fr", status: "moins grave", tone: "mild", note: "Seule, elle ne suffit plus pour entrer dans votre compte." },
-  { label: "Code de vérification", value: "7c1e…f04a", status: "sans danger", tone: "safe", note: "Impossible d’en tirer votre visage. Il peut être remplacé à tout moment." },
-  { label: "Mot de passe", value: "aucun", status: "rien à voler", tone: "safe", note: "Pas de mot de passe à réutiliser ailleurs." },
+  { label: "Photo du visage", value: "Reste sur votre navigateur", status: "Protégée", tone: "safe", note: "Jamais envoyée au service." },
+  { label: "Empreinte du visage", value: "Reste sur votre navigateur", status: "Protégée", tone: "safe", note: "Le service ne la voit jamais." },
+  { label: "Adresse e-mail", value: "camille.d@exemple.fr", status: "Moins critique", tone: "mild", note: "Seule, elle ne suffit plus pour entrer dans votre compte." },
+  { label: "Code de vérification", value: "7c1e…f04a", status: "Sans danger", tone: "safe", note: "Impossible d’en tirer votre visage. Il peut être remplacé à tout moment." },
+  { label: "Mot de passe", value: "Aucun", status: "Rien à voler", tone: "safe", note: "Pas de mot de passe à réutiliser ailleurs." },
 ];
 
 /** Secteurs de l'éventail dont le trait porte, dans le bouclier, les deux exemples « protégés ». */
@@ -507,7 +507,6 @@ export function LeakIntro() {
               <p className="lead-label">Avec FaceIN</p>
               <h2>Votre visage reste chez vous.</h2>
               <p>FaceIN reconnaît votre visage directement sur votre téléphone : il n’est jamais envoyé au service. Celui-ci ne garde qu’un code impossible à retransformer en visage, et aucun mot de passe. Une fuite reste possible, mais elle expose bien moins de choses, et rien d’irréparable.</p>
-              <span className="tag tag--violet">objectif du projet</span>
             </div>
           </div>
           <div className="segmented leak-intro__switch" role="group" aria-label="Choisir la situation">
