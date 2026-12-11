@@ -216,7 +216,7 @@ class FaceCapture {
     }
     const descripteur = detections[0]?.descriptor;
     if (descripteur && descripteur.length !== 128) {
-      throw new Error(`Taille de descripteur inattendue (${descripteur.length} au lieu de 128).`);
+      throw new Error("La capture du visage a échoué. Réessayez.");
     }
     return descripteur || null;
   }
@@ -304,7 +304,7 @@ class FaceCapture {
       descripteurInitial = await this._descripteurUnique();
       if (!descripteurInitial) {
         throw new Error(
-          "Aucun visage détecté. Veuillez vous positionner bien en face de la caméra avec un bon éclairage.",
+          "Aucun visage détecté. Placez-vous bien en face de la caméra, dans un endroit éclairé.",
         );
       }
       try {
@@ -333,7 +333,7 @@ class FaceCapture {
     if (serie.length === 0) {
       console.warn("[FaceCapture] Aucun visage détecté sur la vidéo.");
       throw new Error(
-        "Aucun visage détecté. Veuillez vous positionner bien en face de la caméra avec un bon éclairage.",
+        "Aucun visage détecté. Placez-vous bien en face de la caméra, dans un endroit éclairé.",
       );
     }
     const descripteur = this.verifierCoherence(descripteurInitial, serie);

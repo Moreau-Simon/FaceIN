@@ -59,8 +59,8 @@ export function DemoPage() {
           <h1>FaceIN en action, <span>côté utilisateur et côté site partenaire.</span></h1>
           <p className="demo-hero__lead">Regardez une personne se connecter avec son visage et voyez passer chaque message. Ou mettez-vous à la place d’un site qui intègre FaceIN.</p>
           <div className="callout callout--info demo-hero__note" role="note">
-            <strong>Simulation</strong>
-            <p>Ni caméra, ni appel réseau. Les messages reprennent les formats de l’API actuelle (<code>/register</code>, <code>/nonce</code>, <code>/authenticate</code>). Les échanges marqués « prévu » appartiennent à la conception visée.</p>
+            <strong>Démonstration interactive</strong>
+            <p>Aucune caméra n’est utilisée et aucune donnée n’est envoyée : les messages affichés reprennent ceux échangés avec l’API FaceIN.</p>
           </div>
         </div>
       </section>

@@ -1,5 +1,78 @@
 # Rapport qualité
 
+## Adresses, Contact et scénarios (2026-12-11)
+
+- `tsc` et `npm run build` : OK, 13 pages dans dist/ ; NGINX reconstruit.
+- Via NGINX (curl) : 10 pages en 200 ; `/tarif.html`, `/comment-ca-marche.html?x=1` (paramètres gardés), `/integrer`, `/demo.html`, `/connexion.html`, `/index.html`, `/mentions-legales.html`, `/offres/` en 301 vers l'adresse propre ; adresse inconnue en 404 ; `/demo` toujours en 308 vers la démo partenaire. Vérification ajoutée à la CI.
+- Dans le navigateur (dev) : 7 pages sans lien `.html` ni `#contact` ; formulaire présent seulement sur /contact, menu « Contact » actif ; /inscription ouvre l'onglet Inscription, l'adresse et le titre suivent les onglets ; sélecteur de scénarios affiché correctement, aucune erreur console.
+- Non vérifié : retour réel depuis la démo partenaire (8443) vers /connexion, le navigateur intégré refusant son certificat auto-signé.
+
+## Carte de connexion à largeur fixe (2026-12-11)
+
+- Défaut : la carte FaceIN intégrée passait de 760 à 595 px selon la longueur du message affiché. Cause : le centrage du body de la pop-up (`justify-items: center`), reporté sur le conteneur par le scope, faisait prendre à la carte la largeur de son contenu.
+- Correctif (`src/lib/facein/embed.ts`) : `justify-items: normal` sur le conteneur et `width: 100%` sur la carte. La pop-up autonome n'était pas touchée (`.page` à largeur fixe).
+- Vérifié sur six messages successifs et au changement d'onglet : carte 760 px, caméra 395 × 385 px, formulaire 292 px, constants. Build OK, NGINX reconstruit.
+
+## Textes grand public (2026-12-11)
+
+- `tsc` et `npm run build` : OK ; image NGINX reconstruite.
+- Texte visible de 8 pages (accueil, Fonctionnement, Offres, À propos, Confidentialité, CGU, mentions légales, Connexion) analysé : plus aucun terme technique hors section développeurs (« jeton ») et « sans engagement » (sens commercial).
+- Schéma « appareil perdu » : « Désactivation » tient dans sa boîte (99 px sur 150). Page Fonctionnement : schéma et étapes vérifiés à l'écran. Aucune erreur console.
+- Non vérifié à l'écran : toutes les fenêtres agrandies des widgets et le parcours complet de la démo (textes modifiés dans le code, build OK).
+
+## Connexion grand public (2026-12-11)
+
+- Build OK ; image NGINX reconstruite.
+- Page Connexion (dev) : pas de bouton de suppression, journal et bloc sous la caméra masqués, nouveaux textes affichés, aucune erreur console.
+- Connexion simulée (événement `facein:authentifie`) : redirection vers Mon espace, en-tête « Mon espace », bouton « Supprimer mon compte » présent ; session de test effacée ensuite.
+- Incident corrigé : la suppression de la copie temporaire (worktree avec jonction) avait effacé une partie de `frontend/node_modules` ; restauré par `npm install`, package.json et lockfile inchangés.
+- Non vérifié : connexion réelle avec caméra après ces changements ; reste du site encore à reformuler pour le grand public.
+
+## Connexion intégrée et redirection partenaire (2026-12-11)
+
+- `npm run build` (typecheck compris) : OK.
+- Pile Docker démarrée : la page Connexion (Vite, port 5173) charge le client depuis /popup/ ; moteur ZKP prêt ; onglet Connexion par défaut ; aucune erreur console.
+- `?service=novapay-demo&retour=https://localhost:8443/demo/` : bandeau NovaPay affiché, retour accepté ; un retour vers une origine non déclarée est refusé (pas de redirection).
+- Démo NovaPay servie en local (origine déclarée http://127.0.0.1:3001) : le fragment est lu puis effacé de l'adresse ; un `etat` différent est refusé.
+- Non vérifié : connexion biométrique complète (caméra et visage enrôlé), vérification réelle du jeton au retour sur https://localhost:8443 (certificat auto-signé refusé par le navigateur de test). https://localhost sert encore l'ancien build tant que l'image NGINX n'est pas reconstruite.
+
+## Rubans ASCII (2026-12-11)
+
+- `npm run build` (typecheck compris) : OK ; plus de chunk three.js.
+- Navigateur intégré (Intel UHD 620) : 1,56 ms par image, GPU compris, en plein écran (1514×1049 px de tampon).
+- Accueil : fond collé sous l'en-tête (69 px), présent au défilement, curseur vérifié ; bandeau démo et page Connexion en version légère ; aucune erreur console.
+- 375 px : aucun débordement horizontal, rubans atténués (opacité 0,34) derrière le titre.
+- L'animation ASCII « preuve ZKP » de la section précédente a été retirée à la demande (section et code supprimés).
+- Non mesuré : 60 images/s réelles (le panneau de test plafonne à 30), mobiles réels.
+
+## Animation ASCII ZKP (2026-12-11)
+
+- `npm run build` (typecheck compris) : OK. Bundle principal +32 Ko (+13 Ko gzip).
+- Navigateur intégré (GPU Intel UHD 620, 1024 px) : ~5,7 ms de calcul par image ; le panneau plafonne à 30 images/s, même sans animation.
+- Les 5 chapitres vérifiés visuellement à 1024 et 375 px ; curseur (répulsion et lueur) vérifié.
+- 320, 1440, 2560 px : aucun débordement horizontal ; cadre 288×440 à 320 px, 1160×620 au-delà de 1290 px.
+- `prefers-reduced-motion: reduce` : image fixe (chapitre Vérification), pas de bouton Rejouer, chapitres cliquables ; repli Canvas 2D vérifié (Chrome sans GPU).
+- Non mesuré : 60 images/s sur un navigateur non plafonné, mobiles réels.
+
+## Hero 3D interactif (2026-12-10)
+
+- `npm run build` (typecheck compris) : OK. Avertissement de taille sur le chunk `HeroScene` (932 Ko, 248 Ko gzip), chargé en différé sur l'accueil seulement.
+- Chrome headless (WebGL logiciel) à 320, 375, 768, 1440 et 2560 px : scène collée sous la navigation, bas = haut du bandeau défilant, aucun débordement horizontal.
+- `prefers-reduced-motion: reduce` : ruban SVG affiché, pas de WebGL.
+- Mobile : rubans atténués (opacité 0,36) pour garder le titre lisible ; 650 particules au lieu de 1 800.
+- Non mesuré : fluidité sur un vrai GPU (le rendu logiciel de test tourne à ~4 images/s, non représentatif).
+
+## Textes professionnels et illustrations (2026-12-10)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run build` (typecheck compris) | Réussi |
+| Recherche des mentions internes (« prototype », « à venir », « à définir », « illustratif », « visé », « SAE »…) dans `src/` | Plus aucune dans les pages affichées, hormis mentions légales et responsable de traitement (volontaire) et `ExperienceWidget*` (non affiché) |
+| Ruban du hero, 320, 375, 768, 1024, 1440 et 2560 px | Haut du ruban = bas de la barre de navigation, bas du ruban = haut du bandeau défilant, pas de débordement horizontal, texte lisible sur mobile |
+| Ruban pendant la dérive (10 s, 20 mesures) | Bord haut des bandes toujours au moins 99 px au-dessus du bloc : aucun trou |
+| Bandeau démo 1440, 900 et 600 px | Terminal opaque, ruban contenu dans la carte |
+| Fenêtre « Identité liée à un appareil » | Nouveau texte, sans étiquette « Illustration » |
+
 ## Introduction « fuite de données / bouclier » de l’accueil (2026-12-04, version interactive)
 
 | Vérification | Résultat |

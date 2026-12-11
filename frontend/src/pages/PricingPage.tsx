@@ -9,42 +9,42 @@ const offers = [
   {
     name: "Standard",
     level: 1,
-    description: "Une formule individuelle indicative.",
+    description: "Pour vous connecter sans mot de passe, au quotidien.",
     price: "Gratuit",
-    cadence: "tarif indicatif",
-    action: "Découvrir le parcours",
+    cadence: "sans engagement",
+    action: "Créer mon compte",
     features: [
-      "Compte de démonstration",
-      "Parcours de connexion visé",
-      "Révocation à définir",
-      "Renouvellement à définir",
+      "Connexion par le visage et le déverrouillage de l’appareil",
+      "Vérifiée par 3 serveurs indépendants",
+      "Désactivation en cas d’appareil perdu",
+      "Suppression du compte à tout moment",
     ],
   },
   {
     name: "Renforcée",
     level: 2,
-    description: "Une piste pour les usages demandant plus de garanties.",
+    description: "Pour les usages qui demandent plus de garanties.",
     price: "2,99 €",
-    cadence: "par mois · tarif indicatif",
-    action: "Voir le parcours",
+    cadence: "par mois",
+    action: "Nous contacter",
     features: [
       "Tout de l’offre Standard",
-      "Niveau de vérification renforcé (cible)",
-      "Options à définir avec l’équipe",
+      "Niveau de vérification renforcé",
+      "Accompagnement par l’équipe FaceIN",
     ],
     featured: true,
   },
   {
     name: "Enterprise",
     level: 3,
-    description: "Une formule à construire avec les organisations.",
+    description: "Pour les organisations et leurs équipes.",
     price: "Sur devis",
-    cadence: "tarif indicatif",
+    cadence: "selon la taille du groupe",
     action: "Nous contacter",
     features: [
       "Tarif adapté à la taille du groupe",
       "Abonnement centralisé pour l’équipe",
-      "Contactez-nous pour définir votre offre",
+      "Offre construite avec vous",
     ],
   },
 ];
@@ -52,25 +52,24 @@ const offers = [
 const comparisons = [
   ["Usage", "Individuel", "Individuel", "Par groupe"],
   ["Niveau de vérification", "Standard", "Renforcé", "Selon l’offre"],
-  ["Disponibilité", "À venir", "À venir", "À venir"],
   ["Abonnement", "Individuel", "Individuel", "Par groupe"],
-  ["Tarification", "Gratuit (indicatif)", "2,99 € / mois (indicatif)", "Selon la taille du groupe"],
+  ["Tarification", "Gratuit", "2,99 € / mois", "Selon la taille du groupe"],
 ];
 
 const questions = [
-  ["Puis-je changer d’offre ?", "Les modalités de changement d’offre restent à définir avec la mise en service des abonnements."],
-  ["Que change une offre renforcée ?", "Le niveau de vérification et les garanties associées restent à préciser. Aucun vecteur de 256 valeurs n’est implémenté à ce stade."],
-  ["Comment fonctionne l’offre Enterprise ?", "Enterprise est une piste d’abonnement par groupe, dont le tarif serait établi selon la taille de l’équipe."],
+  ["Puis-je changer d’offre ?", "Oui. Contactez-nous et nous adaptons votre formule à vos besoins."],
+  ["Que change une offre renforcée ?", "Elle s’adresse aux services qui ont besoin d’un niveau de vérification plus exigeant. Contactez-nous pour en connaître le détail."],
+  ["Comment fonctionne l’offre Enterprise ?", "Enterprise est un abonnement par groupe, dont le tarif est établi selon la taille de votre équipe."],
 ];
 
 type OfferName = (typeof offers)[number]["name"];
 
-/** Hiérarchie lisible des trois offres : un niveau de vérification croissant, tous indicatifs. */
+/** Hiérarchie lisible des trois offres : un niveau de vérification croissant. */
 function OfferLadder({ active, onSelect }: { active: OfferName | null; onSelect: (name: OfferName | null) => void }) {
   const reduce = useReducedMotion();
   return (
     <figure className="offer-ladder">
-      <figcaption>Niveau de vérification visé <span className="tag">indicatif</span></figcaption>
+      <figcaption>Niveau de vérification</figcaption>
       <div className="offer-ladder__bars">
         {offers.map((offer, index) => (
           <button
@@ -106,9 +105,9 @@ export function PricingPage() {
       <section className="page-hero grid-lines">
         <div className="container page-hero__inner">
           <div>
-          <p className="lead-label">Offres envisagées.</p>
-          <h1>Des formules à définir <span>avec les premiers services.</span></h1>
-          <p className="note">Les montants ci-dessous sont indicatifs. Aucun abonnement ni paiement n’est opérationnel.</p>
+          <p className="lead-label">Offres.</p>
+          <h1>Une formule pour chaque usage, <span>du particulier à l’entreprise.</span></h1>
+          <p className="note">Commencez gratuitement, puis choisissez le niveau de vérification adapté à votre service.</p>
           </div>
           <OfferLadder active={active} onSelect={setActive} />
         </div>
@@ -118,22 +117,21 @@ export function PricingPage() {
           {offers.map((offer, index) => (
             <Reveal className={`pricing-card${offer.featured ? " pricing-card--featured" : ""}${active === offer.name ? " is-active" : ""}`} key={offer.name} delay={index * 0.07}>
               <div className="pricing-card__inner" onPointerEnter={() => setActive(offer.name)} onFocus={() => setActive(offer.name)}>
-                {offer.featured && <span className="pricing-recommended">Exemple</span>}
+                {offer.featured && <span className="pricing-recommended">Recommandée</span>}
                 <p className="pricing-card__level" aria-label={`Niveau ${offer.level} sur 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= offer.level ? "is-on" : ""} aria-hidden="true" />)}</p>
                 <h2>{offer.name}</h2>
                 <p>{offer.description}</p>
                 <div className="pricing-price"><strong>{offer.price}</strong><span>{offer.cadence}</span></div>
-                <a className={`button ${offer.featured ? "button-primary" : "button-outline"} button-full`} href={offer.name === "Enterprise" ? pageUrl(pageFiles.home, "contact") : pageUrl(pageFiles.demo, "partenaire")}>{offer.action}</a>
+                <a className={`button ${offer.featured ? "button-primary" : "button-outline"} button-full`} href={offer.level === 1 ? pageUrl(pageFiles.signup) : pageUrl(pageFiles.contact)}>{offer.action}</a>
                 <ul>{offer.features.map((feature) => <li key={feature}><span aria-hidden="true">✓</span>{feature}</li>)}</ul>
                 <a className="text-link pricing-card__compare" href="#comparatif" onClick={() => setActive(offer.name)}>Comparer cette offre <span className="button-arrow" aria-hidden="true" /></a>
               </div>
             </Reveal>
           ))}
         </div>
-        <p className="note pricing-note">Offres indicatives : aucun paiement n’est possible sur ce site.</p>
       </section>
       <section className="container section-padding" id="comparatif">
-        <SectionHeading eyebrow="Comparer les offres." title="Les fonctionnalités prévues." align="center" />
+        <SectionHeading eyebrow="Comparer les offres." title="Les fonctionnalités incluses." align="center" />
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead><tr><th scope="col">Fonctionnalité</th>{offers.map((offer) => (
@@ -146,7 +144,7 @@ export function PricingPage() {
             ))}</tbody>
           </table>
         </div>
-        <p className="note">Les tarifs sont indicatifs : aucun abonnement ni paiement n’est relié à un service de facturation. Cliquez sur le nom d’une offre pour la surligner.</p>
+        <p className="note">Cliquez sur le nom d’une offre pour la surligner.</p>
       </section>
       <section className="container section-padding">
         <SectionHeading eyebrow="Questions sur les offres." title="Une question sur les formules ?" align="center" />

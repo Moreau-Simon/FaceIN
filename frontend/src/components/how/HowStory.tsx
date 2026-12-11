@@ -36,13 +36,13 @@ function useCompact() {
 type ActorId = keyof typeof POS;
 
 const ACTORS: { id: ActorId; label: string; icon: FlowIconName; round?: boolean; labelAbove?: boolean; noteAbove?: boolean }[] = [
-  { id: "service", label: "Service demandé", icon: "site", labelAbove: true },
+  { id: "service", label: "Site visité", icon: "site", labelAbove: true },
   { id: "device", label: "Votre appareil", icon: "device" },
   { id: "device2", label: "Autre appareil", icon: "device" },
-  { id: "gateway", label: "Nœud initiateur", icon: "data", noteAbove: true },
-  { id: "a", label: "Pair A", icon: "node", round: true },
-  { id: "b", label: "Pair B", icon: "node", round: true },
-  { id: "c", label: "Pair C", icon: "node", round: true },
+  { id: "gateway", label: "Serveur FaceIN", icon: "data", noteAbove: true },
+  { id: "a", label: "Serveur A", icon: "node", round: true },
+  { id: "b", label: "Serveur B", icon: "node", round: true },
+  { id: "c", label: "Serveur C", icon: "node", round: true },
 ];
 const EDGES: [ActorId, ActorId][] = [["service", "gateway"], ["device", "gateway"], ["device2", "gateway"], ["gateway", "a"], ["gateway", "b"], ["gateway", "c"]];
 
@@ -53,21 +53,21 @@ type Scene = { active: ActorId[]; done?: ActorId[]; show?: ActorId[]; flows: Flo
 const SCENES: Scene[] = [
   {
     active: ["device"],
-    flows: [{ from: "device", to: "gateway", at: 0, label: "engagement" }],
-    notes: { device: "capture locale", gateway: "engagement gardé" },
+    flows: [{ from: "device", to: "gateway", at: 0, label: "code" }],
+    notes: { device: "visage analysé ici", gateway: "code gardé" },
   },
   {
     active: ["device2"],
     done: ["device"],
     show: ["device2"],
-    flows: [{ from: "gateway", to: "device2", at: 0, label: "infos auxiliaires" }],
-    notes: { device2: "valeur recalculée", gateway: "faisabilité à valider" },
+    flows: [{ from: "device2", to: "gateway", at: 0, label: "nouveau code" }],
+    notes: { device2: "nouvelle inscription", gateway: "ancien désactivé" },
   },
   {
     active: ["service", "device"],
     flows: [
       { from: "service", to: "gateway", at: 0, label: "demande" },
-      { from: "gateway", to: "device", at: 1, label: "nonce" },
+      { from: "gateway", to: "device", at: 1, label: "défi" },
       { from: "device", to: "gateway", at: 2, label: "preuve" },
     ],
     notes: { device: "preuve produite" },
@@ -79,16 +79,16 @@ const SCENES: Scene[] = [
       { from: "gateway", to: "b", at: 0, label: "preuve" },
       { from: "gateway", to: "c", at: 0 },
       { from: "a", to: "gateway", at: 1, tone: "ok" },
-      { from: "b", to: "gateway", at: 1, label: "vote", tone: "ok" },
+      { from: "b", to: "gateway", at: 1, label: "avis", tone: "ok" },
       { from: "c", to: "gateway", at: 1, tone: "ok" },
     ],
-    notes: { gateway: "seuil à définir" },
+    notes: { gateway: "accord : 2 sur 3" },
   },
   {
     active: ["service"],
     done: ["device", "gateway", "a", "b", "c"],
-    flows: [{ from: "gateway", to: "service", at: 0, label: "résultat" }],
-    notes: { service: "jeton à définir" },
+    flows: [{ from: "gateway", to: "service", at: 0, label: "réponse" }],
+    notes: { service: "accès confirmé" },
   },
 ];
 

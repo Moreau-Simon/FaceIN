@@ -16,7 +16,7 @@ export function SiteShell({ children, variant = "default" }: SiteShellProps) {
       {variant === "default" ? <SiteFooter /> : (
         <footer className="auth-footer container">
           <small>© 2026 FaceIN</small>
-          <a href={pageUrl(pageFiles.home, "contact")}>Contact</a>
+          <a href={pageUrl(pageFiles.contact)}>Contact</a>
           <a href={pageFiles.privacy}>Confidentialité</a>
           <a href={pageFiles.legalNotice}>Mentions légales</a>
         </footer>

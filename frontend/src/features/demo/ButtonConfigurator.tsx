@@ -119,7 +119,7 @@ export function ButtonConfigurator({ onTryUser }: { onTryUser: () => void }) {
             </div>
           </div>
           <p className="config-preview__status" role="status">
-            {clicked && <>Ce bouton ouvrirait {config.mode === "popup" ? "la fenêtre FaceIN" : "la page FaceIN"}. <button type="button" className="text-button" onClick={onTryUser}>Essayer le parcours complet</button></>}
+            {clicked && <>Ce bouton ouvre {config.mode === "popup" ? "la fenêtre FaceIN" : "la page FaceIN"}. <button type="button" className="text-button" onClick={onTryUser}>Essayer le parcours complet</button></>}
           </p>
         </div>
 
@@ -127,7 +127,7 @@ export function ButtonConfigurator({ onTryUser }: { onTryUser: () => void }) {
           <Segmented legend="Code à copier" name="cfg-code" value={codeTab} onChange={setCodeTab}
             options={[{ value: "html", label: "HTML" }, { value: "js", label: "JavaScript" }]} />
           <CodeBlock label={codeTab === "html" ? "HTML" : "JavaScript"} code={codeTab === "html" ? htmlSnippet(config) : jsSnippet(config)} />
-          <p className="note">SDK à venir : ces attributs décrivent l’API visée, aucun script n’est encore publié.</p>
+          <p className="note">Vérifiez toujours le jeton reçu sur votre serveur avant d’ouvrir une session.</p>
         </div>
       </div>
     </div>

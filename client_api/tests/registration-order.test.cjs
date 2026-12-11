@@ -102,6 +102,9 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, co
     Uint8Array,
     Float64Array,
     console: { error() {}, log() {}, warn() {} },
+    // register() bascule sur l'onglet Connexion après 1,5 s : sans DOM dans le
+    // bac à sable, on neutralise cette bascule plutôt que de l'exécuter.
+    setTimeout: () => 0,
   };
   vm.createContext(sandbox);
   vm.runInContext(lire("template-crypto.js"), sandbox);
@@ -133,7 +136,7 @@ test("ordre : défis du serveur, capture, passkey, engagement, compte, puis sauv
     "register",
     "save",
   ]);
-  assert.match(statuts.at(-1).msg, /Inscription réussie/);
+  assert.match(statuts.at(-1).msg, /Compte créé/);
 });
 
 test("un refus de l'API (409) ne laisse aucun modèle local", async () => {

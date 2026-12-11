@@ -33,7 +33,7 @@
         <div class="auth-card__intro">
             <h1 id="facein-title">Confirmez votre visage</h1>
             <p class="auth-card__lead">
-                Votre visage reste sur cet appareil ; identifiant, e-mail et empreinte cryptographique sont transmis à FaceIN.
+                Votre visage ne quitte jamais cet appareil. FaceIN reçoit seulement votre pseudo, votre e-mail et la confirmation que c’est bien vous.
             </p>
             <!-- Site partenaire qui a ouvert la pop-up (?service=...), rempli par facein-core.js -->
             <p id="partenaire-info" class="partenaire-info" role="status" hidden></p>
@@ -80,18 +80,17 @@
                          Posé sur le bord du cercle, il ne masque pas le visage. -->
                     <div class="scanner__glyph" id="glyph-register" aria-hidden="true" hidden></div>
                 </div>
-                <div class="scanner__instruction">
+                <!-- Consigne du scanner : gardée pour le script mais masquée, la zone de statut
+                     du formulaire affiche déjà le même message (pas de répétition). -->
+                <div class="scanner__instruction" hidden>
                     <span class="scanner__counter" id="counter-register">En attente</span>
                     <p class="scanner__title" id="instruction-register">Saisissez vos informations pour continuer.</p>
-                    <button id="btn-retry-camera-register" class="btn-secondary camera-retry" type="button" hidden>
-                        Réessayer la caméra
-                    </button>
                 </div>
             </div>
 
             <div class="auth-form">
                 <div class="field">
-                    <label for="user-id-register">Identifiant public</label>
+                    <label for="user-id-register">Pseudo</label>
                     <input type="text" id="user-id-register" name="user-id-register" placeholder="Ex : alice_92"
                            autocomplete="username" autocapitalize="off" spellcheck="false"
                            minlength="3" maxlength="64" pattern="[A-Za-z0-9_\-]{3,64}"
@@ -104,14 +103,14 @@
                     <input type="email" id="email-register" name="email-register" placeholder="vous@exemple.fr"
                            autocomplete="email" autocapitalize="off" spellcheck="false"
                            aria-describedby="email-register-hint" required>
-                    <small id="email-register-hint" aria-live="polite">Adresse enregistrée dans FaceIN et sur cet appareil.</small>
+                    <small id="email-register-hint" aria-live="polite">Elle vous servira à vous connecter.</small>
                 </div>
 
                 <label class="checkbox">
                     <input type="checkbox" id="consent-register">
                     <span>
-                        J’accepte le test anti-photo sur cet appareil. Identifiant, e-mail et empreinte cryptographique
-                        sont envoyés à FaceIN ; le vecteur reste local.
+                        J’accepte que mon visage soit analysé sur cet appareil pour vérifier que c’est bien moi.
+                        Mon image n’est jamais envoyée.
                     </span>
                 </label>
 
@@ -119,8 +118,11 @@
                     Créer un compte
                 </button>
                 <div id="status-register" class="status-box status-info" role="status">
-                    Saisissez identifiant et e-mail, acceptez l’analyse, puis créez le compte.
+                    Choisissez un pseudo, saisissez votre e-mail et cochez la case pour créer votre compte.
                 </div>
+                <button id="btn-retry-camera-register" class="btn-secondary camera-retry" type="button" hidden>
+                    Réessayer la caméra
+                </button>
             </div>
         </section>
 
@@ -151,12 +153,11 @@
                     </div>
                     <div class="scanner__glyph" id="glyph-auth" aria-hidden="true" hidden></div>
                 </div>
-                <div class="scanner__instruction">
+                <!-- Consigne du scanner : gardée pour le script mais masquée, la zone de statut
+                     du formulaire affiche déjà le même message (pas de répétition). -->
+                <div class="scanner__instruction" hidden>
                     <span class="scanner__counter" id="counter-auth">En attente</span>
                     <p class="scanner__title" id="instruction-auth">Saisissez votre e-mail pour commencer</p>
-                    <button id="btn-retry-camera-auth" class="btn-secondary camera-retry" type="button" hidden>
-                        Réessayer la caméra
-                    </button>
                 </div>
             </div>
 
@@ -166,7 +167,7 @@
                     <input type="email" id="email-auth" name="email-auth" placeholder="vous@exemple.fr"
                            autocomplete="email" autocapitalize="off" spellcheck="false"
                            aria-describedby="email-auth-hint" required>
-                    <small id="email-auth-hint" aria-live="polite">Adresse enregistrée dans FaceIN et sur cet appareil ; le vecteur reste local.</small>
+                    <small id="email-auth-hint" aria-live="polite">L’adresse utilisée lors de votre inscription.</small>
                 </div>
 
                 <button id="btn-auth" class="btn-primary" type="button">
@@ -175,22 +176,20 @@
 
                 <!-- Proposé après une connexion réussie : la passkey devient ensuite obligatoire -->
                 <button id="btn-passkey" class="btn-secondary" type="button" hidden>
-                    Associer une passkey
+                    Protéger mon compte avec le déverrouillage de l’appareil
                 </button>
 
-                <!-- Proposé après une connexion réussie : droit à l'effacement (RGPD, article 17) -->
-                <button id="btn-supprimer-compte" class="btn-danger" type="button" hidden
-                        aria-label="Supprimer mon compte et mes données">
-                    Supprimer mon compte
-                </button>
                 <div id="status-auth" class="status-box status-info" role="status">
-                    Saisissez l’adresse e-mail utilisée lors de l’inscription sur cet appareil, puis cliquez sur « Se connecter ».
+                    Saisissez l’adresse e-mail de votre compte, puis cliquez sur « Se connecter avec FaceIN ».
                 </div>
+                <button id="btn-retry-camera-auth" class="btn-secondary camera-retry" type="button" hidden>
+                    Réessayer la caméra
+                </button>
             </div>
         </section>
 
-        <!-- Journal technique repliable : équivalent du tech-log du site FaceIN -->
-        <details class="tech-log">
+        <!-- Journal technique, pour le développement uniquement : affiché avec ?debug=1 -->
+        <details class="tech-log" id="tech-log" hidden>
             <summary>
                 <span class="tech-log__label">Journal technique</span>
                 <span class="tech-log__count" id="log-count">0</span>
@@ -229,15 +228,15 @@
 <script src="js/config.js?v=20261211-01"></script>
 <script src="js/storage.js?v=20261205-04"></script>
 <script src="js/template-crypto.js?v=20261205-04"></script>
-<script src="js/face-capture.js?v=20261205-04"></script>
+<script src="js/face-capture.js?v=20261211-02"></script>
 <script src="js/zkp-engine.js?v=20261205-04"></script>
 <script src="js/face-mesh.js?v=20261205-02"></script>
 <script src="js/face-overlay.js?v=20261203-8"></script>
 <script src="js/anti-spoof.js?v=20261203-12"></script>
-<script src="js/liveness.js?v=20261211-01"></script>
+<script src="js/liveness.js?v=20261211-03"></script>
 <script src="js/face-glyph.js?v=20261203-12"></script>
-<script src="js/passkey.js?v=20261205-04"></script>
-<script src="js/facein-core.js?v=20261205-04"></script>
+<script src="js/passkey.js?v=20261211-02"></script>
+<script src="js/facein-core.js?v=20261211-02"></script>
 
 </body>
 </html>

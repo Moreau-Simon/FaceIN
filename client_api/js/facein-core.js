@@ -153,6 +153,43 @@ class FaceInCore {
         }
     }
 
+    /**
+     * Adresse de retour du site partenaire (?retour=), acceptée seulement en http(s)
+     * et sur une origine déclarée par ce site. Sinon null (pas de redirection).
+     */
+    retourPartenaire() {
+        const brut = new URLSearchParams(window.location.search).get('retour');
+        if (!brut || !this.partenaire) return null;
+        try {
+            const url = new URL(brut);
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+            return (this.partenaire.origines || []).includes(url.origin) ? url : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Renvoie l'utilisateur sur le site partenaire avec le jeton dans le fragment (#) :
+     * un fragment n'est ni envoyé aux serveurs ni recopié dans le Referer. Le paramètre
+     * ?etat= du partenaire lui est rendu tel quel pour qu'il vérifie la réponse.
+     */
+    renvoyerAuPartenaire(token, userId) {
+        const retour = this.retourPartenaire();
+        if (!retour) return;
+        const etat = new URLSearchParams(window.location.search).get('etat') || '';
+        const fragment = new URLSearchParams({
+            facein_token: token,
+            user_id: userId,
+            service: this.partenaire.identifiant,
+            etat,
+        });
+        retour.hash = fragment.toString();
+        this.log(`[Connexion] Retour vers ${this.partenaire.nom} (${retour.origin})…`, 'success');
+        this.updateStatus(`✅ Authentifié ! Retour vers ${this.partenaire.nom}…`, false, 'auth');
+        setTimeout(() => window.location.assign(retour.toString()), 600);
+    }
+
     /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
     signalerPartenaireInvalide() {
         this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
@@ -162,6 +199,9 @@ class FaceInCore {
      * Initialise les composants matériels, cryptographiques et l'interface utilisateur
      */
     async init() {
+        // Journal technique : réservé au développement (?debug=1), jamais montré aux utilisateurs.
+        const journal = document.getElementById('tech-log');
+        if (journal) journal.hidden = !new URLSearchParams(window.location.search).has('debug');
         // Un cache navigateur peut servir un ancien module avec le nouveau
         // orchestrateur : on recharge avant de toucher à la caméra. Si le
         // rechargement a déjà eu lieu (garde `client`), on s'arrête pour
@@ -204,8 +244,8 @@ class FaceInCore {
             this.switchTab('auth');
         }
         const attente = this.currentTab === 'auth'
-            ? "Saisissez l'adresse e-mail enregistrée sur cet appareil pour commencer."
-            : "Saisissez identifiant et e-mail, acceptez l’analyse, puis créez le compte.";
+            ? "Saisissez l’adresse e-mail de votre compte, puis cliquez sur « Se connecter avec FaceIN »."
+            : "Choisissez un pseudo, saisissez votre e-mail et cochez la case pour créer votre compte.";
         this.updateStatus(attente, false, this.currentTab);
         this.log("La caméra attend la validation du formulaire et du consentement.");
     }
@@ -225,7 +265,7 @@ class FaceInCore {
             this.masquerRelanceCamera();
             this.log("Webcam et modèles d'IA faciale prêts.", "success");
             this.updateStatus(
-                "Caméra prête. La vérification du visage va commencer.",
+                "Caméra prête : la vérification va commencer.",
                 false,
             );
             return true;
@@ -671,7 +711,7 @@ class FaceInCore {
 
         // Aucune capture biométrique sans consentement explicite (RGPD, article 9)
         if (!document.getElementById('consent-register')?.checked) {
-            this.updateStatus("❌ Veuillez accepter l'analyse de votre visage avant l'inscription.", true, 'register');
+            this.updateStatus("❌ Cochez la case pour accepter l’analyse de votre visage sur cet appareil.", true, 'register');
             return;
         }
 
@@ -728,7 +768,7 @@ class FaceInCore {
                 // structurés. Seul le verdict final réactive le scanner pour
                 // afficher la coche de réussite.
                 onStatus: (msg) => this.updateStatus(msg, false, 'register', {
-                    scanner: /^Test anti-photo réussi/i.test(msg),
+                    scanner: /^Vérification réussie/i.test(msg),
                 }),
                 onErreur: (msg) => this.log(`[Liveness] ${msg}`, 'warn'),
                 onCalibrating: () => this.afficherCalibrage('register'),
@@ -744,13 +784,13 @@ class FaceInCore {
 
             // Étape 3 : Passkey du compte (exigée à chaque connexion). Sa sortie
             // PRF, si l'appareil la fournit, chiffre le modèle facial.
-            this.updateStatus("Créez la passkey de votre compte (Windows Hello, Face ID…)...", false, 'register');
+            this.updateStatus("Confirmez avec le déverrouillage de votre appareil (Windows Hello, Face ID, empreinte…).", false, 'register');
             const prfSel = window.ModeleChiffre.octetsAleatoires(32);
             const creation = await window.PasskeyManager.creerPourInscription(prep.passkey, prfSel);
 
             // Étape 4 : Engagement salé et modèle chiffré, prêts AVANT l'appel à
             // l'API : rien n'est écrit localement si le serveur refuse.
-            this.updateStatus("Calcul de l'engagement cryptographique...", false, 'register');
+            this.updateStatus("Sécurisation de votre compte…", false, 'register');
             const sel = window.ZkpEngine.genererSel();
             const commitment = await window.ZkpEngine.computeCommitment(
                 window.ZkpEngine.scaleVector(descriptor),
@@ -772,7 +812,7 @@ class FaceInCore {
             this.log(`[Inscription] Modèle facial chiffré (${protection === 'prf' ? 'clé dérivée de la passkey' : 'clé locale non extractible'}).`);
 
             // Étape 5 : Enregistrement du compte, de son engagement et de la passkey
-            this.updateStatus("Enregistrement du compte sur FaceIN...", false, 'register');
+            this.updateStatus("Création du compte…", false, 'register');
             const apiUrl = `${window.CONFIG.API_BASE_URL}/register`;
             this.log(`[Inscription] POST ${apiUrl} avec identifiant, e-mail, engagement et passkey.`);
             const responseData = await this.envoyerJson(apiUrl, {
@@ -790,7 +830,7 @@ class FaceInCore {
             this.log(`[Inscription] Réponse serveur: ${JSON.stringify(responseData)}`, "success");
 
             // Étape 6 : Sauvegarde locale du modèle chiffré, compte accepté par l'API
-            this.updateStatus("Sauvegarde locale du modèle chiffré...", false, 'register');
+            this.updateStatus("Enregistrement sur cet appareil…", false, 'register');
             try {
                 await window.StorageManager.saveModele(
                     userId,
@@ -802,12 +842,14 @@ class FaceInCore {
                 // Compte créé côté serveur mais modèle non conservé : la
                 // connexion sera impossible sur cet appareil. On le dit clairement.
                 throw new Error(
-                    `Compte créé, mais le modèle facial n'a pas pu être enregistré sur cet appareil (${erreurLocale.message}). ` +
+                    `Votre compte a été créé, mais cet appareil n’a pas pu l’enregistrer (${erreurLocale.message}). ` +
                     "Contactez le support pour supprimer ce compte avant de vous réinscrire.",
                 );
             }
             this.log(`[Inscription] Modèle chiffré stocké dans IndexedDB (FaceInDB) pour '${userId}'.`);
-            this.updateStatus("✅ Inscription réussie !", false, 'register');
+            this.updateStatus("✅ Compte créé ! Vous pouvez maintenant vous connecter.", false, 'register');
+            // Suite logique : l'onglet Connexion (switchTab y recopie l'e-mail saisi).
+            setTimeout(() => this.switchTab('auth'), 1500);
 
         } catch (error) {
             cameraPromise?.then((cameraReady) => {
@@ -816,7 +858,7 @@ class FaceInCore {
             console.error("[Inscription] Erreur:", error);
             this.log(`[Inscription] Erreur: ${error.message}`, "error");
             if (!this.gererErreurCamera(error)) {
-                this.updateStatus(`❌ Erreur: ${error.message}`, true, 'register');
+                this.updateStatus(`❌ ${error.message}`, true, 'register');
             }
         } finally {
             this.setProcessing(false, 'register');
@@ -880,7 +922,7 @@ class FaceInCore {
         try {
           // Étape 1 : Résolution du compte et du vecteur, conservés sur cet appareil.
           this.updateStatus(
-            "Recherche du compte sur cet appareil...",
+            "Recherche de votre compte…",
             false,
             "auth",
           );
@@ -893,7 +935,7 @@ class FaceInCore {
           }
           const enregistrement = await window.StorageManager.getEnregistrement(userId);
           if (!enregistrement) {
-            const msg = "Aucun modèle facial trouvé. Inscrivez-vous d'abord sur cet appareil.";
+            const msg = "Aucun compte FaceIN n’est enregistré sur cet appareil. Inscrivez-vous d’abord.";
             this.log(`[Connexion] ${msg}`, "warn");
             this.updateStatus(`❌ ${msg}`, true, "auth");
             return;
@@ -903,7 +945,7 @@ class FaceInCore {
             // incompatibles avec le circuit actuel.
             const msg =
               "Ce compte a été créé avec une version précédente de FaceIN, qui n'est plus prise en charge. " +
-              "Réinscrivez-vous avec un nouvel identifiant (l'ancien compte peut être supprimé par le support).";
+              "Réinscrivez-vous avec un nouveau pseudo (l'ancien compte peut être supprimé par le support).";
             this.log(`[Connexion] ${msg}`, "warn");
             this.updateStatus(`❌ ${msg}`, true, "auth");
             return;
@@ -914,7 +956,7 @@ class FaceInCore {
           // (AVANT la capture : les défis doivent être imposés par le serveur,
           //  aléatoires et frais — le nonce vit 120 s, et la passkey, le test de
           //  vie, la preuve et l'appel /authenticate doivent tenir dans cette fenêtre)
-          this.updateStatus("Demande du nonce anti-rejeu...", false, "auth");
+          this.updateStatus("Préparation de la connexion…", false, "auth");
           let nonceUrl = `${window.CONFIG.API_BASE_URL}/nonce/${encodeURIComponent(userId)}`;
           if (this.partenaire) {
             // Nonce, défis et passkey liés au site partenaire
@@ -954,7 +996,7 @@ class FaceInCore {
           // Elle signe le challenge de la session et, en mode PRF, fournit la clé
           // du modèle facial : le modèle n'est lisible qu'après cette étape.
           this.updateStatus(
-            "Confirmez avec votre passkey (Windows Hello, Face ID…)...",
+            "Confirmez avec le déverrouillage de votre appareil (Windows Hello, Face ID, empreinte…).",
             false,
             "auth",
           );
@@ -981,7 +1023,7 @@ class FaceInCore {
 
           // Étape 4 : Capture du visage actuel AVEC test de vie anti-photo
           this.updateStatus(
-            "Capture du visage (suivez les instructions)...",
+            "Regardez la caméra et suivez les consignes.",
             false,
             "auth",
             { scanner: false },
@@ -992,7 +1034,7 @@ class FaceInCore {
             // Le scanner est piloté par les callbacks structurés ci-dessous :
             // le message de statut ne doit pas écraser « Défi 2 sur 3 ».
             onStatus: (msg) => this.updateStatus(msg, false, "auth", {
-              scanner: /^Test anti-photo réussi/i.test(msg),
+              scanner: /^Vérification réussie/i.test(msg),
             }),
             onErreur: (msg) => this.log(`[Liveness] ${msg}`, "warn"),
             onCalibrating: () => this.afficherCalibrage("auth"),
@@ -1015,7 +1057,7 @@ class FaceInCore {
             modele.sel,
           );
           this.updateStatus(
-            "Génération de la preuve ZKP (peut prendre quelques secondes)...",
+            "Vérification de votre visage… (quelques secondes)",
             false,
             "auth",
           );
@@ -1033,7 +1075,7 @@ class FaceInCore {
           this.log(`[Connexion] Preuve générée avec succès.`);
 
           // Étape 6 : Envoi de la preuve au serveur
-          this.updateStatus("Envoi de la preuve au serveur...", false, "auth");
+          this.updateStatus("Confirmation auprès de FaceIN…", false, "auth");
           const authUrl = `${window.CONFIG.API_BASE_URL}/authenticate`;
           this.log(
             `[Connexion] POST ${authUrl} avec preuve, signaux publics et nonce.`,
@@ -1084,7 +1126,11 @@ class FaceInCore {
           ) {
             const token = authResult.token || "";
             // Le jeton est un secret de session : il n'est jamais affiché en entier.
-            this.updateStatus("✅ Authentifié !", false, "auth");
+            this.updateStatus(
+              window.FACEIN_INTEGRE && !this.partenaire ? "✅ Vous êtes connecté. Ouverture de votre espace…" : "✅ Vous êtes connecté.",
+              false,
+              "auth",
+            );
             this.log(
               `[Connexion] Authentification confirmée (jeton ${token ? token.slice(0, 8) + "…" : "absent"}).`,
               "success",
@@ -1092,8 +1138,19 @@ class FaceInCore {
             if (!this.partenaire) {
               // Espace FaceIN : gestion du compte (passkey, suppression).
               // Un jeton émis pour un site partenaire n'y donne pas accès.
-              this.proposerPasskey(userId, authResult.token);
-              this.proposerSuppression(userId, authResult.token);
+              // Intégré au site, l'utilisateur part aussitôt vers Mon espace : rien à proposer ici.
+              if (!window.FACEIN_INTEGRE) this.proposerPasskey(userId, authResult.token);
+              // Client intégré au site FaceIN (/connexion) : le site ouvre sa session.
+              window.dispatchEvent(new CustomEvent("facein:authentifie", {
+                detail: { userId, token },
+              }));
+            }
+
+            // Connexion partenaire sans pop-up : retour vers l'adresse ?retour=, si son
+            // origine est l'une de celles que le site a déclarées auprès de FaceIN.
+            if (token && this.partenaire && this.retourPartenaire()) {
+              this.renvoyerAuPartenaire(token, userId);
+              return;
             }
 
             // Transmission du jeton au site partenaire qui a ouvert la pop-up.
@@ -1128,9 +1185,9 @@ class FaceInCore {
             const raison = this.messageRefus(
               authResult.raison_refus ||
               authResult.message ||
-              "Authentification refusée par les nœuds.",
+              "La connexion a été refusée.",
             );
-            this.updateStatus(`❌ Échec: ${raison}`, true, "auth");
+            this.updateStatus(`❌ Connexion refusée : ${raison}`, true, "auth");
             this.log(`[Connexion] Rejet: ${raison}`, "error");
           }
         } catch (error) {
@@ -1143,10 +1200,10 @@ class FaceInCore {
                 error.code === "DISTANCE_TROP_GRANDE" ||
                 /Assert Failed/i.test(error.message || "")
             ) {
-                displayMsg = "Visage non reconnu (distance biométrique supérieure au seuil autorisé). Veuillez bien vous positionner face à la webcam avec un bon éclairage.";
+                displayMsg = "Visage non reconnu. Placez-vous bien en face de la caméra, dans un endroit éclairé, puis réessayez.";
             }
             this.log(`[Connexion] Erreur: ${displayMsg}`, "error");
-            this.updateStatus(`❌ Échec: ${displayMsg}`, true, 'auth');
+            this.updateStatus(`❌ ${displayMsg}`, true, 'auth');
         } finally {
             this.setProcessing(false, 'auth');
         }
@@ -1176,61 +1233,6 @@ class FaceInCore {
             } catch (err) {
                 this.log(`[Passkey] Échec : ${err.message}`, 'error');
                 this.updateStatus(`❌ Passkey non associée : ${err.message}`, true, 'auth');
-            } finally {
-                bouton.disabled = false;
-            }
-        };
-    }
-
-    /**
-     * Droit à l'effacement (RGPD, article 17), proposé après une connexion réussie.
-     * Le serveur révoque l'engagement sur les nœuds puis supprime le compte ;
-     * le vecteur facial, qui n'a jamais quitté l'appareil, est ensuite effacé
-     * de l'IndexedDB locale.
-     * @param {string} userId
-     * @param {string} jeton - JWT de la session FaceIN qui vient d'être validée
-     */
-    proposerSuppression(userId, jeton) {
-        const bouton = document.getElementById('btn-supprimer-compte');
-        if (!bouton || !jeton) return;
-        bouton.hidden = false;
-        bouton.onclick = async () => {
-            const confirme = window.confirm(
-                `Supprimer définitivement le compte '${userId}' ?
-
-` +
-                "Votre engagement sera révoqué sur le réseau, vos données serveur supprimées " +
-                "et votre vecteur facial effacé de cet appareil. Cette action est irréversible."
-            );
-            if (!confirme) return;
-
-            bouton.disabled = true;
-            try {
-                this.log(`[Compte] Demande de suppression du compte '${userId}'...`);
-                const reponse = await fetch(`${window.CONFIG.API_BASE_URL}/compte`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${jeton}` },
-                });
-                if (!reponse.ok) {
-                    const erreur = await reponse.json().catch(() => ({}));
-                    throw new Error(erreur.detail || `HTTP ${reponse.status}`);
-                }
-
-                await window.StorageManager.deleteVector(userId);
-                try {
-                    localStorage.removeItem(window.PasskeyManager.PREFIXE_STOCKAGE + userId);
-                } catch (e) {
-                    /* stockage local indisponible : rien à effacer */
-                }
-
-                this.updateStatus('✅ Compte supprimé : vos données ont été effacées.', false, 'auth');
-                this.log('[Compte] Compte supprimé sur le serveur et vecteur effacé localement.', 'success');
-                bouton.hidden = true;
-                const boutonPasskey = document.getElementById('btn-passkey');
-                if (boutonPasskey) boutonPasskey.hidden = true;
-            } catch (err) {
-                this.log(`[Compte] Échec de la suppression : ${err.message}`, 'error');
-                this.updateStatus(`❌ Suppression impossible : ${err.message}`, true, 'auth');
             } finally {
                 bouton.disabled = false;
             }
@@ -1309,7 +1311,7 @@ class FaceInCore {
 
         // Message intermédiaire après les défis : le descripteur n'est pas encore
         // extrait, le scanner doit rester actif (pas encore de succès final).
-        if (/^Test anti-photo réussi/i.test(message)) {
+        if (/^Vérification réussie/i.test(message)) {
             scanner.classList.add('is-scanning');
             compteur.textContent = 'Présence détectée';
             titre.textContent = 'Replacez-vous de face devant la caméra…';
@@ -1317,7 +1319,7 @@ class FaceInCore {
             return;
         }
 
-        const testVie = message.match(/^Test (?:de vie|anti-photo)\s*:\s*(.+)$/i);
+        const testVie = message.match(/^(?:Test (?:de vie|anti-photo)|Vérification)\s*:\s*(.+)$/i);
         if (/demande.*caméra/i.test(message)) {
             scanner.classList.add('is-scanning');
             compteur.textContent = 'Préparation';

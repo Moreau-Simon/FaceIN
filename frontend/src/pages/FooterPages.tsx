@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { contactEmail, prototypeStatus, teamName } from "../app/content";
+import { contactEmail, teamName } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
 
 type InformationPageProps = {
@@ -48,21 +48,20 @@ export function AboutPage() {
     <InformationPage
       eyebrow="Le projet"
       title="À propos de FaceIN."
-      description="Un projet étudiant qui explore une autre façon de prouver son identité en ligne."
+      description="Une autre façon de se connecter en ligne : avec son visage, sans jamais l’envoyer."
     >
-      <p className="callout callout--warn" role="note">{prototypeStatus}</p>
-      <InformationSection id="projet" title="Un projet de SAE 5">
-        <p>FaceIN est un projet étudiant consacré à l’authentification biométrique décentralisée. Il explore l’idée de transmettre une preuve cryptographique plutôt que l’image du visage.</p>
-        <p>Le site présente la cible et les maquettes du projet. Les parcours réels, la vérification complète et les garanties de sécurité restent à construire et à valider.</p>
+      <InformationSection id="projet" title="Notre mission">
+        <p>FaceIN permet de se connecter aux sites avec son visage. Au lieu d’envoyer l’image de votre visage, votre appareil envoie seulement la preuve que c’est bien vous, vérifiée par plusieurs serveurs indépendants.</p>
+        <p>Résultat : une connexion sans mot de passe, et aucune base de visages à protéger ou à voir fuiter.</p>
       </InformationSection>
-      <InformationSection title="Une approche à vérifier">
-        <p>La conception vise à traiter la capture biométrique sur l’appareil et à limiter les informations transmises. Ce fonctionnement n’est pas encore démontré par un service opérationnel.</p>
-        <a className="text-link" href={pageFiles.howItWorks}>Découvrir le fonctionnement envisagé <span aria-hidden="true">↗</span></a>
+      <InformationSection title="Notre approche">
+        <p>Votre visage est filmé et analysé sur votre appareil, et n’en sort jamais. Seule la preuve que c’est bien vous circule, et vous pouvez désactiver ou supprimer votre compte à tout moment.</p>
+        <a className="text-link" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span aria-hidden="true">↗</span></a>
       </InformationSection>
       <InformationSection id="equipe" title="L’équipe">
         <p>{teamName}.</p>
-        <p>Pour nous écrire, utilisez le formulaire de contact ou l’adresse <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
-        <a className="text-link" href={pageUrl(pageFiles.home, "contact")}>Accéder au formulaire de contact <span aria-hidden="true">↗</span></a>
+        <p>Pour nous écrire, utilisez la page Contact ou l’adresse <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
+        <a className="text-link" href={pageUrl(pageFiles.contact)}>Écrire à l’équipe <span aria-hidden="true">↗</span></a>
       </InformationSection>
     </InformationPage>
   );
@@ -75,7 +74,6 @@ export function PrivacyPage() {
       title="Confidentialité et données."
       description="Les données traitées par FaceIN, combien de temps elles sont gardées, et comment exercer vos droits."
     >
-      <p className="callout callout--warn" role="note">{prototypeStatus} Ne l’utilisez pas pour protéger un compte réel.</p>
       <InformationSection id="responsable" title="Responsable et contact">
         <p>Les traitements décrits ici sont mis en œuvre par l’{teamName.charAt(0).toLowerCase() + teamName.slice(1)}, dans le cadre d’un projet étudiant.</p>
         <p>
@@ -84,26 +82,25 @@ export function PrivacyPage() {
           vous-même votre compte depuis votre espace. En cas de difficulté, vous pouvez saisir la CNIL (cnil.fr).
         </p>
       </InformationSection>
-      <InformationSection id="prototype" title="Le prototype actuel">
-        <p>La page de démonstration n’effectue aucune authentification réelle. La page « Connexion » crée un vrai compte FaceIN et ouvre de vraies sessions, avec les données décrites ci-dessous.</p>
-        <p>Les offres ne déclenchent aucun paiement.</p>
+      <InformationSection id="demo" title="Page de démonstration">
+        <p>La page « Démo » présente le parcours avec des données fictives : elle n’utilise pas votre caméra et n’enregistre aucune donnée. La page « Connexion » crée un vrai compte FaceIN, avec les données décrites ci-dessous.</p>
       </InformationSection>
       <InformationSection id="conservation" title="Données traitées et durées de conservation">
-        <p>Configuration par défaut du service FaceIN (création de compte et connexion). Aucune image du visage ni aucun descripteur facial n’est envoyé au serveur.</p>
+        <p>Configuration par défaut du service FaceIN (création de compte et connexion). Aucune image de votre visage, ni rien qui permette de le reconnaître, n’est envoyé au serveur.</p>
         <ul>
-          <li><b>Sur votre appareil</b> : le modèle facial de référence (descripteur et sel), chiffré, jusqu’à la suppression du compte ou l’effacement des données du navigateur.</li>
-          <li><b>Compte</b> : pseudo, adresse e-mail, engagement cryptographique, clé publique de la passkey et version du consentement accepté, jusqu’à la suppression du compte depuis votre espace (effacement en base et révocation sur les nœuds).</li>
-          <li><b>Nœuds de vérification</b> : après une suppression, seule une empreinte de l’engagement révoqué est gardée 90 jours, pour refuser toute réutilisation.</li>
+          <li><b>Sur votre appareil</b> : les mesures de votre visage qui servent à vous reconnaître, chiffrées, jusqu’à la suppression du compte ou l’effacement des données du navigateur.</li>
+          <li><b>Compte</b> : pseudo, adresse e-mail, code de contrôle (impossible à retransformer en visage), identifiant public du déverrouillage de votre appareil et version du consentement accepté, jusqu’à la suppression du compte depuis votre espace (effacement des données et désactivation sur tous les serveurs).</li>
+          <li><b>Serveurs de vérification</b> : après une suppression, seule une trace brouillée du code de contrôle désactivé est gardée 90 jours, pour empêcher qu’il soit réutilisé.</li>
           <li><b>Journal des connexions</b> : 90 jours, purgé automatiquement toutes les heures.</li>
-          <li><b>Session</b> : le défi de sécurité (nonce) expire après 120 secondes, le jeton de session après une heure, ou dès la déconnexion. Il est gardé dans l’onglet et effacé à sa fermeture.</li>
+          <li><b>Session</b> : le défi de sécurité d’une connexion expire après 120 secondes, la session après une heure ou dès la déconnexion. Elle est gardée dans l’onglet et effacée à sa fermeture.</li>
         </ul>
       </InformationSection>
       <InformationSection id="contact" title="Formulaire de contact">
         <p>Le nom, l’adresse e-mail et le message envoyés par le formulaire de contact servent uniquement à vous répondre. Ils sont enregistrés sur le serveur FaceIN, lus par l’équipe, et supprimés après la réponse, au plus tard un an après l’envoi. Ils ne sont transmis à personne d’autre.</p>
       </InformationSection>
-      <InformationSection title="Principes envisagés">
-        <p>Le projet vise à traiter la capture biométrique sur l’appareil et à transmettre une preuve plutôt que l’image brute. La faisabilité et le comportement du système devront être vérifiés avant de présenter cette cible comme une garantie.</p>
-        <p>Les informations auxiliaires, preuves, demandes et métadonnées peuvent aussi avoir des enjeux de confidentialité. Leur nature, leur circulation et leur protection restent à documenter.</p>
+      <InformationSection title="Nos principes">
+        <p>Votre visage est analysé sur votre appareil : FaceIN reçoit seulement la preuve que c’est bien vous, jamais l’image de votre visage.</p>
+        <p>Les informations nécessaires à la sécurité (défis de connexion, sessions, journal des connexions) sont limitées au strict nécessaire et effacées automatiquement selon les durées ci-dessus.</p>
       </InformationSection>
       <InformationSection title="Hébergement">
         <p>Les données sont hébergées sur les machines virtuelles de l’IUT. Le site est publié par le service Tailscale Funnel (Tailscale Inc.), qui relaie les connexions chiffrées sans en lire le contenu.</p>
@@ -118,22 +115,11 @@ export function TermsPage() {
     <InformationPage
       eyebrow="Conditions de vente"
       title="Conditions générales."
-      description="Les offres FaceIN sont encore indicatives : aucune souscription ni transaction n’est disponible sur ce prototype."
+      description="Les conditions d’utilisation du compte FaceIN et de souscription aux offres."
     >
-      <p className="callout callout--warn" role="note">Ce document informe sur l’état actuel du projet ; il ne constitue pas des conditions contractuelles applicables à un service commercial.</p>
-      <InformationSection title="Aucun achat n’est proposé">
-        <p>Les tarifs et formules affichés sont à confirmer. Le site ne comporte pas de paiement, de commande ou d’abonnement opérationnel.</p>
-        <a className="text-link" href={pageFiles.pricing}>Consulter les offres envisagées <span aria-hidden="true">↗</span></a>
-      </InformationSection>
-      <InformationSection title="Conditions à définir avant une commercialisation">
-        <p>Avant toute souscription, il faudra préciser notamment :</p>
-        <ul>
-          <li>l’identité du fournisseur et la description exacte du service ;</li>
-          <li>les prix, la facturation, la durée et les modalités de résiliation ;</li>
-          <li>les conditions de support, de disponibilité et de responsabilité ;</li>
-          <li>les règles applicables aux données et à la fin du service.</li>
-        </ul>
-        <p>Ces éléments ne sont pas fixés par cette maquette et devront être validés avant publication.</p>
+      <InformationSection title="Offres payantes">
+        <p>Les offres Renforcée et Enterprise ne se souscrivent pas en ligne : contactez-nous, nous établissons avec vous les conditions, la facturation et la durée de votre abonnement. Aucun paiement n’est demandé sur ce site.</p>
+        <a className="text-link" href={pageFiles.pricing}>Consulter les offres <span aria-hidden="true">↗</span></a>
       </InformationSection>
       <InformationSection title="Compte FaceIN">
         <p>La création de compte et la connexion FaceIN sont gratuites et ne créent aucun abonnement. Le compte peut être supprimé à tout moment depuis votre espace.</p>
@@ -158,7 +144,7 @@ export function LegalNoticePage() {
           <dt>Contact</dt>
           <dd>
             <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>, ou le{" "}
-            <a className="text-link" href={pageUrl(pageFiles.home, "contact")}>formulaire de contact</a>.
+            <a className="text-link" href={pageUrl(pageFiles.contact)}>formulaire de contact</a>.
           </dd>
         </dl>
       </InformationSection>
