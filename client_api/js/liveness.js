@@ -37,6 +37,12 @@ class LivenessModule {
     // Marge de sécurité : la dernière détection peut dépasser l'échéance de
     // quelques dizaines de ms. Le serveur refuse un défi de plus de 12 s.
     this.MARGE_FIN_DEFI_MS = 300;
+    // Durée minimale d'un défi : le serveur refuse un défi de moins de
+    // DUREE_MIN_DEFI_MS (150 ms, api/services/liveness.py), jugé non plausible.
+    // Un geste déjà en cours au départ (sourire pendant la démonstration) était
+    // validé en 2 frames, soit environ 100 à 140 ms : la popup annonçait un test
+    // réussi que le serveur refusait. Marge au-dessus du seuil du serveur.
+    this.DUREE_MIN_DEFI_MS = 300;
     this.PAS_REFERENCE_MS = 1000 / this.FPS;
 
     // --- Seuils de pose, relatifs à la position neutre calibrée ---
@@ -158,11 +164,13 @@ class LivenessModule {
 
   /**
    * Échantillonne des frames pendant dureeMs ; s'arrête dès que
-   * validateur(frame) renvoie true. Contrôle aussi la continuité du visage.
+   * validateur(frame) renvoie true, mais jamais avant DUREE_MIN_DEFI_MS : le
+   * geste doit alors être encore tenu. Contrôle aussi la continuité du visage.
    */
   async _framesPendant(video, dureeMs, validateur) {
     const pas = this.PAS_REFERENCE_MS;
-    const fin = Date.now() + dureeMs - this.MARGE_FIN_DEFI_MS;
+    const debut = Date.now();
+    const fin = debut + dureeMs - this.MARGE_FIN_DEFI_MS;
     let precedente = null;
     let tPrecedente = 0;
     let discontinuites = 0;
@@ -204,7 +212,7 @@ class LivenessModule {
               (valide ? " → VALIDÉ ✔" : ""),
           );
         }
-        if (valide) return true;
+        if (valide && Date.now() - debut >= this.DUREE_MIN_DEFI_MS) return true;
       } else {
         this._afficherMesures(null);
         if (this.DEBUG) {

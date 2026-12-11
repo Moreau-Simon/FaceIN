@@ -33,6 +33,48 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
 - Sans `?service=`, la pop-up connecte à l'espace FaceIN : c'est seulement là que sont proposés
   l'ajout d'une passkey et la suppression du compte.
 
+### Intégrer FaceIN sur un site partenaire
+
+**1. Déclarer le site** (une fois, sur le serveur FaceIN, par l'API admin du port 9443) :
+
+```bash
+curl --cacert certs/ca.crt -X POST https://localhost:9443/api/admin/partners \
+  -H "Authorization: Bearer $BACKOFFICE_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"identifiant": "facein-web", "nom": "Maison Macaron",
+       "origines": ["https://b2-gp25.kevinpecro.info"], "actif": true}'
+```
+
+L'identifiant (minuscules, chiffres, tirets) devient le paramètre `?service=` et l'audience
+des jetons ; seules les origines listées reçoivent le jeton. Pris en compte sans redéploiement.
+
+**2. Côté navigateur**, charger le SDK servi par FaceIN (`js/partner-sdk.js`) :
+
+```html
+<script src="https://<hôte FaceIN>/popup/js/partner-sdk.js"></script>
+<script>
+  const faceIn = new FaceInPartner({
+    popupUrl: "https://<hôte FaceIN>/popup/",
+    serviceId: "facein-web",
+    verifyUrl: "/api/facein/verify-token", // route du backend du site partenaire
+  });
+  faceIn.listen(
+    (resultat) => { if (resultat.valid) { /* session ouverte pour resultat.user_id */ } },
+    (erreur) => console.error(erreur),
+  );
+  document.getElementById("connexion-facein").addEventListener("click", () => faceIn.open());
+</script>
+```
+
+Le SDK ouvre la pop-up avec `?service=`, n'accepte que les messages de la pop-up qu'il a ouverte
+et émis pour ce site, puis envoie `{ token, service_id }` à `verifyUrl`. Si la CSP du site
+partenaire limite les scripts, elle doit autoriser l'origine FaceIN dans `script-src`.
+
+**3. Côté serveur du partenaire**, `verifyUrl` fait vérifier le jeton par FaceIN
+(`POST /api/verify-token`, par exemple avec `facein_verify.py`) et renvoie
+`{ valid, user_id, ... }` au navigateur. La session ne s'ouvre qu'après cette réponse :
+`user_id` dans le message de la pop-up n'est qu'une indication.
+
 L'application s'exécute **intégralement dans le navigateur** en utilisant :
 - **face-api.js** : Détection du visage et extraction du vecteur descripteur 128D du circuit ZKP.
 - **MediaPipe Face Landmarker** : 468 points 3D + blendshapes + matrice de pose, utilisés
