@@ -72,7 +72,6 @@ export function HomePage() {
               <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Comment c’est protégé <span className="button-arrow" aria-hidden="true" /></a>
             </div>
             <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve vérifiée par le réseau de nœuds.</span></p>
-            <p className="hero-footnote hero-footnote--status">{prototypeStatus}</p>
           </div>
         </div>
       </section>
