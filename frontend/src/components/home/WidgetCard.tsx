@@ -127,7 +127,6 @@ export function WidgetCard({ title, label, className = "", description, story, c
           <div className="widget-dialog__body">
             <div className="widget-dialog__intro">
               <p id={descriptionId}>{description}</p>
-              <span className="tag tag--warn">Illustration · aucune donnée réelle</span>
             </div>
             {open && (story
               ? <WidgetStory name={story} stageClassName={className} />

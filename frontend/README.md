@@ -23,18 +23,19 @@ npm run preview
 
 Pour le backlog restant, les limites du prototype et les étapes détaillées de récupération, consulte [le guide de reprise du frontend](./docs/FRONTEND_HANDOFF.md).
 
-Pages servies :
+Pages servies (adresses sans extension ; chaque page correspond à une entrée HTML du même nom, déclarée dans `vite.config.ts` et `src/app/navigation.ts`) :
 
 - `/` — accueil
-- `/connexion.html` — démonstration sans capture ni authentification réelle
-- `/espace.html` — fonctionnalité non raccordée
-- `/comment-ca-marche.html` — explication du parcours prévu
-- `/integrer.html` — guide et exemples d’intégration
-- `/tarif.html` — offres provisoires
-- `/a-propos.html` — présentation du projet et de l’équipe
-- `/confidentialite.html` — état des informations de confidentialité du prototype
-- `/conditions-generales.html` — statut provisoire des offres et conditions
-- `/mentions-legales.html` — mentions à compléter avant publication
+- `/connexion` et `/inscription` — carte FaceIN intégrée (onglet Connexion ou Inscription)
+- `/espace` — Mon espace (compte, déconnexion, suppression)
+- `/fonctionnement` — explication du parcours
+- `/integration` — guide et exemples d’intégration
+- `/offres` — offres
+- `/contact` — formulaire de contact (seule page qui le contient)
+- `/demonstration` — démo interactive (`/demo` est réservé à la démo partenaire, port 8443)
+- `/a-propos`, `/confidentialite`, `/conditions-generales`, `/mentions-legales`
+
+En développement, Vite sert ces adresses (`cleanUrls` dans `vite.config.ts`) ; en production, NGINX. Les anciennes adresses (`/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `*.html`) redirigent en 301.
 
 Le parcours cloud conservé dans `src/features/connection/ConnectionPage.tsx` inclut les modules de capture, coffre local, test de vie, preuve Groth16 et API Gateway. Il n’est pas branché à la route multipage, qui reste une démonstration. La route `/api` est relative par défaut pour fonctionner derrière le reverse proxy HTTPS ; une URL différente peut être définie avec `VITE_FACEIN_API_URL`. Les origines partenaires doivent être explicitement autorisées avec `VITE_FACEIN_PARTNER_ORIGINS` (liste d’origines séparées par des virgules).
 

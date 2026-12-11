@@ -6,27 +6,40 @@ type RibbonProps = {
   animated?: boolean;
   /** Masque le SVG aux lecteurs d'écran quand il est purement décoratif. */
   decorative?: boolean;
+  /**
+   * « contain » (défaut) : le dessin garde sa taille et sa boîte suit ses proportions.
+   * « cover » : le dessin remplit toute la boîte imposée par le CSS (largeur ET hauteur), quitte à être rogné à gauche et en bas.
+   */
+  fit?: "contain" | "cover";
 };
 
 /** Trois bandes (le « drap ») : formes, dégradés et durée de dérive propre à chacune. */
 type Band = { key: string; d: string; drift: { x: number[]; y: number[]; rotate: number[] }; duration: number };
 
+/**
+ * Chaque bande est prolongée au-dessus du cadre (y < 0, hors du viewBox) par un rectangle de même largeur que son bord haut.
+ * Rendu avec `overflow: visible` puis rogné par le bloc parent : quand la bande dérive (translation, rotation) ou entre
+ * en scène, son bord haut reste toujours au-dessus du bloc, et le fond n'apparaît jamais entre le bloc et le ruban.
+ */
+const TOP_BLEED = 120;
+const topBleed = (fromX: number, toX: number) => `M${fromX} ${-TOP_BLEED}H${toX}V1H${fromX}Z`;
+
 const ribbonBands: Band[] = [
   {
     key: "blue",
-    d: "M0 0h362c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 184 132 0 0Z",
+    d: `${topBleed(-20, 362)}M0 0h362c72 156 157 290 215 421 36 81 39 145 22 199h-91c12-75 3-139-43-202C375 275 184 132 0 0Z`,
     drift: { x: [0, 7, -3, 0], y: [0, 5, 2, 0], rotate: [0, 0.5, -0.3, 0] },
     duration: 14,
   },
   {
     key: "sunset",
-    d: "M228 0h286c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z",
+    d: `${topBleed(228, 514)}M228 0h286c60 148 85 282 68 389-10 67-36 115-68 142-31-103-102-239-286-531Z`,
     drift: { x: [0, -5, 4, 0], y: [0, 7, 3, 0], rotate: [0, -0.6, 0.4, 0] },
     duration: 11.5,
   },
   {
     key: "lilac",
-    d: "M470 0h152c59 168 58 349 13 493-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z",
+    d: `${topBleed(470, 622)}M470 0h152c59 168 58 349 13 493-22 70-32 113-23 127h-83c-10-66 16-136 38-218 36-135 16-272-97-402Z`,
     drift: { x: [0, 4, -6, 0], y: [0, 4, 8, 0], rotate: [0, 0.4, -0.5, 0] },
     duration: 16.5,
   },
@@ -46,7 +59,7 @@ const enterEase: [number, number, number, number] = [0.16, 1, 0.3, 1];
  * Repos : dérive lente et décalée (transform uniquement, composité GPU), suspendue hors écran.
  * prefers-reduced-motion : rendu statique.
  */
-export function RibbonArtwork({ className = "", animated = true, decorative = false }: RibbonProps) {
+export function RibbonArtwork({ className = "", animated = true, decorative = false, fit = "contain" }: RibbonProps) {
   const gradientId = useId().replaceAll(":", "");
   const ref = useRef<SVGSVGElement>(null);
   const inView = useInView(ref, { amount: 0.1 });
@@ -60,24 +73,25 @@ export function RibbonArtwork({ className = "", animated = true, decorative = fa
       ref={ref}
       className={`ribbon-art ${className}`}
       viewBox="0 0 680 620"
-      preserveAspectRatio="xMaxYMin meet"
+      preserveAspectRatio={fit === "cover" ? "xMaxYMin slice" : "xMaxYMin meet"}
+      overflow="visible"
       {...(decorative
         ? { "aria-hidden": true, focusable: false }
         : { role: "img", "aria-label": "Rubans de couleur illustrant le parcours de vérification FaceIN" })}
     >
       <defs>
-        <linearGradient id={`${gradientId}-blue`} x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`${gradientId}-blue`} x1="0" y1=".16" x2="1" y2="1">
           <stop stopColor="#c9e6ff" />
           <stop offset=".42" stopColor="#a49bff" />
           <stop offset=".77" stopColor="#ed83df" />
           <stop offset="1" stopColor="#ffbfdc" />
         </linearGradient>
-        <linearGradient id={`${gradientId}-sunset`} x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`${gradientId}-sunset`} x1="0" y1=".18" x2="1" y2="1">
           <stop stopColor="#ffd45c" />
           <stop offset=".48" stopColor="#ff8c43" />
           <stop offset="1" stopColor="#f65d9c" />
         </linearGradient>
-        <linearGradient id={`${gradientId}-lilac`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${gradientId}-lilac`} x1="0" y1=".16" x2="0" y2="1">
           <stop stopColor="#ff88b0" />
           <stop offset=".5" stopColor="#ffb452" />
           <stop offset="1" stopColor="#8666f5" />

@@ -563,18 +563,27 @@ jobs:
           echo "NGINX : API, pop-up, démo partenaire et redirection HTTPS conformes."
 
           # Site React compilé dans l'image NGINX : page d'accueil React (plus le
-          # prototype), /demo.html servie et non redirigée, ressources accessibles.
+          # prototype), pages aux adresses propres (/offres…), ressources accessibles.
           accueil=$(https https://localhost/)
           if ! echo "$accueil" | grep -q 'id="root"' || ! echo "$accueil" | grep -q './assets/'; then
             echo "::error::La racine ne sert pas le site React compilé (frontend/dist)."
             exit 1
           fi
-          for page in demo.html connexion.html comment-ca-marche.html connexion; do
+          for page in demonstration connexion inscription fonctionnement offres integration contact espace; do
             code=$(https -s -o /dev/null -w '%{http_code}' "https://localhost/$page" || true)
             if [ "$code" != "200" ]; then
               echo "::error::https://localhost/$page devrait répondre 200 (code $code)."
               exit 1
             fi
+          done
+          # Anciennes adresses : redirection permanente vers l'adresse propre.
+          for paire in tarif.html:/offres comment-ca-marche.html:/fonctionnement integrer.html:/integration demo.html:/demonstration connexion.html:/connexion; do
+            ancien=${paire%%:*}; attendu=${paire#*:}
+            cible=$(https -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://localhost/$ancien" || true)
+            case "$cible" in
+              "301 https://localhost$attendu") ;;
+              *) echo "::error::/$ancien devrait rediriger (301) vers $attendu ($cible)."; exit 1 ;;
+            esac
           done
           ressources=$(echo "$accueil" | grep -oE '(src|href)="\./assets/[^"]+"' \
             | sed -E 's/^(src|href)="\.\/(.*)"$/\2/' | sort -u)
@@ -594,7 +603,7 @@ jobs:
             echo "::error::Les scripts React ne sont pas servis en JavaScript ($type_js)."
             exit 1
           fi
-          echo "Site React : pages, /demo.html, ressources /assets/ et /facein/ servis par NGINX."
+          echo "Site React : pages, ressources /assets/ et /facein/ servis par NGINX."
 
           # Cluster PostgreSQL : un leader et deux réplicas
           roles=$(docker compose exec -T pg-1 patronictl -c /tmp/patroni.yml list -f json \

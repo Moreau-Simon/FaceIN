@@ -106,7 +106,7 @@ export function DemoWalkthrough() {
               </AnimatePresence>
               <div className="walk-controls">
                 <button type="button" className="text-button" onClick={() => setPaused((value) => !value)} disabled={reduce ?? false}>{paused ? "Reprendre" : "Pause"}</button>
-                <a className="button button-primary button-small" href="connexion.html#register">Essayer avec mon visage <span className="button-arrow" aria-hidden="true" /></a>
+                <a className="button button-primary button-small" href="inscription">Essayer avec mon visage <span className="button-arrow" aria-hidden="true" /></a>
               </div>
             </div>
           </div>

@@ -121,19 +121,23 @@
   .choice-group__hint { display: block; margin-top: 6px; color: var(--muted); font-size: .8rem; line-height: 1.45; }
 
   /* ---------- Espace utilisateur : choix du scénario et lecteur ---------- */
-  .scenario-picker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 18px; margin-bottom: 12px; padding: 8px 8px 8px 20px; border-radius: 20px; background: var(--demo-well); }
-  .scenario-picker__label { color: var(--ink); font-size: .9rem; font-weight: 600; }
-  .scenario-picker__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .scenario-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px solid transparent; border-radius: 14px; background: var(--surface); box-shadow: var(--sh-sm); text-align: left; transition: border-color .2s ease, box-shadow .2s ease; }
-  .scenario-card:hover { border-color: var(--demo-violet-edge); }
+  .scenario-picker { display: grid; gap: 14px; margin-bottom: 16px; padding: 18px; border-radius: 20px; background: var(--demo-well); }
+  .scenario-picker__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-inline: 4px; }
+  .scenario-picker__label { color: var(--ink); font-size: 1.05rem; font-weight: 650; }
+  .scenario-picker__hint { color: var(--slate); font-size: .84rem; }
+  .scenario-picker__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .scenario-card { --tone: var(--green-text); position: relative; display: grid; grid-template-rows: auto auto 1fr; justify-items: start; gap: 12px; padding: 18px 18px 16px; border: 1.5px solid transparent; border-radius: 16px; background: var(--surface); box-shadow: var(--sh-sm); text-align: left; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+  .scenario-card--face-mismatch { --tone: var(--red); }
+  .scenario-card:hover { border-color: var(--demo-violet-edge); transform: translateY(-1px); }
   .scenario-card[aria-pressed="true"] { border-color: var(--violet); box-shadow: var(--demo-shadow-selected); }
-  .scenario-card__icon { width: 24px; height: 24px; }
-  .scenario-card--success .scenario-card__icon { color: var(--green-text); }
-  .scenario-card--face-mismatch .scenario-card__icon { color: var(--red); }
-  .scenario-card__text { display: grid; gap: 2px; }
-  .scenario-card__text b { color: var(--ink); font-size: 1rem; font-weight: 600; }
-  .scenario-card__text small { color: var(--slate); font-size: .84rem; line-height: 1.45; }
-  .scenario-card__cta { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--violet); background: var(--violet-soft); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+  .scenario-card__top { display: flex; align-items: center; gap: 10px; }
+  .scenario-card__badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
+  .scenario-card__icon { width: 18px; height: 18px; }
+  .scenario-card__kicker { color: var(--tone); font-size: .74rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  .scenario-card__text { display: grid; gap: 4px; }
+  .scenario-card__text b { color: var(--ink); font-size: 1.05rem; font-weight: 650; }
+  .scenario-card__text small { color: var(--slate); font-size: .88rem; line-height: 1.5; }
+  .scenario-card__cta { align-self: end; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; color: var(--violet); background: var(--violet-soft); font-size: .82rem; font-weight: 600; white-space: nowrap; }
   .scenario-card[aria-pressed="true"] .scenario-card__cta { color: var(--demo-on-fill); background: var(--violet); }
 
   .demo-player { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; scroll-margin-top: 84px; padding: 8px 8px 8px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -290,7 +294,6 @@
   .meta-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; }
   .meta-row > * + * { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--demo-night-rule); }
   .log-row__body code { color: var(--demo-night-code); font-size: .72rem; }
-  .log-row__planned { padding: 1px 6px; border: 1px dashed var(--demo-night-off); border-radius: 5px; color: var(--demo-night-soft); font-size: .7rem; font-style: normal; }
 
   .inspector__detail { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--demo-night-deep); }
   .inspector__detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -462,8 +465,7 @@
   @media (max-width: 1080px) {
     .demo-user__grid, .configurator { grid-template-columns: minmax(0, 1fr); }
     .demo-user__grid > .inspector { margin-top: 0; }
-    .scenario-picker { grid-template-columns: 1fr; padding: 12px 8px 8px; }
-    .scenario-picker__label { padding-inline: 8px; }
+    .scenario-picker { padding: 12px; }
     .console-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
@@ -480,8 +482,7 @@
   @media (max-width: 620px) {
     .demo-hero__inner { text-align: left; }
     .space-tab { padding: 14px; }
-    .scenario-card { grid-template-columns: auto minmax(0, 1fr); }
-    .scenario-card__cta { grid-column: 2; justify-self: start; }
+    .scenario-card { padding: 14px; }
     .mock-browser__page { min-height: 520px; }
     .mock-received, .console-privacy { grid-template-columns: 1fr; }
     .inspector { padding: 14px; }
@@ -500,6 +501,7 @@
     .mock-camera.is-scanning::after { animation: none; transform: translateY(50%); }
     .lanes__actor.is-local .lanes__icon, .mock-steps li.is-current > span[aria-hidden] { animation: none; }
     .space-tab, .scenario-card, .fi-btn, .mock-facein-button { transition: none; }
+    .scenario-card:hover { transform: none; }
     .fi-btn:hover, .fi-btn:active { transform: none; }
   }
 }

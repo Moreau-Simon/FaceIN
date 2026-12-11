@@ -141,7 +141,7 @@ class LivenessModule {
       ? ` [yaw=${frame.pose.yaw.toFixed(3)} pitch=${frame.pose.pitch.toFixed(3)} ` +
         `yeux=${frame.yeux.moyenne.toFixed(2)} sourire=${frame.sourire.toFixed(2)}]`
       : " [visage non détecté]";
-    this._onStatus(`Test anti-photo : ${this._texteCourant}${suffixe}`);
+    this._onStatus(`Vérification : ${this._texteCourant}${suffixe}`);
   }
 
   async _detecter(video) {
@@ -178,7 +178,7 @@ class LivenessModule {
           if (discontinuites >= this.DISCONTINUITES_MAX) {
             throw new Error(
               "Mouvement du visage discontinu (échange de support devant la caméra ?). " +
-                "Test anti-photo échoué.",
+                "Vérification échouée.",
             );
           }
         } else {
@@ -327,7 +327,7 @@ class LivenessModule {
 
     if (vus < this.FRAMES_REFERENCE_MIN || !dernier) {
       throw new Error(
-        "Aucun visage stable détecté pendant le test anti-photo. " +
+        "Aucun visage stable détecté pendant la vérification. " +
           "Placez-vous de face, avec un bon éclairage et sans masque.",
       );
     }
@@ -455,7 +455,7 @@ class LivenessModule {
     }
     if (window.AntiSpoof) window.AntiSpoof.reset();
 
-    onStatus("Test anti-photo : chargement de l'analyse 3D...");
+    onStatus("Vérification : préparation…");
     try {
       await window.FaceMesh.init();
     } catch (erreur) {
@@ -467,7 +467,7 @@ class LivenessModule {
       );
     }
 
-    onStatus("Test anti-photo : placez-vous de face, regardez la caméra...");
+    onStatus("Vérification : placez-vous de face et regardez la caméra.");
     this._onCalibrating();
 
     // 1. Calibration des mesures de référence
@@ -493,7 +493,7 @@ class LivenessModule {
       // Le scanner reçoit l'étape structurée (compteur + glyphe) avant le
       // message de statut, qui ne doit pas écraser cette consigne.
       this._onChallenge(cle, index, defis.length);
-      onStatus(`Test anti-photo : ${defi.texte}`);
+      onStatus(`Vérification : ${defi.texte}`);
       const dureeDemonstration = Number(window.CONFIG?.GLYPH_DEMO_MS ?? 1800);
       await this._attendre(
         Number.isFinite(dureeDemonstration) ? Math.max(0, dureeDemonstration) : 1800,
@@ -531,9 +531,9 @@ class LivenessModule {
 
     // Petite pause : l'utilisateur vient d'exécuter les défis et doit se
     // replacer de face avant l'extraction du descripteur.
-    onStatus("Test anti-photo réussi ✔ — replacez-vous de face devant la caméra...");
+    onStatus("Vérification réussie ✔ — replacez-vous de face devant la caméra.");
     await this._attendre(1800);
-    onStatus("Test anti-photo réussi ✔");
+    onStatus("Vérification réussie ✔");
     this._onStatus = null;
     return rapport;
   }

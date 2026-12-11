@@ -8,59 +8,59 @@ import { IdentityVisual, NetworkVisual, PartnerLoginVisual, ProofVisual, Storage
 /**
  * Déroulés des fenêtres agrandies : la vignette de la carte, en grand, pilotée étape par étape.
  * Chaque étape couvre une plage d'états de la vignette (`range`), parcourue d'elle-même.
- * Tout reste illustratif : aucune donnée réelle, aucune preuve calculée.
+ * Les animations décrivent le fonctionnement réel de FaceIN.
  */
 type StoryStep = PlayerStep & { range: [number, number] };
 type Story = { label: string; steps: StoryStep[]; render: (step: number) => ReactNode };
 
 const stories = {
   partner: {
-    label: "Étapes du parcours de connexion visé",
+    label: "Étapes d’une connexion à un service partenaire",
     render: (step) => <PartnerLoginVisual step={step} />,
     steps: [
-      { title: "Clic sur le bouton", range: [0, 1], detail: "Sur le site partenaire, la personne choisit « Se connecter avec FaceIN ». Le site ouvre la vérification FaceIN et ne reçoit encore rien : ni image, ni donnée biométrique." },
-      { title: "Capture locale", range: [2, 3], detail: "La caméra est utilisée sur l’appareil. Dans la conception visée, l’image est analysée sur place : elle ne quitte jamais cet appareil, et le site partenaire ne la voit pas." },
-      { title: "Preuve (simulée)", range: [4, 4], detail: "L’appareil produirait une preuve à partir des données locales et d’une valeur à usage unique propre à cette connexion, pour qu’elle ne puisse pas être rejouée. Ici, la preuve est simulée : rien n’est calculé." },
-      { title: "Votes des nœuds", range: [5, 7], detail: "Plusieurs nœuds indépendants vérifieraient la preuve et rendraient chacun un vote. Un nœud peut répondre trop tard, comme le nœud C ici : la règle à appliquer dans ce cas reste à définir." },
-      { title: "Décision à venir", range: [8, 8], detail: "Le seuil de décision n’est pas encore fixé. Le site partenaire recevrait seulement un résultat, jamais la biométrie. La forme de ce résultat (jeton, durée de validité) reste à définir." },
+      { title: "Clic sur le bouton", range: [0, 1], detail: "Sur le site partenaire, vous choisissez « Se connecter avec FaceIN ». Le site vous passe à FaceIN et ne reçoit rien de votre visage." },
+      { title: "Analyse sur l’appareil", range: [2, 3], detail: "La caméra s’allume sur votre appareil et vous demande quelques gestes simples, comme cligner des yeux. L’image est analysée sur place : elle ne quitte jamais l’appareil, et le site partenaire ne la voit pas." },
+      { title: "Preuve", range: [4, 4], detail: "L’appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement : personne ne peut la réutiliser plus tard." },
+      { title: "Vérification", range: [5, 7], detail: "Trois serveurs indépendants vérifient la preuve et donnent chacun leur avis. L’un peut répondre trop tard, comme le serveur C ici : les deux autres suffisent." },
+      { title: "Décision", range: [8, 8], detail: "Si au moins deux serveurs sur trois sont d’accord, l’accès est accordé. Le site partenaire reçoit une confirmation signée, valable pour lui seul et pour un temps limité, jamais votre visage." },
     ],
   },
   storage: {
     label: "Trois façons de se connecter, comparées",
     render: (step) => <StorageVisual step={step} />,
     steps: [
-      { title: "Mot de passe", range: [0, 0], detail: "Le serveur garde une empreinte du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par le chiffrement de la connexion. Si la base fuit, l’empreinte peut être attaquée, mais il suffit de changer de mot de passe." },
-      { title: "Biométrie classique", range: [1, 1], detail: "Le serveur garde un gabarit du visage et reçoit une photo à chaque connexion pour la comparer lui-même. Si la base fuit, rien ne se répare : un visage ne se change pas, et le gabarit peut resservir ailleurs." },
-      { title: "FaceIN (visé)", range: [2, 2], detail: "Le visage est vérifié sur l’appareil. Le serveur ne garde qu’un engagement non réversible et ne reçoit qu’une preuve, sans aucune image. Si la base fuit, l’engagement se révoque et l’appareil en crée un nouveau. Le format de la preuve, donc sa taille exacte, reste à définir." },
+      { title: "Mot de passe", range: [0, 0], detail: "Le site garde une version brouillée du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par la connexion sécurisée. En cas de fuite, il peut être deviné, mais il suffit d’en changer." },
+      { title: "Biométrie classique", range: [1, 1], detail: "Le site garde un modèle de votre visage et reçoit une photo à chaque connexion pour la comparer lui-même. En cas de fuite, rien ne se répare : un visage ne se change pas, et ce modèle peut resservir ailleurs." },
+      { title: "FaceIN", range: [2, 2], detail: "Le visage est vérifié sur l’appareil. Le serveur ne garde qu’un code de contrôle, impossible à retransformer en visage, et ne reçoit qu’une preuve, sans aucune image. En cas de fuite, ce code se désactive et l’appareil en crée un nouveau." },
     ],
   },
   proof: {
-    label: "Étapes de la preuve cryptographique visée",
+    label: "Étapes de la preuve",
     render: (step) => <ProofVisual step={step} />,
     steps: [
-      { title: "Données locales", range: [0, 0], detail: "Les caractéristiques du visage restent sur l’appareil. À l’inscription, seul un engagement, une empreinte non réversible, a été enregistré : il servira de référence sans rien révéler." },
-      { title: "Preuve", range: [1, 2], detail: "À chaque connexion, l’appareil condense ces données en une preuve : elle montre qu’elles correspondent à l’engagement, sans révéler le visage. Ici, rien n’est calculé." },
-      { title: "Décision", range: [3, 3], detail: "La preuve serait vérifiée par les nœuds puis transformée en décision. Le format du résultat transmis au service reste à définir." },
+      { title: "Votre visage", range: [0, 0], detail: "Ce qui permet de reconnaître votre visage reste sur l’appareil. À l’inscription, FaceIN n’a enregistré qu’un code de contrôle, impossible à retransformer en visage : il sert de référence sans rien révéler." },
+      { title: "Preuve", range: [1, 2], detail: "À chaque connexion, l’appareil fabrique une preuve : elle montre que c’est bien le même visage qu’à l’inscription, sans le révéler. Un peu comme prouver qu’on connaît un secret sans le dire." },
+      { title: "La réponse", range: [3, 3], detail: "Les serveurs vérifient la preuve et donnent leur réponse. Le site reçoit une confirmation signée, jamais votre visage." },
     ],
   },
   identity: {
     label: "Étapes de l’identité liée à un appareil",
     render: (step) => <IdentityVisual step={step} />,
     steps: [
-      { title: "Inscription", range: [0, 0], detail: "L’identité est créée sur un appareil précis, au moment de l’inscription. Elle sert à prouver qui l’on est : ce n’est ni une carte, ni un moyen de paiement." },
-      { title: "Clé locale", range: [1, 1], detail: "Une clé et les données dérivées du visage resteraient stockées sur cet appareil. Elles ne sont envoyées nulle part." },
-      { title: "Engagement", range: [2, 2], detail: "Seul un engagement est envoyé à FaceIN. Il sert à vérifier les preuves suivantes, mais ne permet pas de reconstruire le visage." },
-      { title: "Révocation", range: [3, 3], detail: "Si l’appareil est perdu ou volé, l’identité devrait pouvoir être révoquée, puis recréée sur un nouvel appareil. Le mécanisme reste à définir." },
+      { title: "Inscription", range: [0, 0], detail: "Votre identité est créée sur votre appareil, au moment de l’inscription, et protégée par le déverrouillage de l’appareil (Windows Hello, Touch ID, code de l’appareil…)." },
+      { title: "Sous clé", range: [1, 1], detail: "Ce qui sert à reconnaître votre visage est rangé sous clé sur cet appareil, et seul son déverrouillage peut l’ouvrir. Il n’est envoyé nulle part." },
+      { title: "Code de contrôle", range: [2, 2], detail: "Seul un code de contrôle est envoyé à FaceIN. Il sert à vérifier vos connexions suivantes, mais ne permet pas de reconstituer votre visage." },
+      { title: "Désactivation", range: [3, 3], detail: "Si l’appareil est perdu ou volé, ce code est désactivé sur tous les serveurs. Vous pouvez ensuite recréer votre identité sur un nouvel appareil." },
     ],
   },
   network: {
-    label: "Étapes de la vérification par les nœuds",
+    label: "Étapes de la vérification par les serveurs",
     render: (step) => <NetworkVisual step={step} />,
     steps: [
-      { title: "Diffusion", range: [0, 0], detail: "La preuve serait envoyée à plusieurs nœuds indépendants, et non à un serveur unique : aucun acteur ne décide seul." },
-      { title: "Vérifications", range: [1, 1], detail: "Chaque nœud vérifierait la preuve de son côté, sans jamais recevoir d’image ni de donnée biométrique." },
-      { title: "Votes", range: [2, 2], detail: "Les nœuds rendraient chacun un vote. Un nœud lent ou en panne, comme le nœud C ici, ne doit pas bloquer les autres." },
-      { title: "Seuil", range: [3, 3], detail: "Il faudrait un nombre minimal de votes favorables, par exemple 2 nœuds sur 3. Cette règle n’est pas encore choisie : la décision reste à venir." },
+      { title: "Envoi", range: [0, 0], detail: "La preuve est envoyée à trois serveurs indépendants, et non à un seul : personne ne décide seul." },
+      { title: "Vérifications", range: [1, 1], detail: "Chaque serveur vérifie la preuve de son côté, sans jamais recevoir d’image ni rien de votre visage." },
+      { title: "Avis", range: [2, 2], detail: "Les serveurs donnent chacun leur avis. Un serveur lent ou en panne, comme le serveur C ici, ne bloque pas les autres." },
+      { title: "Majorité", range: [3, 3], detail: "Il faut l’accord d’au moins deux serveurs sur trois pour accepter la connexion. Sinon, l’accès est refusé." },
     ],
   },
 } satisfies Record<string, Story>;

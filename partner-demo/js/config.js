@@ -3,16 +3,16 @@
  * facein-connect.js). Fichier séparé : la CSP de NGINX (port 8443)
  * n'autorise aucun script en ligne.
  *
- * Servi par NGINX sur https://<hôte>:8443/demo/ : une origine DISTINCTE de
- * la pop-up FaceIN (https://<hôte>/popup/). La démo ne peut donc pas lire
- * les données de la pop-up (IndexedDB), et le jeton n'arrive que par
- * postMessage vers les origines déclarées. NGINX relaie /api/jetons/verifier
- * sur cette origine : le jeton est vérifié par POST /api/jetons/verifier.
- * Avec un backend partenaire (ex. server.py), définir PARTNER_API_URL : le
- * jeton est alors transmis à ce backend, qui appelle /api/verify-token.
+ * Servi par NGINX sur https://<hôte>:8443/demo/ : une origine DISTINCTE du
+ * site FaceIN (https://<hôte>/). La connexion se fait par redirection vers la
+ * page Connexion de FaceIN, qui revient ici avec le jeton (fragment #), et
+ * seulement si cette origine est déclarée pour le service. NGINX relaie
+ * /api/jetons/verifier sur cette origine. Avec un backend partenaire (ex.
+ * server.py), définir PARTNER_API_URL : le jeton est transmis à ce backend,
+ * qui appelle /api/verify-token.
  */
 window.FACEIN_SERVICE_ID = "novapay-demo";
-window.FACEIN_CLIENT_URL =
+window.FACEIN_CONNEXION_URL =
   window.location.port === "8443"
-    ? `https://${window.location.hostname}/popup/`
-    : new URL("/popup/", window.location.origin).href;
+    ? `https://${window.location.hostname}/connexion`
+    : new URL("/connexion", window.location.origin).href;

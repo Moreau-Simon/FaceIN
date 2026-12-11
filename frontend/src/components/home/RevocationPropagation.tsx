@@ -2,15 +2,15 @@ import { motion, useReducedMotion } from "motion/react";
 import { useLoopStep } from "./useLoopStep";
 
 const nodeRows = [
-  { id: "A", y: 46, status: "reçue (illustratif)", tone: "ok" },
-  { id: "B", y: 120, status: "reçue (illustratif)", tone: "ok" },
-  { id: "C", y: 194, status: "délai : à définir", tone: "warn" },
+  { id: "A", y: 46, status: "désactivé", tone: "ok" },
+  { id: "B", y: 120, status: "désactivé", tone: "ok" },
+  { id: "C", y: 194, status: "mis à jour", tone: "warn" },
 ] as const;
 
 /**
  * Révocation d'un appareil perdu : la demande part de l'espace de la personne
  * puis se propage aux nœuds. Animation sobre, en boucle lente, statique en mouvement réduit.
- * Tout est illustratif : le délai et le comportement en cas de panne restent à définir.
+ * La révocation est validée dès que la majorité des nœuds (2 sur 3) l'a confirmée.
  */
 export function RevocationPropagation() {
   const { ref, step } = useLoopStep<HTMLDivElement>(4, 1300, 4200);
@@ -22,8 +22,8 @@ export function RevocationPropagation() {
   return (
     <figure className="revocation" ref={ref}>
       <svg className="revocation__svg" viewBox="0 0 720 240" role="img" aria-labelledby="revocation-title revocation-desc">
-        <title id="revocation-title">Propagation d’une révocation vers les nœuds (illustration)</title>
-        <desc id="revocation-desc">Un appareil perdu est révoqué ; la révocation est envoyée aux nœuds A et B, le nœud C est en attente. Délai et règles : à définir.</desc>
+        <title id="revocation-title">Désactivation d’un appareil perdu sur les serveurs</title>
+        <desc id="revocation-desc">Un appareil perdu est désactivé ; l’information part vers les serveurs A et B, le serveur C, en retard, la reçoit à sa prochaine mise à jour. L’accord de deux serveurs sur trois suffit à valider la désactivation.</desc>
 
         {/* Appareil perdu */}
         <g className={`revocation__device${revoked ? " is-revoked" : ""}`}>
@@ -40,7 +40,7 @@ export function RevocationPropagation() {
         <path d="M110 124H250" className={`revocation__wire${sent ? " is-on" : ""}`} />
         <g className={`revocation__hub${sent ? " is-on" : ""}`}>
           <rect x="258" y="92" width="150" height="64" rx="14" />
-          <text x="333" y="120" textAnchor="middle" className="revocation__hub-title">Révocation</text>
+          <text x="333" y="120" textAnchor="middle" className="revocation__hub-title">Désactivation</text>
           <text x="333" y="140" textAnchor="middle" className="revocation__hub-sub">{sent ? "demande envoyée" : "en attente"}</text>
         </g>
         {revoked && !sent && !reduce && (
@@ -69,13 +69,13 @@ export function RevocationPropagation() {
       </svg>
       <ul className="revocation__statuses" aria-hidden="true">
         {nodeRows.map((node, index) => (
-          <li key={node.id}><b>Nœud {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "—"}</span></li>
+          <li key={node.id}><b>Serveur {node.id}</b><span>{reached(index) ? node.status : step >= 3 ? "en attente…" : "—"}</span></li>
         ))}
       </ul>
       <figcaption className="revocation__legend">
-        <span><i className="dot dot--ok" /> Révocation reçue par un nœud (illustratif)</span>
-        <span><i className="dot dot--warn" /> Délai de propagation : à définir</span>
-        <span><i className="dot dot--muted" /> Comportement en cas de panne d’un nœud : à définir</span>
+        <span><i className="dot dot--ok" /> Désactivation confirmée par un serveur</span>
+        <span><i className="dot dot--warn" /> Serveur en retard : mis à jour ensuite</span>
+        <span><i className="dot dot--muted" /> Validée dès 2 serveurs sur 3</span>
       </figcaption>
     </figure>
   );

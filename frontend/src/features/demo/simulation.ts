@@ -193,29 +193,29 @@ export async function simulateRegister(userId: string, h: SimHandlers) {
   await pace(1100, h);
   h.onExchange({
     from: "device", to: "device", channel: "local", title: "Visage analysé sur l’appareil",
-    payload: { "Source": "caméra (flux vidéo local)", "Modèle": "face-api.js, reconnaissance faciale", "Résultat": "descripteur de 128 nombres", "Image envoyée": false },
+    payload: { "Source": "la caméra, sur cet appareil", "Résultat": "128 mesures qui décrivent le visage", "Image envoyée": false },
   });
 
   h.onStep("vault-save");
   await pace(800, h);
   h.onExchange({
-    from: "device", to: "device", channel: "local", title: "Descripteur rangé dans le coffre local",
-    payload: { "Stockage": "IndexedDB, cet appareil uniquement", "Clé": userId, "Contenu": "descripteur et sel chiffrés (AES-GCM, clé de la passkey)", "Envoyé au réseau": false },
+    from: "device", to: "device", channel: "local", title: "Mesures du visage rangées sous clé sur l’appareil",
+    payload: { "Rangées": "sur cet appareil uniquement", "Compte": userId, "Protection": "chiffrées, ouvertes seulement par le déverrouillage de l’appareil", "Envoyé sur Internet": false },
   });
 
   h.onStep("commitment");
   await pace(1000, h);
   const commitment = fieldElement();
   h.onExchange({
-    from: "device", to: "device", channel: "local", title: "Engagement Poseidon calculé",
-    payload: { "Fonction": "Poseidon, 128 → 8 → 2 → 1 valeur, avec un sel privé", "Engagement": `${commitment.slice(0, 14)}…`, "Réversible": false },
+    from: "device", to: "device", channel: "local", title: "Code de contrôle calculé",
+    payload: { "Principe": "les 128 mesures résumées en un seul nombre, brouillé", "Code": `${commitment.slice(0, 14)}…`, "Peut redonner le visage": false },
   });
 
   h.onStep("register");
   await pace(700, h);
   h.onExchange({
     from: "device", to: "gateway", channel: "https", request: "POST /api/register",
-    title: "Envoi de l’engagement, du rapport de défis et de la passkey",
+    title: "Envoi du code de contrôle et de la clé publique de l’appareil",
     payload: {
       user_id: userId,
       email: `${userId}@exemple.fr`,
@@ -258,15 +258,15 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   h.onStep("vault-read");
   await pace(700, h);
   h.onExchange({
-    from: "device", to: "device", channel: "local", title: "Descripteur de référence relu",
-    payload: { "Stockage": "IndexedDB, cet appareil", "Clé": userId, "Envoyé au réseau": false },
+    from: "device", to: "device", channel: "local", title: "Mesures d’inscription relues sur l’appareil",
+    payload: { "Lues": "sur cet appareil", "Compte": userId, "Envoyé sur Internet": false },
   });
 
   h.onStep("nonce");
   await pace(500, h);
   h.onExchange({
     from: "device", to: "gateway", channel: "https", request: `GET /api/nonce/${userId}`,
-    title: "Demande d’un défi anti-rejeu",
+    title: "Demande d’un défi à usage unique",
     payload: { user_id: userId },
   });
   await pace(800, h);
@@ -274,7 +274,7 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   const defis = pickChallenges();
   h.onExchange({
     from: "gateway", to: "device", channel: "https", status: "200 OK",
-    title: "Nonce et défis de vivacité reçus",
+    title: "Défi et gestes à faire reçus",
     payload: { nonce, expires_at: Math.floor(Date.now() / 1000) + 60, defis },
   });
 
@@ -286,7 +286,7 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
     h.onExchange({
       from: "device", to: "device", channel: "local", tone: "success",
       title: `Défi « ${CHALLENGE_LABELS[challenge].short} » validé`,
-      payload: { "Défi": CHALLENGE_LABELS[challenge].title, "Analyse": "68 repères du visage, sur l’appareil", "Image envoyée": false },
+      payload: { "Geste": CHALLENGE_LABELS[challenge].title, "Analyse": "68 points du visage suivis sur l’appareil", "Image envoyée": false },
     });
   }
 
@@ -296,8 +296,8 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   const distance = mismatch ? 0.55 + Math.random() * 0.1 : 0.17 + Math.random() * 0.1;
   h.onExchange({
     from: "device", to: "device", channel: "local", tone: mismatch ? "warn" : "neutral",
-    title: "Nouveau descripteur comparé à la référence",
-    payload: { "Distance mesurée": distance.toFixed(4), "Seuil": "0.4000", "Verdict": mismatch ? "trop éloigné : autre personne" : "même personne" },
+    title: "Visage comparé à celui de l’inscription",
+    payload: { "Écart mesuré": distance.toFixed(4), "Écart maximal accepté": "0.4000", "Verdict": mismatch ? "trop différent : autre personne" : "même personne" },
   });
 
   h.onStep("proof");
@@ -305,8 +305,8 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   if (mismatch) {
     h.onExchange({
       from: "device", to: "device", channel: "local", tone: "error",
-      title: "Preuve impossible : le circuit refuse",
-      payload: { "Circuit": "distance.circom (Groth16)", "Contrainte": "distance² ≤ seuilMax", "Résultat": "non satisfaite", "Envoyé au réseau": false },
+      title: "Preuve impossible : ce n’est pas le même visage",
+      payload: { "Règle": "l’écart doit rester sous le maximum accepté", "Résultat": "non respectée", "Envoyé sur Internet": false },
     });
     throw new DemoFailure("Visage non reconnu.");
   }
@@ -320,8 +320,8 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   const publicSignals = [fieldElement(), String(DISTANCE_THRESHOLD)];
   h.onExchange({
     from: "device", to: "device", channel: "local", tone: "success",
-    title: "Preuve à divulgation nulle générée",
-    payload: { "Protocole": "Groth16, courbe bn128", "Prouve": "distance ≤ seuil", "Contient le visage": false },
+    title: "Preuve que c’est bien vous fabriquée",
+    payload: { "Prouve": "même visage qu’à l’inscription", "Contient le visage": false },
   });
 
   h.onStep("verify");
@@ -334,32 +334,32 @@ export async function simulateLogin(userId: string, scenario: LoginScenario, sta
   await pace(1200, h);
   h.onExchange({
     from: "gateway", to: "gateway", channel: "local", tone: "success",
-    title: "Preuve vérifiée par FaceIN",
+    title: "Preuve vérifiée par les serveurs FaceIN",
     payload: { "Vérifie": "la preuve Groth16 et le nonce", "Résultat": "valide", "Voit le visage": false },
   });
   await pace(600, h);
   const token = fakeJwt(userId);
   h.onExchange({
     from: "gateway", to: "device", channel: "https", status: "200 OK", tone: "success",
-    title: "Jeton de session délivré",
+    title: "Confirmation de connexion délivrée",
     payload: { authenticated: true, token },
   });
   await pace(800, h);
   h.onExchange({
     from: "device", to: "partner", channel: "redirect", request: "GET atelier-lune.fr/auth/facein", planned: true,
-    title: "Retour sur le site avec le jeton",
+    title: "Retour sur le site avec la confirmation",
     payload: { token, state },
   });
   await pace(800, h);
   h.onExchange({
     from: "partner", to: "gateway", channel: "https", request: "POST /api/verify-token", planned: true,
-    title: "Le serveur du site vérifie le jeton",
+    title: "Le site vérifie la confirmation",
     payload: { token, service_id: SERVICE_ID },
   });
   await pace(700, h);
   h.onExchange({
     from: "gateway", to: "partner", channel: "https", status: "200 OK", tone: "success", planned: true,
-    title: "Jeton valide : la session peut s’ouvrir",
+    title: "Confirmation valide : vous êtes connecté",
     payload: { valid: true, sub: userId, aud: SERVICE_ID, exp: Math.floor(Date.now() / 1000) + 3600 },
   });
 
