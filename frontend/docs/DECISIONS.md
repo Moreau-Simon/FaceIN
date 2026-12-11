@@ -2,6 +2,110 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Visage ASCII : vie permanente rétablie, visage en fond sur petit écran
+
+- **Contexte** : la demande « enlever les animations de vie » visait les gestes des défis de connexion (tests de vie), pas les mouvements de base du visage, retirés à tort. Sur petit écran, le visage descendait sous les boutons au lieu de rester en fond.
+- **Décisions** :
+  - **Vie permanente rétablie** (réglages d'origine) : respiration (5,6 s), micro-mouvements de la tête, saccades du regard toutes les 0,6 à 2 s, clignements toutes les 3 à 6 s (parfois doubles). Désactivée en mouvement réduit (ticker arrêté) et dans les vues de développement figées.
+  - **Restent retirés** : les gestes des défis (tourner, lever / baisser la tête, sourire, clignement fort), le scintillement des caractères et les dérives lentes de lumière et de teinte (couleurs stables et vives).
+  - **Petit écran (≤ 860 px)** : le visage reste en fond du hero, derrière le texte (`--ascii-face-size` .95, `--ascii-face-y` .44, `--ascii-face-right` .3), au lieu d'une zone réservée sous les boutons. Opacité de 0,42 : sur le cœur d'un glyphe violet, le petit texte ardoise (`#425466`, 12,8 px) garde ≥ 4,8:1 ; le titre ≥ 9,9:1 ; les boutons ont un fond opaque.
+- **Conséquences** : remplace « gestes retirés, visage immobile » pour la partie vie permanente. Le hero mobile retrouve sa hauteur naturelle (≈ 700 px au lieu de ≈ 1 030 px à 375 px).
+
+## [2026-12-11] Visage ASCII : caractères plus gros et plus gras, couleurs plus franches
+
+- **Contexte** : demande d'un rendu plus vif, d'une résolution un peu plus basse pour mieux voir l'ASCII, et de caractères encore plus gras.
+- **Décisions** :
+  - **Résolution** : cellule de 6,5 px CSS (au lieu de 4,5) sur ordinateur et tablette, 6 px (au lieu de 5) sur mobile. À 1440 px, la grille passe de ≈ 230 × 165 à 162 × 114 caractères ; chaque caractère se lit à l'œil nu.
+  - **Graisse** : SF Mono s'arrête à 800, donc l'atlas ajoute un contour blanc de 7 % du corps autour de chaque glyphe (≈ 3,5 % de chaque côté des traits). La rampe reste classée à l'exécution sur l'encre réellement mesurée, contour compris.
+  - **Couleurs plus franches** (toujours les quatre couleurs strictes) : l'encre de l'atlas est resserrée (`smoothstep(0.08, 0.55)`), le cœur des traits est entièrement opaque, donc de couleur pure ; transitions de palette encore resserrées (`smoothstep(0.35, 0.65)`) ; atténuation des zones éloignées réduite de 30 % à 15 %.
+- **Conséquences** : moins de cellules, donc rendu un peu moins coûteux. Portrait de repli réexporté.
+
+## [2026-12-11] Visage ASCII : gestes retirés, visage immobile
+
+- **Contexte** : demande de retirer les animations restantes du visage (tourner la tête, sourire, etc.).
+- **Décisions** : planificateur de gestes (`gestures.ts`) supprimé avec tout ce qui en dépendait : rotations et inclinaisons automatiques, sourire, clignement fort, sourcils, outils de développement `gesture()` / `gestures`. Les yeux restent ouverts une fois la tête levée (plus aucun clignement). Restent seulement l'ouverture (particules → visage) et le suivi du pointeur (tête jusqu'à ≈ 45°, regard), qui ne s'active qu'au mouvement de la souris.
+- **Conséquences** : remplace l'entrée « gestes des défis de connexion » ci-dessous. Sans pointeur, aucune image n'est redessinée après l'ouverture. Chunk `engine-*.js` ramené à 197,9 kB gzip.
+
+## [2026-12-11] Visage ASCII : couleurs plus vives, caractères gras, tête plus grande, plus d'animations de vie
+
+- **Contexte** : demande de couleurs plus vives, de caractères en gras, d'une tête plus grande et de la suppression de toutes les animations de vie.
+- **Décisions** :
+  - **Animations de vie supprimées** : respiration, micro-mouvements de la tête, saccades des yeux, clignements spontanés, balayage lent de la lumière, dérive de la teinte et scintillement des caractères. Restent l'ouverture (particules → visage), le suivi du pointeur et les gestes des défis de connexion (dont le clignement fort). Le rendu à la demande ne redessine plus rien entre deux gestes (les passes « cellules » à 12 Hz, qui ne servaient qu'au scintillement, sont retirées).
+  - **Caractères gras** : atlas en graisse 800 (au lieu de 600), repli `<pre>` aussi en 800 ; la rampe reste classée à l'exécution selon l'encre mesurée (` .:;!+rc*ixoea8`).
+  - **Couleurs plus vives** (toujours les quatre couleurs strictes) : plancher d'encre relevé (les zones éclairées gardent des glyphes moyens), opacité pleine quelle que soit la densité, transitions de palette resserrées (chaque couleur reste pure plus longtemps) et demi-teintes poussées vers le corail et l'orange, le lilas `#c0a7f7` ne servant plus que de transition.
+  - **Tête plus grande** : `--ascii-face-size` 1.45 (au lieu de 1.26), `--ascii-face-y` .43, `--ascii-face-right` .245 ; tablette 1.3 / .44 / .25 ; mobile 1.25 / .45 / .29. La tête occupe toute la hauteur du hero, le haut du crâne passe dans le fondu haut.
+- **Conséquences** : la consigne initiale de « vie permanente subtile » est abandonnée à la demande de l'utilisateur. Portrait de repli réexporté.
+
+## [2026-12-11] Visage ASCII : gestes des défis de connexion
+
+- **Contexte** : faire jouer au visage les mêmes mouvements que ceux demandés à l'utilisateur à la connexion (`LivenessChallenge` : `turn_left`, `turn_right`, `look_up`, `look_down`, `smile`, `blink`), sans les enchaîner.
+- **Décisions** :
+  - Module `gestures.ts` (planificateur sans dépendance) : un seul geste à la fois, suivi d'une pause neutre de 4,5 à 7,5 s ; premier geste ≥ 2,5 s après la fin de l'ouverture ; ordre tiré d'un sac mélangé (les six passent avant qu'un geste revienne, jamais deux fois le même de suite).
+  - Mouvements de tête vers des cibles absolues, atteints et quittés en douceur (montée 0,8–0,9 s, maintien 0,7–0,8 s, retour 0,9–1 s) : gauche −47° (trois-quarts vers le texte), droite +3° (de face), haut −17°, bas +16°. Les yeux devancent la tête de 180 ms et vont un peu plus loin, léger roulis pendant les rotations, sourcils levés quand la tête monte.
+  - Sourire exagéré pour l'ASCII (`mouthSmile` 1, `cheekSquint` 0,6, `mouthDimple` 0,35, `mouthUpperUp` 0,2, `eyeSquint` 0,25) tenu 1,3 s ; clignement fort (`eyeBlink` 1, `eyeSquint` 0,75, `browDown` 0,6, `cheekSquint` 0,45, `noseSneer` 0,3) tenu 0,42 s. Blendshapes absents ignorés comme les autres.
+  - Pas de clignement spontané pendant un geste ni dans la seconde qui suit ; aucun geste ne démarre pendant l'ouverture, en mouvement réduit, en mode développement figé, ni tant que le pointeur pilote la tête (reprise 1,5 s après son dernier mouvement ; un geste commencé va au bout).
+- **Conséquences** : pose de rendu à la demande étendue à 19 valeurs (sourire, serrage, sourcils). Outil de développement `__asciiFace.gesture(nom)` et historique `__asciiFace.gestures`.
+
+## [2026-12-11] Visage ASCII : plus grand, collé au bord droit, sans trait de grille
+
+- **Contexte** : la ligne verticale droite de la grille (bord de `.grid-lines::before`) traversait le visage ; demande d'un visage plus grand, collé à droite, légèrement coupé par l'écran.
+- **Décisions** :
+  - Bord droit de la grille masqué dans le hero seulement (`border-right-color: transparent`, en plus du séparateur central déjà retiré) ; la ligne gauche et les lignes des autres sections restent.
+  - Canevas collé au bord du viewport (`right: 0` au lieu de 24 px) ; tête agrandie de 29 % (`--ascii-face-size` 1.26, `--ascii-face-y` .445, `--ascii-face-right` .24). L'écran coupe ≈ 12–15 % de la largeur de la tête au repos, ≈ 16–19 % tournée au maximum (−46°), ≈ 4–10 % presque de face, selon la largeur.
+  - Tablette (≤ 1024 px) : 1.12 / .45 / .24 (≈ 15 % coupés) ; mobile (≤ 860 px) : 1.1 / .46 / .28.
+- **Conséquences** : cela annule le choix « tête entière avec 24 px de marge » de la passe précédente. Le sommet du crâne et le bas du visage touchent les fondus haut et bas.
+
+## [2026-12-11] Visage ASCII : modèle `facecap.glb` à la place de la surface SDF
+
+- **Contexte** : remplacer le visage sculpté en GLSL (SDF) par `public/models/facecap.glb` (exemple officiel de three.js, `examples/models/gltf/facecap.glb`, 325 kB) et l'animer uniquement avec ses blendshapes, sans jamais modifier sa géométrie.
+- **Modèle** : 4 maillages (tête 2 694 sommets / 5 032 triangles avec 52 blendshapes ARKit, deux yeux de 960 triangles, dents), compressés `EXT_meshopt_compression` + `KHR_mesh_quantization`, texture KTX2 (`KHR_texture_basisu`). Liste lue à l'exécution et journalisée en console (`[AsciiFace] facecap.glb — 52 blendshapes : …`).
+- **Décisions** :
+  - **Chargement** : `GLTFLoader` + `MeshoptDecoder` (WASM, livré avec three, aucun nouveau paquet). La texture KTX2 est ignorée par un greffon qui remplace `KHR_texture_basisu` (pas de transcodeur Basis à embarquer ; le rendu ASCII n'utilise pas d'albédo). Poids de capture enregistrés dans le fichier remis à zéro (ils fermaient à moitié les yeux : `eyeLookDown` 0,32, `mouthRollLower` 0,35…).
+  - **Normalisation** : seul un groupe parent est mis à l'échelle (hauteur de tête = 2,3 unités) et recentré (milieu des yeux à l'origine) ; sommets, normales et blendshapes intacts.
+  - **Rendu** : la passe « scène » rastérise le maillage (avec morphing) au lieu de lancer des rayons. Même cible RGBA (lumière, teinte, présence, classe) : passes cellules et glyphes, rampe, palette et ouverture (poussière → visage) inchangées. Occlusion approchée par un terme radial (pas de champ de distance), iris et pupille procéduraux sur les globes oculaires.
+  - **Animation (blendshapes présents uniquement, absence ignorée sans erreur)** : clignement toutes les 3 à 6 s (15 % de doubles) par `eyeBlink_L/R` à 1, avec `eyeSquint` à 30 % pour l'exagérer en ASCII ; paupières fermées pendant la montée puis ouverture ; regard vers le pointeur par rotation des nœuds `eyeLeft`/`eyeRight` accompagnée des blendshapes `eyeLookIn/Out/Up/Down` (paupières qui suivent) ; saccades toutes les 0,6 à 2 s ; micro-mouvements de tête et rotation au survol conservés (jusqu'à −45°).
+  - **Cadrage** : tête un peu plus grande pour compenser l'absence de cou (`--ascii-face-size` .98 / .92 / .96, `--ascii-face-y` .46 / .46 / .47). Portrait de repli réexporté depuis facecap.
+- **Limites du modèle (non corrigées, géométrie intouchée)** : pas de cou (maillage ouvert sous la mâchoire, masqué par le fondu bas) ; pas de cheveux ni de sourcils en relief (ils n'existent que dans la texture ignorée) ; visage lisse et juvénile. Sources possibles si l'on veut un cou et un modelé plus adulte : ICT-FaceKit (USC ICT, expressions de type ARKit, licence à vérifier) ou un avatar exporté avec les 52 blendshapes ARKit (conditions d'usage à vérifier). La tête Lee Perry-Smith des exemples three.js a un cou mais aucun blendshape (plus de clignement possible).
+- **Licence** : le fichier vient du dépôt three.js (MIT pour le code) mais crédite l'application Face Cap (Bannaflak) ; sa licence propre n'est pas confirmée. **À vérifier avant toute mise en ligne publique.**
+- **Conséquences** : chunk `engine-*.js` 198 kB gzip (+27 kB : chargeur glTF et décodeur meshopt) plus 325 kB de modèle ; 60 i/s au repos à 1822 px.
+
+## [2026-12-11] Visage ASCII : grille plus fine, tête entière, modèle corrigé
+
+- **Diagnostic (avant modification)** : rendu WebGL2 sur canevas (Three.js, trois passes plein écran), aucun DOM par caractère ; modèle = surface implicite (SDF) générée en GLSL, ni maillage ni carte de profondeur. Grille à 1822 px : 190 × 83 cellules de 5,5 × 9 px CSS, corps 7 px, interligne 1,29, rampe ` .:;+c*is%ea8` (sans `B @ #` depuis la passe précédente). **Joues creusées : cause géométrique** — la pommette dépassait de ≈ 1,7 cm la surface de la joue juste en dessous et le contour de face rentrait sous la pommette (visible sur la silhouette, indépendante de l'éclairage) ; l'occlusion ambiante ne faisait qu'accentuer ce creux, la table luminance → caractère est monotone. Seule la géométrie est corrigée.
+- **Décisions** :
+  - **Grille** : cellules de 3,5 × 4,5 px CSS (7 × 9 px physiques, rapport 0,78), corps 0,95 × cellule (interligne ≈ 1,05) avec étirement ×1,15 ; à 1822 px, 286 × 165 cellules (×1,5 colonnes, ×2 lignes, ×3 caractères). Un ×1,6 en colonnes imposait des cellules de 6 px de large (rapport 0,67) : la quasi-carrure, qui supprime les stries, a été privilégiée. Rampe de 15 niveaux ` .:!;+rc*ix%ae8`.
+  - **Coût** : un rayon par caractère au-delà de 24 000 cellules (47 000 rayons au lieu de 63 000) ; rendu à la demande — le raymarching ne repart que si la pose, la lumière ou l'ouverture bougent de plus de 0,0015 (en dessous d'un caractère), le scintillement relance seulement les passes légères 12 fois par seconde, sinon l'image reste affichée.
+  - **Cadrage** : canevas à 24 px du bord droit, tête entière (`--ascii-face-size: .88`, `--ascii-face-y: .44`, `--ascii-face-right: .4`), fondus haut (7 %) et bas (13 %) au lieu des coupes nettes. Ce choix remplace la tête coupée à droite demandée au départ.
+  - **Séparateur** : ligne centrale en pointillés retirée du hero (`.home-hero.grid-lines::before { background: none }`), lignes pleines conservées.
+  - **Modèle** : pommettes reculées (ellipsoïde rentré de 4 mm, union lissée k = 0,2) puis masque gaussien qui repousse la saillie de 2 mm sans marche ; joue comblée par un volume adipeux et un gonflement local gaussien (équivalent SDF d'un lissage laplacien) ; oreille reconstruite (corps en lentille, hélix qui s'amincit jusqu'au lobe, anthélix, conque creusée, tragus, antitragus, lobe) ; départ de l'ombre douce décalé par pixel (plus de bandes en escalier sur les zones ombrées).
+- **Conséquences** : à 1822 px, 60 i/s avant comme après, mais pire image 17,8 ms au lieu de 34,3 ms et raymarching ramené de 60 à ≈ 11,5 fois par seconde au repos. Captures avant / après dans `.hallmark/shots/ascii-face/` (ignoré par Git).
+
+## [2026-12-11] Visage ASCII : corrections après revue (délai, rendu, rythme, mise en page)
+
+- **Contexte** : revue d'un enregistrement de l'accueil (rechargement) : visage complet seulement vers 7 s, ligne de grille seule pendant l'attente, stries horizontales, dégradé vertical sans lien avec le volume, poussière illisible, taches sombres (`B @ #`), contour dentelé (`| \`), texte du hero qui clignote, images dupliquées, bandeau saccadé, vide entre la grille et le visage, note d'état au-dessus du titre.
+- **Décisions** :
+  - **Délai** : moteur demandé dès le premier rendu ; boucles des shaders non déroulées (zéro inconnu à la compilation) et `compileAsync` (compilation ≈ 40–60 ms au lieu d'un blocage) ; ouverture resserrée à ≈ 3,8 s, sans délai initial : poussière violette immédiate, visage lisible vers 1,8 s, complet vers 2,7 s. Rien n'est dessiné avant l'ouverture et le canevas n'est redimensionné que si sa taille change (plus d'image parasite au démarrage).
+  - **Rendu** : glyphes étirés verticalement (×1,45) et cellules un peu moins hautes (rapport 0,62) contre les stries ; rampe limitée à 13 caractères légers à moyens (` .:;+*icoxaes%8`) ; plus de glyphes de contour (silhouette adoucie sur une cellule) ; couleur pilotée par le modelé (lumière chaude → orange/corail, ombre → violet, contre-jour lilas) au lieu de la hauteur ; accents sombres adoucis (pupilles, sourcils, cils, creux) ; grain fixe sur les grands plans ; poussière et premiers caractères en violet `#9173f8`.
+  - **Fluidité** : ombre douce en 16 pas, occlusion en 4, raymarching en 100 pas ; mode économie fondé sur la médiane de 120 images après 60 images de chauffe. Bandeau : piste sur son propre calque (`translate3d`, `will-change`).
+  - **Mise en page** : tête plus grande (`--ascii-face-size: 1.3`), commençant contre la ligne centrale de la grille, toujours coupée en haut et à droite ; texte du hero affiché sans fondu (plus de décalage avec la navigation) ; note d'état placée après les boutons, notes limitées à 34 rem et passées en `--slate` ; bandeau limité à la largeur du contenu, texte à 1 rem.
+- **Conséquences** : la composition passe d'environ 75 % à environ 65–70 % de tête visible (rognage du crâne plus fort) pour coller à la grille. Portrait de repli réexporté avec la nouvelle rampe.
+
+## [2026-12-11] Visage ASCII 3D à la place des rubans du hero
+
+- **Contexte** : remplacer les rubans de l'accueil par une tête humaine réaliste, entièrement faite de caractères ASCII, qui « se lève » à l'ouverture, reste vivante, se tourne vers le pointeur (jusqu'à ≈ 45°) et reste coupée par les bords de l'écran (≈ 75 % visible). Palette imposée : `#c0a7f7`, `#9173f8`, `#ef807b`, `#f4ba6f`. Références demandées : [JDhruv14/ascii-diorama](https://github.com/JDhruv14/ascii-diorama) et [artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills) (MIT tous les deux).
+- **Analyse des références** :
+  - *ascii-diorama* : scène Three.js rendue dans une cible, puis shader plein écran qui découpe l'image en cellules, échantillonne chaque cellule, choisit un glyphe par luminance et par direction de gradient (`| / - \`) dans un atlas généré sur canevas. **Repris (réécrit)** : chaîne cible → cellules → atlas, glyphes de contour orientés selon le gradient, bruit lent pour éviter le scintillement. **Écarté** : textures téléchargées, flou tilt-shift, caméra plongeante.
+  - *claude-animation-skills* : moteurs Three.js/GSAP pour vidéos ; têtes procédurales de type dessin animé (sphères). **Repris** : timeline GSAP qui pilote des paramètres, courbes d'accélération (power/sine), micro-mouvements par somme de sinus. **Écarté** : rendu vidéo, personnages cartoon.
+- **Options pour la tête** : scan 3D téléchargé (licence CC BY à créditer, visage d'une personne réelle — malvenu pour un site qui protège la biométrie), maillage procédural, ou **surface implicite (SDF) sculptée en GLSL** (retenu).
+- **Décision** : composant `src/components/visuals/ascii-face/` (React + TypeScript), moteur Three.js chargé à la demande.
+  - **Sculpture** : tête synthétique anonyme en SDF (crâne, massif facial, pommettes, mâchoire en U, nez, lèvres avec arc de Cupidon, paupières épaisses et fente en amande, globes oculaires avec iris/pupille, oreilles avec hélix/anthélix/conque, cou et sterno-cléido-mastoïdiens). Proportions corrigées sur les canons (tiers du visage, yeux à mi-hauteur, largeur bizygomatique ≈ 0,9 × crâne). La tête pivote sur le cou (rotation de la tête, cou fixe).
+  - **Rendu en trois passes** : (1) raymarching sur une grille sur-échantillonnée 2 × 2 par caractère (éclairage « dessin » : demi-Lambert, ombre douce, occlusion au carré) ; (2) une passe par caractère : couverture, densité d'encre, contours orientés, tramage Bayer 4 × 4, scintillement lent ; (3) dessin des glyphes depuis un atlas canevas, rampe de 15 caractères ASCII classés à l'exécution selon leur encre réelle (caractères horizontaux exclus pour éviter les bandes).
+  - **Couleurs** : dégradé strict des quatre couleurs, réparti par zones (lumière chaude × hauteur dans le visage) : front orangé, regard corail, joues lilas, ombres et cou violets.
+  - **Ouverture (GSAP, ≈ 5,6 s)** : poussière de caractères autour d'une tête inclinée en bas à droite → la tête monte et se redresse en se tournant vers le texte, passe d'une silhouette brute aux traits sculptés (morphing SDF), les caractères se condensent puis se stabilisent, la lumière balaie le visage, les couleurs arrivent en dernier. **Vie permanente** : respiration, micro-rotations, clignements, regard qui précède la tête, lumière qui ondule, scintillement des glyphes.
+  - **Cadrage réglable en CSS** (`--ascii-face-size`, `--ascii-face-y`, `--ascii-face-right`, `--ascii-face-cell`) : tête ancrée au bord droit, coupée en haut et à droite, cou coupé net en bas (pas de fondu). Sous 860 px, le visage prend sa propre place sous les boutons : aucun texte n'est recouvert.
+  - **Repli** : sans WebGL2 ou en cas de perte de contexte, portrait ASCII figé (exporté du moteur) en `<pre>` coloré par `background-clip: text`, chargé à la demande. Mouvement réduit : image finale fixe, sans ouverture, vie ni suivi du pointeur.
+- **Dépendances** : `three@^0.187.0` (déjà présent dans `node_modules`, remis dans `package.json`) et `gsap@^3.15.1` (licence GSAP « no charge », usage gratuit) ; `@types/three` en développement. Pas de React Three Fiber : un seul canevas impératif suffit.
+- **Conséquences** : `RibbonArtwork` reste utilisé par la bannière démo et la page Connexion ; seules ses règles `.home-hero__ribbons` sont retirées. Le chunk `engine-*.js` (Three.js + GSAP + shaders) pèse ≈ 170 kB gzip, hors chemin critique. Outils de développement (`?face=sculpt|static`, `window.__asciiFace`) éliminés du build de production.
 ## [2026-12-11] Widgets, appareil perdu, offres : clarifications
 
 - « Délai dépassé » (serveur C) était voulu : il devient « Trop lent », et la ligne d'accord dit « 2 sur 3, ça suffit ».

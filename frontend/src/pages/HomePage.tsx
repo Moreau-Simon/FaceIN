@@ -1,10 +1,10 @@
 import { pageFiles, pageUrl } from "../app/navigation";
+import { AsciiFace } from "../components/visuals/ascii-face/AsciiFace";
 import { RevocationPropagation } from "../components/home/RevocationPropagation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { WidgetCard } from "../components/home/WidgetCard";
 import { LeakIntro } from "../components/home/LeakIntro";
 import { IdentityVisual, NetworkVisual, PartnerLoginVisual, ProofVisual, StorageVisual } from "../components/home/Widgets";
-import { Reveal } from "../components/ui/Reveal";
 import { BrandMark } from "../components/ui/BrandMark";
 import { DemoBanner } from "../features/home/components/DemoBanner";
 
@@ -22,11 +22,14 @@ const compatibility = [
 
 function TrustTicker() {
   return (
-    <div className="trust-ticker" aria-label="Les garanties de FaceIN">
-      <div className="trust-ticker__track">
-        {[...compatibility, ...compatibility].map((item, index) => (
-          <span key={`${item}-${index}`} aria-hidden={index >= compatibility.length}>{item}</span>
-        ))}
+      <div className="trust-ticker" aria-label="Briques et objectifs du projet">
+      {/* Défilement limité à la largeur du contenu : les fondus tombent sur les lignes de la grille. */}
+      <div className="trust-ticker__viewport">
+        <div className="trust-ticker__track">
+          {[...compatibility, ...compatibility].map((item, index) => (
+            <span key={`${item}-${index}`} aria-hidden={index >= compatibility.length}>{item}</span>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -51,8 +54,15 @@ export function HomePage() {
   return (
     <div className="home-page">
       <section className="home-hero grid-lines">
+        <AsciiFace className="home-hero__face" />
         <div className="container home-hero__inner">
-          <Reveal className="home-hero__copy">
+          {/* Pas d'apparition en fondu : le texte du hero est visible dès le premier affichage, en même temps que la navigation. */}
+          <div className="home-hero__copy">
+            <p className="hero-kpis">
+              <span>Projet étudiant <b>en développement</b></span>
+              <i aria-hidden="true" />
+              <span>Vérification de bout en bout <b>en ligne</b></span>
+            </p>
             <h1>
               Se connecter avec son visage, sans jamais l’envoyer.
             </h1>
@@ -61,8 +71,8 @@ export function HomePage() {
               <a className="button button-primary" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
               <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Comment c’est protégé <span className="button-arrow" aria-hidden="true" /></a>
             </div>
-            <p className="hero-footnote"><span>Sans mot de passe.</span>{" "}<span>Sans image envoyée.</span></p>
-          </Reveal>
+            <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve vérifiée par le réseau de nœuds.</span></p>
+          </div>
         </div>
       </section>
 

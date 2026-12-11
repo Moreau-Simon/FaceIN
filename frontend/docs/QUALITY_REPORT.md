@@ -1,5 +1,122 @@
 # Rapport qualité
 
+## Visage ASCII — vie permanente rétablie, fond sur petit écran (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` / CSP | Réussis / 7/7. `engine-*.js` 198,3 kB gzip |
+| Vie permanente (1822 px, 20 s) | 5 clignements complets (≈ toutes les 5 s), saccades et micro-mouvements actifs ; ≈ 13,8 rendus complets/s |
+| Fréquence (1822 × 1024, DPR 2, 20 s) | 60,0 i/s, p95 17,6 ms, max 17,8 ms, 0 image > 20 ms |
+| Petit écran | 375 et 768 px : visage en fond derrière le texte, texte lisible ; contraste calculé au pire cas (glyphe violet pur à 42 %) : ardoise ≥ 4,8:1, titre ≥ 9,9:1 |
+| Non vérifié | Mouvement réduit émulé (chemin inchangé : ticker arrêté, image fixe) ; appareils mobiles réels |
+
+## Visage ASCII — caractères plus gros et plus gras (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` / CSP | Réussis / 7/7. `engine-*.js` 197,9 kB gzip |
+| Grille | 1440 px : 162 × 114 cellules de 10 × 13 px physiques ; 1822 px : 200 × 114 ; mobile : 84 × 65 |
+| Fréquence (1822 × 1024, DPR 2, rendu à chaque image pendant 8 s, 6 essais) | 60 i/s, p95 17,7 ms ; 4 essais sans aucune image > 20 ms, 2 essais avec des à-coups isolés (5 à 15 images, max 83 ms) sans lien avec le coût du rendu (moins de cellules qu'avant) |
+| Repos | 0 rendu sans pointeur |
+| Rendu | Contrôle à la loupe : glyphes épais, cœur des traits en couleur pure ; lisible sur ordinateur, tablette (1024 px) et mobile (375 px) |
+
+## Visage ASCII — gestes retirés (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` / CSP | Réussis / 7/7. `engine-*.js` 197,9 kB gzip (−1,1 kB) |
+| Immobilité (1822 × 1024, après l'ouverture, sans pointeur) | 25 s, 1 500 images : 0 rendu ; 60,0 i/s, p95 17,6 ms, max 17,8 ms |
+| Pointeur | Toujours actif : 107 rendus pendant 1 s de mouvements simulés, retour à la pose de repos à la sortie |
+| Ouverture | Terminée normalement (progression 1) |
+
+## Visage ASCII — couleurs vives, gras, tête agrandie, sans animations de vie (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` / CSP | Réussis / 7/7. `engine-*.js` 199,0 kB gzip ; repli 0,64 kB gzip |
+| Immobilité | 30 s sur la page (1822 px) : 0 image redessinée sur 1 158 images hors gestes ; 398 sur 642 pendant les 5 gestes |
+| Fréquence (1822 × 1024, DPR 2, 30 s) | 60,0 i/s, p95 17,7 ms, max 17,8 ms, 0 % > 20 ms |
+| Part de la tête coupée par l'écran (repos −23° / max −46° / −6°) | 1280 : 15 / 21 / 9 % · 1440 : 13 / 17 / 7 % · 1822 et 1920 : 12 / 16 / 5 % · 1024 : 15 / 20 / 9 % |
+| Écart visage → texte | ≥ 191 px de 1280 à 1920 px, 63 px à 1024 px ; mobile : visage sous les boutons |
+| Rendu | Glyphes gras contrôlés à la loupe (×8) ; couleurs : orange et corail dominants sur les zones éclairées, violet dans les ombres |
+| Non vérifié | `prefers-reduced-motion` émulé (chemin inchangé) ; appareils réels hors Mac |
+
+## Visage ASCII — gestes des défis de connexion (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` / CSP | Réussis / 7/7. `engine-*.js` 199,3 kB gzip (+1,2 kB), à la limite du budget de 200 kB |
+| Console | Aucune erreur |
+| Lisibilité en ASCII | Six gestes contrôlés au maximum de leur amplitude : rotations gauche / droite, tête levée / baissée, sourire et clignement fort lisibles |
+| Rythme (45 s sur la page, sans pointeur) | 6 gestes, tous différents : `blink`, `turn_left`, `turn_right`, `look_down`, `smile`, `look_up` ; pauses de 5,3 à 7,0 s entre la fin d'un geste et le début du suivant ; aucun chevauchement |
+| Pointeur | 12 s de mouvements simulés : aucun geste démarré ; reprise 1,7 s après le dernier mouvement |
+| Fréquence (1822 × 1024, DPR 2) | Gestes enchaînés de force pendant 17,5 s : 60,0 i/s, p95 17,6 ms, max 17,8 ms, 0 % > 20 ms. Enregistrement de 45 s : 59,6 i/s, p95 17,7 ms, 0,7 % > 20 ms (un pic à 50 ms, non reproduit, probablement dû à l'outil de mesure) ; passe scène 25 fois/s en moyenne (60 pendant un geste) |
+| Non vérifié | `prefers-reduced-motion` émulé (gestes désactivés et geste en cours annulé, relu) ; appareils tactiles réels |
+
+## Visage ASCII — agrandi, collé à droite, sans trait (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run build` / CSP | Réussi / 7/7 |
+| Trait vertical | Bord droit de la grille transparent dans le hero (vérifié en style calculé et en capture) |
+| Part de la tête coupée par l'écran (repos −23° / max −46° / −6°) | 1280 px : 15 / 19 / 9 % · 1440 : 14 / 18 / 7 % · 1822 : 12 / 17 / 5 % · 1920 : 12 / 16 / 4 % · 1024 : 15 / 19 / 10 % |
+| Écart visage → texte | ≥ 187 px de 1280 à 1920 px, ≥ 83 px à 1024 px ; mobile : visage sous les boutons |
+| Fréquence réelle (1822 × 1024, DPR 2, 5 s au repos) | 60,0 i/s, p95 17,6 ms, max 17,8 ms, 0 % > 20 ms |
+
+## Visage ASCII — modèle facecap.glb (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` / `npm run build` | Réussis. `engine-*.js` 737 kB / 198 kB gzip (à la demande, +27 kB gzip) ; `main-*.js` 117 kB gzip, inchangé ; `facecap.glb` 325 kB copié dans `dist/models/` |
+| CSP | 7/7 (décodeur meshopt en WASM couvert par `'wasm-unsafe-eval'`, modèle servi par `'self'`) |
+| Console | Liste des 52 blendshapes journalisée, aucune erreur ni avertissement |
+| Fréquence réelle (1822 × 1024, DPR 2, panneau visible, 6 s au repos) | Avant (SDF) : 60,0 i/s, p95 17,7 ms, max 17,8 ms, 0 % > 20 ms. Après : 60,0 i/s, médiane 16,7 ms, p95 17,7 ms, max 17,7 ms, 0 % > 20 ms |
+| Charge GPU au repos | Passe scène 17,5 fois/s (au lieu de 11,5 : regard et saccades changent la pose), passes légères 7,8, images sans rendu 34,8 |
+| Démarrage (modèle en cache) | Modèle prêt 19 ms après la création du moteur, programmes compilés 35 ms plus tard |
+| Marges (premier caractère → bord droit / texte) | ≥ 80 px / ≥ 117 px à 1280, 1440, 1822 et 1920 px, pour −45°, −23°, −6° et 0° |
+| Captures | Face et trois-quarts aux 4 largeurs, avant (SDF) / après (facecap), modèle éclairé, ouverture et repli : `.hallmark/shots/ascii-face/compare-facecap.html` |
+| Animation | Clignement (fermeture complète), regard (±25°), saccades, ouverture et rotation contrôlés image par image ; mobile (375 px) : visage sous les boutons |
+| Non vérifié | `prefers-reduced-motion` émulé (même chemin que `?face=static`, relu) ; appareils réels hors Mac ; licence de `facecap.glb` |
+
+## Visage ASCII — grille fine, tête entière, modèle corrigé (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run build` | Réussi. `engine-*.js` 631,75 kB / 171,04 kB gzip (à la demande) ; `main-*.js` inchangé (116,97 kB gzip) |
+| CSP | 7/7 |
+| Fréquence réelle (1822 × 1024, DPR 2, panneau visible, 4 s au repos) | Avant : 59,8 i/s, p95 17,7 ms, max 34,3 ms, 0,4 % d'images > 20 ms. Après : 60,0 i/s, p95 17,7 ms, max 17,8 ms, 0 % |
+| Charge GPU au repos | Raymarching ≈ 11,5 fois par seconde (au lieu de 60), 9,2 passes légères, 39,5 images sans rendu |
+| Marge droite (premier caractère → bord) | ≥ 62 px à 1280, 1440, 1822 et 1920 px, pour −45°, −23°, −6° et 0° ; aucun chevauchement du texte (écart minimal 50 px à 1280 px) |
+| Captures | Face et trois-quarts à 1280, 1440, 1822, 1920 px, avant et après, plus zoom 1:1 et vues du modèle : `.hallmark/shots/ascii-face/compare.html` |
+| Animation | Ouverture (poussière → visage) et rotation contrôlées image par image |
+| Non vérifié | `prefers-reduced-motion` émulé (chemin de code inchangé, relu) ; appareils réels hors Mac |
+
+## Visage ASCII — corrections après revue (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run build` | Réussi. `main-*.js` 372,98 kB / 116,97 kB gzip ; `engine-*.js` 629,53 kB / 170,07 kB gzip (à la demande) ; repli 5,72 kB / 1,69 kB gzip |
+| CSP (`site-react-csp.test.cjs`) | 7/7 |
+| Délai d'affichage (serveur de dev, cache chaud, 1440 × 900) | Moteur prêt à 208 ms après la navigation (compilation des shaders 41 ms), contre ≈ 1,7 s de page vide auparavant ; ouverture de 3,8 s, visage lisible vers 1,8 s |
+| Coût par image | ≈ 4,7 ms (DPR 2, canevas 1728 × 1480, relecture GPU forcée) malgré une tête ≈ 50 % plus grande |
+| Rendu (captures 1:1) | Lignes de glyphes rapprochées, silhouette sans `| \`, plus de `@ B #`, couleurs qui suivent l'éclairage, poussière violette lisible |
+| Hero | Texte visible dès le premier affichage ; ordre : pastille, titre, description, boutons, notes ; visage aligné sur la ligne centrale de la grille |
+| Mobile (375 × 812) | Visage sous le texte, nouveau rendu appliqué |
+| Non mesuré ici | Images dupliquées et régularité du bandeau en conditions réelles : le panneau d'aperçu était masqué (`requestAnimationFrame` bridé), seules des captures image par image ont été faites |
+
+## Visage ASCII 3D du hero (2026-12-11)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | Réussi, 0 erreur |
+| `npm run build` | Réussi. `main-*.js` : 372,80 kB min / 116,90 kB gzip. Nouveau chunk à la demande `engine-*.js` : 629,47 kB / 169,97 kB gzip (Three.js + GSAP + shaders). Repli `AsciiFaceFallback-*.js` : 4,95 kB / 1,65 kB gzip. Avertissement du seuil de 500 kB (chunk différé, non bloquant) |
+| `node --test client_api/tests/site-react-csp.test.cjs` | 7/7 réussis (aucune ressource externe, aucun script ou style en ligne ajouté) |
+| Ordinateur (1440 × 900) | Ouverture contrôlée image par image (timeline GSAP) : poussière → silhouette qui monte → traits sculptés → couleurs. Tête coupée en haut et à droite, cou coupé net, aucun chevauchement avec le texte. Survol à gauche : rotation vers une vue de trois quarts |
+| 1024 × 768 et 1920 × 1080 | Visage à droite du texte, sans chevauchement |
+| Mobile (375 × 812, DPR 2) | Visage sous les boutons, dans son propre espace, coupé à droite ; ouverture lancée quand 35 % du visage est visible |
+| Contrôle de la sculpture | Vues de face, trois quarts et profil (`?face=sculpt&yaw=…`), yeux ouverts et fermés : proportions, paupières, oreilles, lèvres corrigées suite aux retours |
+| Performances | ≈ 4,4 ms par image (DPR 2, 1670 × 1500 px, relecture GPU forcée) |
+| Non vérifié dans cet environnement | Appareils mobiles physiques (GPU milieu de gamme), absence réelle de WebGL2 (le repli a été généré et typé, pas affiché en conditions réelles), préférence système « mouvement réduit » (chemin de code relu, non émulé) |
 ## Morceaux communs, menu, favicon (2026-12-11)
 
 - `tsc` et `npm run build` : OK ; dist/ contient favicon.ico, apple-touch-icon.png, et chaque page reçoit le `<head>` commun.

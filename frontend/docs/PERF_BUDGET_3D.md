@@ -1,5 +1,31 @@
 # Budget performance — scène 3D du hero (accueil)
 
+## État courant (2026-12-11) — visage ASCII 3D
+
+- **Composant** : `src/components/visuals/ascii-face/` (`AsciiFace.tsx`, `engine.ts`, `faceModel.ts`, `shaders.ts`, `glyphAtlas.ts`, repli `AsciiFaceFallback.tsx`).
+- **Modèle** : `public/models/facecap.glb` (325 kB, meshopt + quantification), 4 maillages, 8 042 triangles, 52 blendshapes sur la tête ; texture KTX2 ignorée.
+- **Bibliothèques** : `three@0.187` (WebGL2 obligatoire) et `gsap@3.15`, dans un chunk chargé à la demande après l'affichage de la page.
+
+| Métrique | Budget | Mesure / réglage |
+|---|---|---|
+| Passes GPU par image | 3 | rastérisation du maillage avec morphing (cible de 2 × 2 px par caractère, 4 draw calls), cellules, glyphes (plein écran) |
+| Géométrie | < 30 000 triangles | 8 042 triangles, 52 cibles de morphing (influences nulles hors clignement et regard) |
+| Temps par image (Mac, Chrome 156, DPR 2, 1728 × 1480 px) | < 16,7 ms | ≈ 4,7 ms en moyenne, mesuré avec relecture GPU forcée (borne haute) |
+| Chargement + compilation | < 150 ms, hors fil principal | modèle en cache prêt en ≈ 19 ms, programmes compilés en ≈ 35 ms (`compileAsync`) |
+| Textures | 1 atlas | atlas de glyphes 20 × 26 px par glyphe (cellule de 6,5 px, DPR 2), 15 glyphes épaissis d'un contour |
+| DPR | ≤ 2 | `min(devicePixelRatio, 2)` ; la cible de scène dépend du nombre de caractères, pas du DPR |
+| Mode économie | automatique | médiane de 120 images > 22 ms : cible de scène à 1 px par caractère |
+| Rendu à la demande | au repos | vie permanente (respiration, micro-mouvements, saccades, clignements) : ≈ 13,8 rendus complets/s ; caractères et couleurs fixes, aucune passe légère ; 60 i/s, p95 17,6 ms (1822 px) |
+| Pause | hors écran / onglet masqué | `IntersectionObserver` + `visibilitychange` ; ouverture déclenchée à 35 % de visibilité |
+| Chunk 3D (lazy) | < 200 kB gzip | `engine-*.js` : 737 kB min / 198,3 kB gzip (dont chargeur glTF et décodeur meshopt WASM), demandé dès le premier rendu, + 325 kB de modèle |
+| Repli | sans WebGL2 ou modèle indisponible | portrait ASCII figé (facecap, caractères gras), chunk de 0,64 kB gzip |
+| Mouvement réduit | image fixe | rendu unique, sans boucle |
+
+---
+
+## Historique
+
+
 - **Date** : 2026-11-17
 - **Compétence appliquée** : `.opencode/skills/heavy-3d-animation`
 - **État courant** : le modèle de rubans est remplacé par un emblème 3D de preuve d’identité ; aucun SVG n’est montré pendant le chargement ou en fonctionnement normal.
