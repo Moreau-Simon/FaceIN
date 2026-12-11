@@ -251,12 +251,14 @@
   @keyframes fade-in { from { opacity: 0; } }
 
   /* ---------- Bandeau défilant ---------- */
-  .trust-ticker { overflow: hidden; border-block: 1px solid var(--grid); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
-  .trust-ticker__track { display: flex; width: max-content; gap: 72px; padding-block: 22px; animation: ticker 38s linear infinite; }
+  .trust-ticker { border-block: 1px solid var(--grid); }
+  /* Défilement dans la largeur du contenu ; piste sur son propre calque (transform 3D) pour un mouvement régulier. */
+  .trust-ticker__viewport { width: min(calc(var(--content) + 48px), 100%); margin-inline: auto; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  .trust-ticker__track { display: flex; width: max-content; gap: 64px; padding-block: 18px; animation: ticker 38s linear infinite; will-change: transform; backface-visibility: hidden; }
   .trust-ticker:hover .trust-ticker__track { animation-play-state: paused; }
-  .trust-ticker span { color: #8792a2; font-size: 1.2rem; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; transition: color .2s ease; }
+  .trust-ticker span { color: #8792a2; font-size: 1rem; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; transition: color .2s ease; }
   .trust-ticker span:hover { color: var(--ink); }
-  @keyframes ticker { to { transform: translateX(-50%); } }
+  @keyframes ticker { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 
   /* ---------- Accordéons ---------- */
   .accordion-list, .faq-list { border-top: 1px solid var(--line); }
@@ -275,6 +277,12 @@
 
   .empty-state { padding: 28px; border: 1px dashed #cfd7e2; border-radius: var(--radius); color: var(--muted); text-align: center; }
 
+  /* ---------- Visage ASCII (WebGL) ---------- */
+  /* Décoratif : le canevas est créé par le moteur ; le cadrage se règle avec les variables --ascii-face-*. */
+  .ascii-face { position: relative; overflow: hidden; pointer-events: none; user-select: none; contain: strict; }
+  .ascii-face__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ascii-face__fallback { position: absolute; right: 0; bottom: 0; margin: 0; overflow: hidden; color: transparent; background: linear-gradient(118deg, #f4ba6f 8%, #ef807b 34%, #c0a7f7 62%, #9173f8 92%); -webkit-background-clip: text; background-clip: text; font: 600 var(--ascii-face-fallback-size, 10px)/1 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .18em; white-space: pre; }
+
   /* ---------- Pied de page ---------- */
   .site-footer { padding-top: 64px; border-top: 1px solid var(--line); background: var(--canvas); }
   .site-footer__main { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 32px; padding-bottom: 48px; }
@@ -291,8 +299,11 @@
 @layer pages {
   /* ======================= Accueil ======================= */
   .home-hero { overflow: hidden; padding-block: clamp(64px, 9vw, 120px) clamp(72px, 9vw, 120px); }
-  /* Ruban ancré au bord droit du viewport (et non au conteneur) : il reste sur le côté à toutes les largeurs. */
-  .home-hero__ribbons { position: absolute; z-index: -1; top: -2px; right: calc(-1 * clamp(24px, 4vw, 80px)); width: clamp(320px, 44vw, 720px); height: auto; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 98%); mask-image: linear-gradient(to bottom, #000 72%, transparent 98%); }
+  /* Visage ASCII collé au bord droit du viewport : l'écran coupe ≈ 12 % de la tête au repos (≈ 16 % tournée au
+     maximum, ≈ 4 % presque de face) ; haut du crâne et bas du visage adoucis par un fondu au lieu d'une coupe nette. */
+  .home-hero__face { position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; width: min(56vw, 1000px); --ascii-face-size: 1.26; --ascii-face-y: .445; --ascii-face-right: .24; --ascii-face-cell: 4.5; --ascii-face-fallback-size: 15px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); }
+  /* Ni séparateur central en pointillés ni bord droit de la grille dans le hero : aucun trait ne traverse le visage. */
+  .home-hero.grid-lines::before { background: none; border-right-color: transparent; }
   .home-hero__copy { max-width: 600px; }
   .home-hero h1 { font-size: clamp(2.3rem, 4.2vw, 3.5rem); }
   .hero-kpis { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 28px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: rgb(255 255 255 / 80%); backdrop-filter: blur(6px); color: var(--slate); font-size: .86rem; }
@@ -300,7 +311,9 @@
   .hero-kpis i { width: 1px; height: 14px; background: var(--line); }
   .kpi-zero { color: var(--violet) !important; }
   .home-hero h1 { margin-top: 20px; margin-bottom: 32px; }
-  .hero-footnote { margin-top: 20px; color: var(--muted); font-size: .8rem; }
+  /* Notes du hero : même largeur que le texte d'introduction, gris plus contrasté (≈ 7,5:1). */
+  .hero-footnote { max-width: 34rem; margin-top: 20px; color: var(--slate); font-size: .8rem; }
+  .hero-footnote--status { margin-top: 10px; }
 
   .section-lead { max-width: 760px; margin-bottom: 44px; }
   .widget-grid + .section-lead { margin-top: clamp(48px, 6vw, 80px); }
@@ -732,7 +745,7 @@
 
 @layer responsive {
   @media (max-width: 1024px) {
-    .home-hero__ribbons { width: 46vw; -webkit-mask-image: linear-gradient(to left, #000 60%, transparent), linear-gradient(to bottom, #000 72%, transparent 98%); mask-image: linear-gradient(to left, #000 60%, transparent), linear-gradient(to bottom, #000 72%, transparent 98%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+    .home-hero__face { width: 62vw; --ascii-face-size: 1.12; --ascii-face-y: .45; --ascii-face-right: .24; -webkit-mask-image: linear-gradient(to right, transparent, #000 30%), linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); mask-image: linear-gradient(to right, transparent, #000 30%), linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); -webkit-mask-composite: source-in; mask-composite: intersect; }
     .widget-grid--two { grid-template-columns: 1fr; }
     .widget-grid--three { grid-template-columns: 1fr 1fr; }
     .widget--network { grid-column: 1 / -1; }
@@ -745,8 +758,9 @@
     .developer-heading, .developer-demo, .contact-section, .closing-section { grid-template-columns: 1fr; }
   }
   @media (max-width: 860px) {
-    /* Le texte passe devant : ruban réduit dans le coin, fondu côté gauche pour ne pas gêner la lecture. */
-    .home-hero__ribbons { top: -24px; right: -56px; width: min(340px, 58vw); opacity: .55; -webkit-mask-image: linear-gradient(to left, #000 45%, transparent 95%), linear-gradient(to bottom, #000 60%, transparent 96%); mask-image: linear-gradient(to left, #000 45%, transparent 95%), linear-gradient(to bottom, #000 60%, transparent 96%); }
+    /* Le texte n'est jamais recouvert : le visage prend sa propre place sous les boutons, coupé à droite, le cou coupé net par le bas. */
+    .home-hero { padding-bottom: calc(var(--hero-face-h) + 12px); --hero-face-h: min(104vw, 500px); }
+    .home-hero__face { top: auto; right: 0; width: 100%; height: var(--hero-face-h); --ascii-face-size: 1.1; --ascii-face-y: .46; --ascii-face-right: .28; --ascii-face-cell: 5; --ascii-face-fallback-size: 9px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 87%, transparent 100%); }
     .menu-toggle { display: grid; }
     .site-nav { position: fixed; top: 68px; inset-inline: 0; bottom: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 24px; padding: 24px; background: #fff; opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity .25s ease, transform .25s var(--ease), visibility .25s; }
     .site-nav.is-open { opacity: 1; visibility: visible; transform: none; }
@@ -765,7 +779,7 @@
     .widget-dialog .security-visual { grid-template-columns: 1fr; }
   }
   @media (max-width: 620px) {
-    .home-hero__ribbons { top: -16px; right: -40px; width: 64vw; opacity: .4; }
+    .home-hero__face { --ascii-face-cell: 5; }
     .container { width: calc(100% - 32px); }
     .widget-grid--three { grid-template-columns: 1fr; }
     .partner-visual { min-height: 400px; }
