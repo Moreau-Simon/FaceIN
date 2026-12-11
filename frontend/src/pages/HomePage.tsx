@@ -80,8 +80,7 @@ export function HomePage() {
       <section className="home-section grid-lines">
         <div className="container">
           <div className="section-lead">
-            <p className="lead-label">Le problème</p>
-            <h2>Un visage ne se change pas comme un mot de passe. Avec FaceIN, il ne quitte jamais votre appareil.</h2>
+                        <h2>Un visage ne se change pas comme un mot de passe. Avec FaceIN, il ne quitte jamais votre appareil.</h2>
           </div>
           <div className="widget-grid widget-grid--two" ref={bandGridRef}>
             <WidgetCard className="widget--partner" story="partner" label="Connexion à un service partenaire" title="Se connecter à un service partenaire" description="Le site demande une vérification, votre appareil la fait lui-même et seule une réponse « Oui, c’est bien vous » revient au site.">
@@ -92,8 +91,7 @@ export function HomePage() {
             </WidgetCard>
           </div>
           <div className="section-lead">
-            <p className="lead-label">FaceIN en quelques mots</p>
-            <h2>Trois garanties pour une identité qui vous appartient.</h2>
+                        <h2>Trois garanties pour une identité qui vous appartient.</h2>
             <p>Votre visage analysé sur votre appareil, une preuve que c’est bien vous, et plusieurs vérificateurs indépendants qui la contrôlent.</p>
           </div>
           <div className="widget-grid widget-grid--three">
@@ -118,8 +116,7 @@ export function HomePage() {
         <div className="container">
           <div className="revocation-block">
             <div className="revocation-block__copy">
-              <p className="lead-label">Appareil perdu : que se passe-t-il ?</p>
-              <h3>Vous signalez la perte, votre compte est bloqué chez tous les vérificateurs.</h3>
+              <h3>Appareil perdu : vous signalez la perte, votre compte est bloqué chez tous les vérificateurs.</h3>
               <p>FaceIN ne peut pas deviner qu’un appareil a été perdu ou volé : c’est vous qui le signalez. Depuis un onglet où vous êtes encore connecté, supprimez votre compte dans Mon espace ; sinon, <a className="text-link" href={pageUrl(pageFiles.contact)}>écrivez-nous</a> et l’équipe bloque le compte après vérification.</p>
               <p>Dès que la majorité des vérificateurs est informée, plus personne ne peut se connecter à votre compte avec l’ancien appareil.</p>
             </div>
@@ -127,8 +124,7 @@ export function HomePage() {
           </div>
           <div className="people-grid" id="team">
             <div className="people-intro">
-              <p className="lead-label">Vos données, votre contrôle.</p>
-              <h2>La sécurité dès la conception.</h2>
+                            <h2>La sécurité dès la conception.</h2>
               <h3>Pour vous : votre visage ne devient pas une donnée stockée ailleurs</h3>
               <p>Les serveurs ne reçoivent jamais votre image ni rien qui permette de la reconstituer : seulement la preuve que c’est bien vous. Vous pouvez supprimer votre compte à tout moment depuis Mon espace.</p>
               <a className="button button-primary" href={pageUrl(pageFiles.signup)}>Créer mon identité FaceIN <span className="button-arrow" aria-hidden="true" /></a>
@@ -154,8 +150,7 @@ export function HomePage() {
         <div className="container">
           <div className="developer-heading">
             <div>
-            <p className="lead-label lead-label--light">Pour les développeurs.</p>
-            <h2>Intégrez FaceIN en quelques lignes.</h2>
+                        <h2>Intégrez FaceIN en quelques lignes.</h2>
             <p>Un bouton sur votre site, une vérification de jeton sur votre serveur.</p>
             </div>
             <dl className="developer-stats">

@@ -133,7 +133,7 @@
   .scenario-card__top { display: flex; align-items: center; gap: 10px; }
   .scenario-card__badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
   .scenario-card__icon { width: 18px; height: 18px; }
-  .scenario-card__kicker { color: var(--tone); font-size: .74rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  .scenario-card__kicker { color: var(--tone); font-size: .82rem; font-weight: 600; }
   .scenario-card__text { display: grid; gap: 4px; }
   .scenario-card__text b { color: var(--ink); font-size: 1.05rem; font-weight: 650; }
   .scenario-card__text small { color: var(--slate); font-size: .88rem; line-height: 1.5; }
@@ -195,7 +195,7 @@
   .mock-steps li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
   .mock-steps li > span[aria-hidden] { display: grid; width: 18px; height: 18px; flex: none; place-items: center; border: 1.5px solid var(--demo-edge); border-radius: 50%; font-size: .7rem; font-weight: 700; }
   .mock-steps li.is-done { color: var(--ink); }
-  .mock-steps li.is-done > span[aria-hidden] { border-color: var(--green); color: var(--demo-on-fill); background: var(--green); }
+  .mock-steps li.is-done > span[aria-hidden] { border-color: var(--green-text); color: var(--demo-on-fill); background: var(--green-text); }
   .mock-steps li.is-done > span[aria-hidden]::before { content: "✓"; }
   .mock-steps li.is-current { color: var(--violet); font-weight: 500; }
   .mock-steps li.is-current > span[aria-hidden] { border-color: var(--violet); border-right-color: transparent; animation: spin .9s linear infinite; }

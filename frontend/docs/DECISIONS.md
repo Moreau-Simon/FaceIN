@@ -2,6 +2,13 @@
 
 > Journal des décisions techniques et artistiques (plus récent en haut).
 
+## [2026-12-11] Polish Hallmark sur tout le site
+
+- **Contexte** : audit Hallmark (`/hallmark redesign ./frontend polish`) sur les 13 pages. Le système (palette, Inter, lignes de grille, rubans, visage ASCII) et la mise en page sont conservés ; seuls les points nommés par un gate sont corrigés.
+- **Décisions** : plus de sur-titres au-dessus des titres (certains intégrés au titre) ; toutes les couleurs et polices passent par des jetons `:root` (`--font-body`, `--font-mono`, teintes de composants) ; dégradés violet-rose remplacés ; points « fenêtre » retirés des blocs de code, du terminal et de la fenêtre de vérification ; textes fonctionnels à 11 px minimum ; bords de champs à 3:1 ; états désactivés sur trois canaux ; `--spring` passe à une sortie exponentielle sans rebond ; états cachés au repos limités à `html.js`.
+- **Dérogations** (tampon en tête de `styles/site.css`) : 38iii, 47c, 39b, 49b, 80 (rubans), 28b (flux caméra).
+- **Laissé à un restyle** : chapeaux des héros au format `.note`, pages documentaires (À propos, Confidentialité) en cartes empilées, quatre graisses sur Démonstration et Intégration.
+
 ## [2026-12-11] Widgets : deux bugs responsive corrigés
 
 - Widget partenaire seul sur sa ligne (621 à 1024 px) : la zone faisait 330 px de haut, trop peu pour le portable agrandi, qui remontait de 34 px sur le titre. Elle fait maintenant 440 px minimum.

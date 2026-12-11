@@ -499,13 +499,11 @@ export function LeakIntro() {
         <div className="leak-intro__copy">
           <div className="leak-intro__phases">
             <div className={`leak-intro__phase${shield ? "" : " is-active"}`} aria-hidden={shield} inert={shield}>
-              <p className="lead-label">Fuite de données</p>
-              <h2>Une base de visages qui fuit ne se répare pas.</h2>
+                            <h2>Une base de visages qui fuit ne se répare pas.</h2>
               <p>Pour vous reconnaître, beaucoup de services gardent une photo ou une empreinte de votre visage, à côté de vos autres données. Si leur base fuit, tout part d’un coup. Un mot de passe se change. Un visage, jamais.</p>
             </div>
             <div className={`leak-intro__phase${shield ? " is-active" : ""}`} aria-hidden={!shield} inert={!shield}>
-              <p className="lead-label">Avec FaceIN</p>
-              <h2>Votre visage reste chez vous.</h2>
+                            <h2>Votre visage reste chez vous.</h2>
               <p>FaceIN reconnaît votre visage directement sur votre téléphone : il n’est jamais envoyé au service. Celui-ci ne garde qu’un code impossible à retransformer en visage, et aucun mot de passe. Une fuite reste possible, mais elle expose bien moins de choses, et rien d’irréparable.</p>
             </div>
           </div>

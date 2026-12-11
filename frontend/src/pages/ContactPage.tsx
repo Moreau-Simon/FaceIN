@@ -9,8 +9,7 @@ export function ContactPage() {
       <section className="page-hero page-hero--single grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label">Contact</p>
-            <h1>Contactez l’équipe FaceIN.</h1>
+                        <h1>Contactez l’équipe FaceIN.</h1>
             <p className="note">Une question, un projet d’intégration ou une demande sur vos données : écrivez-nous, nous répondons par e-mail.</p>
           </div>
         </div>

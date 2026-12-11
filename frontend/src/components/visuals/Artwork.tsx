@@ -86,9 +86,10 @@ export function RibbonArtwork({ className = "", animated = true, decorative = fa
       viewBox={long ? "0 0 680 820" : "0 0 680 620"}
       preserveAspectRatio={fit === "cover" ? "xMaxYMin slice" : "xMaxYMin meet"}
       overflow="visible"
-      {...(decorative
-        ? { "aria-hidden": true, focusable: false }
-        : { role: "img", "aria-label": "Rubans de couleur illustrant le parcours de vérification FaceIN" })}
+      aria-hidden={decorative ? true : undefined}
+      focusable={decorative ? false : undefined}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : "Rubans de couleur illustrant le parcours de vérification FaceIN"}
     >
       <defs>
         <linearGradient id={`${gradientId}-blue`} x1="0" y1=".16" x2="1" y2="1">
