@@ -18,18 +18,18 @@ const stories = {
     label: "Étapes d’une connexion à un service partenaire",
     render: (step) => <PartnerLoginVisual step={step} />,
     steps: [
-      { title: "Clic sur le bouton", range: [0, 1], detail: "Sur le site partenaire, vous choisissez « Se connecter avec FaceIN ». Le site vous passe à FaceIN et ne reçoit rien de votre visage." },
+      { title: "Clic sur le bouton", range: [0, 1], detail: "Sur le site partenaire, vous choisissez « Se connecter avec FaceIN ». Le site vous ouvre une popup de connexion." },
       { title: "Analyse sur l’appareil", range: [2, 3], detail: "La caméra s’allume sur votre appareil et vous demande quelques gestes simples, comme cligner des yeux. L’image est analysée sur place : elle ne quitte jamais l’appareil, et le site partenaire ne la voit pas." },
-      { title: "Preuve", range: [4, 4], detail: "L’appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement : personne ne peut la réutiliser plus tard." },
-      { title: "Vérification", range: [5, 7], detail: "Trois serveurs indépendants vérifient la preuve et donnent chacun leur avis. L’un peut répondre trop tard, comme le serveur C ici : les deux autres suffisent." },
-      { title: "Décision", range: [8, 8], detail: "Si au moins deux serveurs sur trois sont d’accord, l’accès est accordé. Le site partenaire reçoit une confirmation signée, valable pour lui seul et pour un temps limité, jamais votre visage." },
+      { title: "Preuve", range: [4, 4], detail: "Le serveur fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Personne ne peut la réutiliser plus tard." },
+      { title: "Vérification", range: [5, 7], detail: "Trois noeuds indépendants vérifient la preuve et donnent chacun leur avis. L’un peut répondre négativement, comme le noeud C ici : les deux autres suffisent." },
+      { title: "Décision", range: [8, 8], detail: "Si au moins deux noeuds sur trois sont d’accord, l’accès est accordé. Le site partenaire reçoit une confirmation signée, valable pour lui seul et pour un temps limité." },
     ],
   },
   storage: {
     label: "Trois façons de se connecter, comparées",
     render: (step) => <StorageVisual step={step} />,
     steps: [
-      { title: "Mot de passe", range: [0, 0], detail: "Le site garde une version brouillée du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par la connexion sécurisée. En cas de fuite, il peut être deviné, mais il suffit d’en changer." },
+      { title: "Mot de passe", range: [0, 0], detail: "Le site garde une version hashée du mot de passe et la compare à chaque connexion : le mot de passe voyage donc à chaque fois, protégé par la connexion sécurisée. En cas de fuite, il peut être deviné, mais il suffit de le changer." },
       { title: "Biométrie classique", range: [1, 1], detail: "Le site garde un modèle de votre visage et reçoit une photo à chaque connexion pour la comparer lui-même. En cas de fuite, rien ne se répare : un visage ne se change pas, et ce modèle peut resservir ailleurs." },
       { title: "FaceIN", range: [2, 2], detail: "Le visage est vérifié sur l’appareil. Le serveur ne garde qu’un code de contrôle, impossible à retransformer en visage, et ne reçoit qu’une preuve, sans aucune image. En cas de fuite, ce code se désactive et l’appareil en crée un nouveau." },
     ],
@@ -40,7 +40,7 @@ const stories = {
     steps: [
       { title: "Votre visage", range: [0, 0], detail: "Ce qui permet de reconnaître votre visage reste sur l’appareil. À l’inscription, FaceIN n’a enregistré qu’un code de contrôle, impossible à retransformer en visage : il sert de référence sans rien révéler." },
       { title: "Preuve", range: [1, 2], detail: "À chaque connexion, l’appareil fabrique une preuve : elle montre que c’est bien le même visage qu’à l’inscription, sans le révéler. Un peu comme prouver qu’on connaît un secret sans le dire." },
-      { title: "La réponse", range: [3, 3], detail: "Les serveurs vérifient la preuve et donnent leur réponse. Le site reçoit une confirmation signée, jamais votre visage." },
+      { title: "La réponse", range: [3, 3], detail: "Les noeuds vérifient la preuve et donnent leur réponse. Le site reçoit une confirmation signée permettant de valider la connexion." },
     ],
   },
   identity: {
@@ -54,13 +54,13 @@ const stories = {
     ],
   },
   network: {
-    label: "Étapes de la vérification par les serveurs",
+    label: "Étapes de la vérification par les noeuds",
     render: (step) => <NetworkVisual step={step} />,
     steps: [
-      { title: "Envoi", range: [0, 0], detail: "La preuve est envoyée à trois serveurs indépendants, et non à un seul : personne ne décide seul." },
-      { title: "Vérifications", range: [1, 1], detail: "Chaque serveur vérifie la preuve de son côté, sans jamais recevoir d’image ni rien de votre visage." },
-      { title: "Avis", range: [2, 2], detail: "Les serveurs donnent chacun leur avis. Un serveur lent ou en panne, comme le serveur C ici, ne bloque pas les autres." },
-      { title: "Majorité", range: [3, 3], detail: "Il faut l’accord d’au moins deux serveurs sur trois pour accepter la connexion. Sinon, l’accès est refusé." },
+      { title: "Envoi", range: [0, 0], detail: "La preuve est envoyée à trois noeuds indépendants, et non à un seul : personne ne décide seul." },
+      { title: "Vérifications", range: [1, 1], detail: "Chaque noeud vérifie la preuve de son côté, sans jamais recevoir d’image ni rien de votre visage." },
+      { title: "Avis", range: [2, 2], detail: "Les noeuds donnent chacun leur avis. Un noeud lent ou en panne, comme le noeud C ici, ne bloque pas les autres." },
+      { title: "Majorité", range: [3, 3], detail: "Il faut l’accord d’au moins deux noeuds sur trois pour accepter la connexion. Sinon, l’accès est refusé." },
     ],
   },
 } satisfies Record<string, Story>;

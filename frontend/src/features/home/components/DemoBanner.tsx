@@ -4,10 +4,10 @@ import { AsciiRibbonArt } from "../../../components/visuals/ascii/AsciiRibbons";
 
 /** Scénario du terminal : les étapes d'une connexion FaceIN. */
 const demoLines = [
-  { text: "capture du visage sur l’appareil", delay: 0.6 },
-  { text: "preuve que c’est bien vous", delay: 0 },
-  { text: "accord des serveurs : 3 sur 3", delay: 0 },
-  { text: "décision : accès autorisé", delay: 0 },
+  { text: "Capture du visage sur l’appareil", delay: 0.6 },
+  { text: "Preuve que c’est bien vous", delay: 0 },
+  { text: "Accord des noeuds : 3 sur 3", delay: 0 },
+  { text: "Décision : accès autorisé", delay: 0 },
 ] as const;
 
 /**
