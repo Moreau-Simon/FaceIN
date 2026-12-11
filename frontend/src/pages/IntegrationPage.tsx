@@ -216,7 +216,7 @@ export function IntegrationPage() {
               <h2>Démarrer</h2><a href="#overview">Vue d’ensemble</a><a href="#requirements">Avant de commencer</a>
               <h2>Intégration</h2>
               {integrationSteps.map((step) => <a key={step.id} href={`#${step.id}`}>{step.title.replace(/^\d+\.\s/, "")}</a>)}
-              <h2>Ressources</h2><a href="#resources">Démo</a><a href={pageUrl(pageFiles.howItWorks)}>Fonctionnement</a>
+              <h2>Aller plus loin</h2><a href="#resources">Espace partenaire</a>
             </nav>
           </aside>
           <div className="docs-content">

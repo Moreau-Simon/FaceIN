@@ -1,5 +1,14 @@
 # Rapport qualité
 
+## Morceaux communs, menu, favicon (2026-12-11)
+
+- `tsc` et `npm run build` : OK ; dist/ contient favicon.ico, apple-touch-icon.png, et chaque page reçoit le `<head>` commun.
+- 13 pages contrôlées dans le navigateur (dev) : une seule en-tête (5 onglets), un seul pied de page (16 liens), 3 icônes, titre propre à chaque page ; /espace renvoie vers /connexion sans session (attendu).
+- Mobile 375 px : graphique des offres dans le cadre, tableau défilant avec première colonne figée, menu mobile avec Démonstration mise en avant.
+- Après relance de Docker : image NGINX reconstruite ; /, /offres, /connexion, /demonstration, /contact, /popup/, /favicon.ico, /favicon.svg, /apple-touch-icon.png en 200, /tarif.html en 301 vers /offres, les 3 icônes présentes dans le `<head>` servi.
+- Carte de connexion réelle chargée (dev, back réel), pied de page complet affiché ; sur mobile 375 px (/inscription), carte de 343 px sans aucun débordement.
+- Constaté, hors périmètre front : `/api/health` répond 404 (réponse de l'API elle-même, pas de NGINX) ; le test e2e de la CI qui l'appelle est à vérifier côté back.
+
 ## Adresses, Contact et scénarios (2026-12-11)
 
 - `tsc` et `npm run build` : OK, 13 pages dans dist/ ; NGINX reconstruit.
