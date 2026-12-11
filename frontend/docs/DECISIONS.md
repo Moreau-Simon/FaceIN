@@ -8,6 +8,11 @@
 - **Décisions** : plus de sur-titres au-dessus des titres (certains intégrés au titre) ; toutes les couleurs et polices passent par des jetons `:root` (`--font-body`, `--font-mono`, teintes de composants) ; dégradés violet-rose remplacés ; points « fenêtre » retirés des blocs de code, du terminal et de la fenêtre de vérification ; textes fonctionnels à 11 px minimum ; bords de champs à 3:1 ; états désactivés sur trois canaux ; `--spring` passe à une sortie exponentielle sans rebond ; états cachés au repos limités à `html.js`.
 - **Dérogations** (tampon en tête de `styles/site.css`) : 38iii, 47c, 39b, 49b, 80 (rubans), 28b (flux caméra).
 - **Laissé à un restyle** : chapeaux des héros au format `.note`, pages documentaires (À propos, Confidentialité) en cartes empilées, quatre graisses sur Démonstration et Intégration.
+## [2026-12-11] Maillage du visage : traits noirs et épais sur /connexion
+
+- Cause : intégrée au site, la feuille du client déclare ses variables (`--mesh-*`) sur le conteneur de la carte (`:root` devient `:scope`). `client_api/js/face-overlay.js` les lisait sur `<html>`, où elles sont vides. Le canvas gardait donc son noir opaque par défaut, et le halo prévu presque transparent (environ 4 à 10 px de large) devenait un trait noir épais. Dans la fenêtre /popup/ seule, le problème n'apparaissait pas.
+- Correctif : couleurs lues sur le canvas lui-même, avec une couleur de secours si une variable manque. Traits affinés : épaisseur de base 0,9 au lieu de 1,35, halo ×2,4 au lieu de ×3,2, points de rayon 1,3 au lieu de 1,7. Version du script portée à `v=20261211-1` contre le cache.
+- Vérifié sur /connexion : variables trouvées sur le canvas, et aucun pixel noir sur un maillage de test.
 
 ## [2026-12-11] Widgets : deux bugs responsive corrigés
 
