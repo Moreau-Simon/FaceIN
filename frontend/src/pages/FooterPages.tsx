@@ -46,7 +46,6 @@ function InformationSection({ id, title, children }: InformationSectionProps) {
 export function AboutPage() {
   return (
     <InformationPage
-      eyebrow="À propos de FaceIN"
       title="Votre visage. Votre identité. Votre confidentialité."
       description="FaceIN - Prouver son identité sans dévoiler ses données."
     >
@@ -100,7 +99,6 @@ export function AboutPage() {
 export function PrivacyPage() {
   return (
     <InformationPage
-      eyebrow="Données personnelles"
       title="Confidentialité et protection des données."
       description={"Chez FaceIN, la confidentialité n’est pas une fonctionnalité secondaire\u00a0: elle constitue l’un des fondements de notre projet."}
     >
@@ -230,7 +228,6 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <InformationPage
-      eyebrow="Conditions de vente"
       title="Conditions générales de vente."
       description="Les conditions d’utilisation du compte FaceIN et de souscription aux offres."
     >
