@@ -20,27 +20,34 @@ qui l'efface de son IndexedDB après la réponse.
 POST /api/session/fin (même en-tête) : déconnexion. Le jeton présenté est
 révoqué côté serveur, il ne peut plus ouvrir de session ni être vérifié par un
 partenaire, même avant son expiration.
+
+GET /api/compte/connexions (même en-tête) : connexions du titulaire du jeton,
+à l'espace FaceIN et aux sites partenaires, acceptées ou refusées.
+POST /api/compte/connexions/{id}/fin : révoque le jeton d'une connexion en
+cours. Le site partenaire n'est pas déconnecté pour autant : il ne peut
+simplement plus faire vérifier ce jeton.
 """
 
 import logging
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
-    from models import DeleteAccountResponse
+    from models import ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
     from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import propagate_revocation_to_nodes
-    from services.jwt_manager import revoquer_token, verify_token
+    from services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
     from services.rate_limiter import enforce_rate_limit
-    from services.store import delete_user, user_exists
+    from services.store import delete_user, get_store, user_exists
 except ImportError:
-    from api.models import DeleteAccountResponse
+    from api.models import ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
     from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import propagate_revocation_to_nodes
-    from api.services.jwt_manager import revoquer_token, verify_token
+    from api.services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
     from api.services.rate_limiter import enforce_rate_limit
-    from api.services.store import delete_user, user_exists
+    from api.services.store import delete_user, get_store, user_exists
 
 logger = logging.getLogger("facein.routes.account")
 
@@ -145,3 +152,100 @@ def terminer_session(request: Request) -> dict:
     revoquer_token(jeton)
     logger.info("[%s] Session terminée (jeton révoqué).", payload.get("sub"))
     return {"success": True, "message": "Session terminée."}
+
+
+# ---------------------------------------------------------------------------
+# Connexions du compte
+# ---------------------------------------------------------------------------
+
+SITE_FACEIN = "facein"
+
+
+def _session(request: Request) -> Dict[str, Any]:
+    """Contenu du jeton de session FaceIN présenté (401 sinon)."""
+    payload = verify_token(_extraire_jeton(request.headers.get("Authorization")))
+    if not payload or not str(payload.get("sub") or "").strip():
+        raise NON_AUTHENTIFIE
+    return payload
+
+
+def _statut(connexion: Dict[str, Any], maintenant: datetime) -> str:
+    if connexion["result"] != "accepte":
+        return "refused"
+    if connexion["ended_at"] is not None:
+        return "ended"
+    expire_le = connexion["expires_at"]
+    # Connexion antérieure à l'enregistrement des jetons : sans expiration connue.
+    if expire_le is None or expire_le <= maintenant:
+        return "expired"
+    return "active"
+
+
+def _sites() -> Dict[str, Dict[str, Any]]:
+    """Partenaires déclarés, actifs ou non : nom et origines par identifiant."""
+    return {p["identifiant"]: p for p in get_store().list_partenaires()}
+
+
+def _connexion_info(
+    connexion: Dict[str, Any], sites: Dict[str, Dict[str, Any]], jti_courant: str, maintenant: datetime
+) -> ConnexionInfo:
+    site = connexion["service"]
+    partenaire = sites.get(site) if site else None
+    if site == SITE_FACEIN:
+        nom = "FaceIN"
+    elif partenaire:
+        nom = partenaire["nom"]
+    else:
+        nom = site or "Site inconnu"
+    origines = (partenaire or {}).get("origines") or []
+    return ConnexionInfo(
+        id=connexion["id"],
+        site=site,
+        nom=nom,
+        origine=origines[0] if origines else None,
+        date=connexion["timestamp"],
+        expire_le=connexion["expires_at"],
+        fin_le=connexion["ended_at"],
+        statut=_statut(connexion, maintenant),
+        courante=bool(connexion["jti"]) and connexion["jti"] == jti_courant,
+    )
+
+
+@router.get(
+    "/compte/connexions",
+    response_model=ConnexionListResponse,
+    summary="Connexions du compte (espace FaceIN et sites partenaires)",
+)
+def lister_connexions(request: Request) -> ConnexionListResponse:
+    enforce_rate_limit(request, endpoint_name="compte_connexions", default_max_requests=60)
+    payload = _session(request)
+    user_id = str(payload["sub"]).strip()
+
+    maintenant = datetime.now(timezone.utc)
+    sites = _sites()
+    connexions = get_store().list_user_connections(user_id)
+    return ConnexionListResponse(
+        connexions=[
+            _connexion_info(c, sites, str(payload.get("jti") or ""), maintenant) for c in connexions
+        ]
+    )
+
+
+@router.post(
+    "/compte/connexions/{connexion_id}/fin",
+    summary="Mettre fin à une connexion (révocation de son jeton)",
+)
+def terminer_connexion(connexion_id: int, request: Request) -> dict:
+    enforce_rate_limit(request, endpoint_name="compte_connexions_fin", default_max_requests=20)
+    payload = _session(request)
+    user_id = str(payload["sub"]).strip()
+
+    connexion = get_store().get_user_connection(user_id, connexion_id)
+    if connexion is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connexion introuvable.")
+    if _statut(connexion, datetime.now(timezone.utc)) != "active" or not connexion["jti"]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cette connexion n'est plus en cours.")
+
+    revoquer_token_jti(connexion["jti"], connexion["expires_at"].timestamp())
+    logger.info("[%s] Connexion %s terminée (jeton révoqué).", user_id, connexion_id)
+    return {"success": True, "message": "Connexion terminée."}

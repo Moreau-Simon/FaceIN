@@ -1,3 +1,5 @@
+import type { AccountConnection } from "./connections";
+
 export type LivenessChallenge =
   | "blink"
   | "turn_left"
@@ -189,6 +191,23 @@ export function deleteAccount(token: string, signal?: AbortSignal) {
 /** Déconnexion : le jeton est révoqué côté serveur, même avant son expiration. */
 export function endSession(token: string, signal?: AbortSignal) {
   return request<{ success: boolean; message: string }>("/session/fin", {
+    method: "POST",
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Connexions du compte du jeton (espace FaceIN et sites partenaires). */
+export function listAccountConnections(token: string, signal?: AbortSignal) {
+  return request<{ connexions: AccountConnection[] }>("/compte/connexions", {
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Met fin à une connexion en cours : son jeton est révoqué côté serveur. */
+export function endAccountConnection(token: string, id: number, signal?: AbortSignal) {
+  return request<{ success: boolean; message: string }>(`/compte/connexions/${encodeURIComponent(String(id))}/fin`, {
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${token}` },

@@ -94,6 +94,15 @@ def _ligne_racine(row) -> Dict[str, Any]:
         "nb_feuilles": int(row[3]),
         "calculee_le": row[4],
     }
+
+
+def _horodatage_unix(valeur: Optional[float]) -> Optional[datetime]:
+    """Horodatage Unix (secondes) en datetime UTC ; None reste None."""
+    if valeur is None:
+        return None
+    return datetime.fromtimestamp(float(valeur), tz=timezone.utc)
+
+
 # Site partenaire de démonstration (partner-demo/) : servi par NGINX sur
 # https://localhost:8443/demo/ (origine distincte de la pop-up) ou par son propre
 # backend (server.py, port 3001). Les origines :8000 datent du temps où l'API le
@@ -172,6 +181,7 @@ class MemoryStore:
         self.partenaires: Dict[str, Dict[str, Any]] = {}
         self._charger_partenaires_par_defaut()
         self.authentication_events: List[Dict[str, Any]] = []
+        self._event_seq = 0
         # user_id -> consentements horodatés (finalité, version, date)
         self.consentements: Dict[str, List[Dict[str, Any]]] = {}
         # Messages du formulaire de contact du site
@@ -337,25 +347,56 @@ class MemoryStore:
         reason: str,
         node: str,
         node_votes: Dict[str, bool],
+        service: Optional[str] = None,
+        jti: Optional[str] = None,
+        expires_at: Optional[float] = None,
     ) -> None:
-        self.authentication_events.append(
-            {
-                "timestamp": datetime.now(timezone.utc),
-                "user_id": user_id,
-                "node": node,
-                "result": result,
-                "reason": reason,
-                "node_votes": dict(node_votes),
-            }
-        )
+        with self._lock:
+            self._event_seq += 1
+            self.authentication_events.append(
+                {
+                    "id": self._event_seq,
+                    "timestamp": datetime.now(timezone.utc),
+                    "user_id": user_id,
+                    "node": node,
+                    "result": result,
+                    "reason": reason,
+                    "node_votes": dict(node_votes),
+                    "service": service,
+                    "jti": jti,
+                    "expires_at": _horodatage_unix(expires_at),
+                    "ended_at": None,
+                }
+            )
 
     def list_authentication_events(self, limit: int = 500) -> List[Dict[str, Any]]:
         events = sorted(
             self.authentication_events,
-            key=lambda item: item["timestamp"],
+            key=lambda item: (item["timestamp"], item["id"]),
             reverse=True,
         )
-        return [dict(event) for event in events[:limit]]
+        return [
+            {cle: event[cle] for cle in ("timestamp", "user_id", "node", "result", "reason", "node_votes", "service")}
+            for event in events[:limit]
+        ]
+
+    @staticmethod
+    def _connexion(event: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            cle: event[cle]
+            for cle in ("id", "timestamp", "service", "result", "expires_at", "ended_at", "jti")
+        }
+
+    def list_user_connections(self, user_id: str, limit: int = 200) -> List[Dict[str, Any]]:
+        events = [e for e in self.authentication_events if user_id and e["user_id"] == user_id]
+        events.sort(key=lambda item: (item["timestamp"], item["id"]), reverse=True)
+        return [self._connexion(e) for e in events[:limit]]
+
+    def get_user_connection(self, user_id: str, event_id: int) -> Optional[Dict[str, Any]]:
+        for event in self.authentication_events:
+            if event["id"] == event_id and user_id and event["user_id"] == user_id:
+                return self._connexion(event)
+        return None
 
     def get_admin_weekly_stats(self) -> List[Dict[str, Any]]:
         today = datetime.now(timezone.utc).date()
@@ -500,6 +541,11 @@ class MemoryStore:
     # --- Révocation JWT & Autorisations par service ---
     def save_revoked_jti(self, jti: str, expires_at: float) -> None:
         self.revoked_jtis[jti] = float(expires_at)
+        # La connexion qui a reçu ce jeton est terminée (première révocation seulement).
+        maintenant = datetime.now(timezone.utc)
+        for event in self.authentication_events:
+            if event.get("jti") == jti and event.get("ended_at") is None:
+                event["ended_at"] = maintenant
 
     def is_jti_revoked(self, jti: str, now: Optional[float] = None) -> bool:
         exp = self.revoked_jtis.get(jti)
@@ -1118,22 +1164,35 @@ class PostgresStore:
         reason: str,
         node: str,
         node_votes: Dict[str, bool],
+        service: Optional[str] = None,
+        jti: Optional[str] = None,
+        expires_at: Optional[float] = None,
     ) -> None:
         with self.get_cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO evenements_authentification
-                    (utilisateur_id, resultat, motif, noeud, votes)
-                VALUES (%s, %s, %s, %s, %s::jsonb);
+                    (utilisateur_id, resultat, motif, noeud, votes,
+                     service, jeton_jti, jeton_expire_le)
+                VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s);
                 """,
-                (user_id, result, reason, node, json.dumps(node_votes)),
+                (
+                    user_id,
+                    result,
+                    reason,
+                    node,
+                    json.dumps(node_votes),
+                    service,
+                    jti,
+                    _horodatage_unix(expires_at),
+                ),
             )
 
     def list_authentication_events(self, limit: int = 500) -> List[Dict[str, Any]]:
         with self.get_cursor() as cur:
             cur.execute(
                 """
-                SELECT horodatage, utilisateur_id, noeud, resultat, motif, votes
+                SELECT horodatage, utilisateur_id, noeud, resultat, motif, votes, service
                 FROM evenements_authentification
                 ORDER BY horodatage DESC, id DESC
                 LIMIT %s;
@@ -1148,9 +1207,45 @@ class PostgresStore:
                     "result": row[3],
                     "reason": row[4],
                     "node_votes": row[5] or {},
+                    "service": row[6],
                 }
                 for row in cur.fetchall()
             ]
+
+    _SQL_CONNEXIONS = """
+        SELECT id, horodatage, service, resultat, jeton_expire_le, jeton_fin_le, jeton_jti
+        FROM evenements_authentification
+    """
+
+    @staticmethod
+    def _connexion(row) -> Dict[str, Any]:
+        return {
+            "id": int(row[0]),
+            "timestamp": row[1],
+            "service": row[2],
+            "result": row[3],
+            "expires_at": row[4],
+            "ended_at": row[5],
+            "jti": row[6],
+        }
+
+    def list_user_connections(self, user_id: str, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                self._SQL_CONNEXIONS
+                + " WHERE utilisateur_id = %s ORDER BY horodatage DESC, id DESC LIMIT %s;",
+                (user_id, int(limit)),
+            )
+            return [self._connexion(row) for row in cur.fetchall()]
+
+    def get_user_connection(self, user_id: str, event_id: int) -> Optional[Dict[str, Any]]:
+        with self.get_cursor() as cur:
+            cur.execute(
+                self._SQL_CONNEXIONS + " WHERE id = %s AND utilisateur_id = %s;",
+                (int(event_id), user_id),
+            )
+            row = cur.fetchone()
+            return self._connexion(row) if row else None
 
     def get_admin_weekly_stats(self) -> List[Dict[str, Any]]:
         start = datetime.now(timezone.utc).replace(
@@ -1528,6 +1623,14 @@ class PostgresStore:
                 ON CONFLICT (jti) DO UPDATE SET expires_at = EXCLUDED.expires_at;
                 """,
                 (jti, float(expires_at)),
+            )
+            # La connexion qui a reçu ce jeton est terminée (première révocation seulement).
+            cur.execute(
+                """
+                UPDATE evenements_authentification SET jeton_fin_le = now()
+                WHERE jeton_jti = %s AND jeton_fin_le IS NULL;
+                """,
+                (jti,),
             )
 
     def is_jti_revoked(self, jti: str, now: Optional[float] = None) -> bool:

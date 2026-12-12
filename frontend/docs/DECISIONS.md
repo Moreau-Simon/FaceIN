@@ -572,3 +572,11 @@
 - **Contexte** : les maquettes reposent sur une typographie sans-serif et des motifs abstraits.
 - **Décision** : pile système locale et illustrations SVG/CSS réalisées dans l'application.
 - **Raisons** : rendu rapide sans requête tierce par défaut et identité visuelle propre à FaceIN.
+
+## [2026-12-12] Connexions de l'espace client lues depuis l'API
+
+- **Contexte** : l'historique « Connexions en cours / Historique » était gardé dans le `localStorage` et rempli seulement par la page Connexion du site ; les connexions faites depuis la pop-up d'un site partenaire n'y apparaissaient jamais.
+- **Options** : faire écrire la pop-up dans le même `localStorage`, ou enregistrer les connexions côté serveur.
+- **Décision** : l'API enregistre chaque tentative avec son site et son jeton (`evenements_authentification`, migration 013) ; l'espace lit `GET /api/compte/connexions` et met fin à une connexion par `POST /api/compte/connexions/{id}/fin`.
+- **Raisons** : mêmes données sur tous les appareils, connexions refusées visibles, même source que le journal du backoffice.
+- **Conséquences** : l'ancien historique local (`facein.connections`) est effacé à l'ouverture de l'espace. Révoquer le jeton d'un site partenaire ne ferme pas la session que ce site a ouverte de son côté : l'interface le précise.
