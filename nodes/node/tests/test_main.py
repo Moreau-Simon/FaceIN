@@ -222,6 +222,29 @@ def test_main_garde_une_raison_courte_et_journalise_les_details_grpc(
     assert serveur.arret_demande
 
 
+def test_main_prechauffe_le_verificateur_avant_le_serveur(monkeypatch):
+    """Le vérificateur est préchauffé dès le démarrage, pas à la première preuve."""
+    ordre = []
+    monkeypatch.setattr(
+        main_module, "charger_configuration",
+        lambda: {"node_id": "node-a", "port": 50051, "peers": [], "seuil_majorite": 1,
+                 "timeout_ms_consensus": 1500},
+    )
+    monkeypatch.setattr(main_module, "VerificateurZKP", lambda store: (lambda *a: False))
+    monkeypatch.setattr(main_module, "prechauffer_verificateur", lambda: ordre.append("prechauffage"))
+
+    def demarrer_serveur(*args, **kwargs):
+        ordre.append("serveur")
+        raise main_module.ErreurDemarrageServeur("arrêt du test")
+
+    monkeypatch.setattr(main_module, "start_grpc_server", demarrer_serveur)
+
+    with pytest.raises(SystemExit):
+        main_module.main()
+
+    assert ordre == ["prechauffage", "serveur"]
+
+
 def test_main_signale_une_erreur_de_configuration(monkeypatch, caplog):
     def charger_configuration_invalide():
         raise main_module.ErreurConfiguration("NODE_ID manquant")

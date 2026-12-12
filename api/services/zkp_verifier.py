@@ -283,6 +283,24 @@ def _verifier_persistant(vk_path, proof, public_signals, delai_s):
         return None
 
 
+def prechauffer_verificateur(verification_key_path: Optional[str] = None):
+    """
+    Lance au démarrage le préchauffage du vérificateur persistant (thread démon),
+    pour que la première connexion après un redémarrage ne paie pas le
+    chargement de Node, snarkjs et de la courbe BN254.
+    Retourne le thread, ou None si rien n'est à préchauffer.
+    """
+    if mock_zkp_demande():
+        return None
+    vk_path = resolve_verification_key_path(verification_key_path)
+    if not os.path.isfile(vk_path):
+        return None
+    module = _module_persistant()
+    if module is None:
+        return None
+    return module.prechauffer_en_arriere_plan(vk_path)
+
+
 def verify_proof(
     proof: dict[str, Any],
     public_signals: list[str],

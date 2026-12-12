@@ -43,6 +43,7 @@ try:
     from services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
         mock_zkp_demande,
+        prechauffer_verificateur,
         resolve_verification_key_path,
         verifier_absence_mock_en_production,
     )
@@ -67,6 +68,7 @@ except ImportError:
     from api.services.zkp_verifier import (  # noqa: E402
         est_environnement_production,
         mock_zkp_demande,
+        prechauffer_verificateur,
         resolve_verification_key_path,
         verifier_absence_mock_en_production,
     )
@@ -122,6 +124,9 @@ async def lifespan(app: FastAPI):
                     )
     except Exception as exc:
         logger.warning("Avertissement lors de l'initialisation du store : %s", exc)
+
+    # Vérificateur Groth16 chargé dès maintenant, pas à la première connexion
+    prechauffer_verificateur()
 
     # Durées de conservation (RGPD) : purge périodique, voir services/retention.py
     arret_purge = asyncio.Event()

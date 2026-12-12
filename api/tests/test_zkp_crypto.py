@@ -335,6 +335,29 @@ class TestVerificateurPersistant(unittest.TestCase):
         self.assertTrue(verificateur.verifier(self.vk, self.proof, self.public, 10))
         self.assertNotEqual(verificateur._processus.pid, pid)
 
+    def test_prechauffage_puis_vraie_preuve_sur_le_meme_processus(self):
+        verificateur = self.module.VerificateurPersistant()
+        self.addCleanup(verificateur.arreter)
+        self.assertTrue(verificateur.prechauffer(self.vk))
+        pid = verificateur._processus.pid
+        self.assertTrue(verificateur.verifier(self.vk, self.proof, self.public, 10))
+        self.assertEqual(verificateur._processus.pid, pid, "le préchauffage sert à la première preuve")
+
+    def test_preuve_factice_toujours_refusee(self):
+        verificateur = self.module.VerificateurPersistant()
+        self.addCleanup(verificateur.arreter)
+        self.assertFalse(verificateur.verifier(
+            self.vk, self.module.PREUVE_FACTICE, self.module.SIGNAUX_FACTICES, 10))
+
+    def test_prechauffage_en_arriere_plan_sans_bloquer(self):
+        with patch.dict(os.environ, {"FACEIN_ZKP_VERIFICATEUR": "cli"}):
+            self.assertIsNone(self.module.prechauffer_en_arriere_plan(self.vk))
+        fil = self.module.prechauffer_en_arriere_plan(self.vk)
+        self.assertTrue(fil.daemon)
+        fil.join(60)
+        self.assertFalse(fil.is_alive())
+        self.assertTrue(self.module.instance().verifier(self.vk, self.proof, self.public, 10))
+
     def test_cle_absente_refusee(self):
         self.assertFalse(self.module.instance().verifier("/inexistant/vk.json", self.proof, self.public, 10))
 
