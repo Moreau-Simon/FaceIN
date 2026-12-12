@@ -17,6 +17,9 @@ const SEUIL_TAUX_REFUS = 0.5;
 const MIN_TENTATIVES_TAUX = 5;
 // Votes positifs requis sur les 3 nœuds pour valider une authentification.
 const QUORUM_NOEUDS = 2;
+// Actualisation automatique : 3 requêtes toutes les 30 s par onglet ouvert,
+// loin de la limite de l'API (RATE_LIMIT_ADMIN, 120 requêtes par minute).
+const INTERVALLE_ACTUALISATION_MS = 30 * 1000;
 // Lignes du journal affichées d'un coup (« Afficher plus » ajoute la suite).
 const PAS_JOURNAL = 200;
 const FILTRES_JOURNAL_DEFAUT = { periode: "all", resultat: "all", motif: "all", noeud: "all", site: "all" };
@@ -89,6 +92,14 @@ const state = {
   // Messages du formulaire de contact (null : liste non chargée)
   messages: null,
   searchQuery: "",
+  // Actualisation automatique : numéro de la dernière synchronisation lancée,
+  // synchronisation en cours, dernière réussite et dernière tentative
+  // (horodatages en ms), échec de la dernière
+  numeroSynchro: 0,
+  synchroEnCours: false,
+  derniereSynchro: null,
+  derniereTentative: null,
+  echecSynchro: false,
   // Filtres de l'onglet Journal et nombre de lignes affichées
   filtresJournal: { ...FILTRES_JOURNAL_DEFAUT },
   limiteJournal: PAS_JOURNAL,
@@ -273,7 +284,9 @@ async function syncMessages() {
   }
 }
 
-async function syncFromApi() {
+// auto : actualisation automatique. Un échec passager garde alors les données
+// affichées (l'écran ne se vide pas) ; un jeton refusé déconnecte toujours.
+async function syncFromApi({ auto = false } = {}) {
   if (!adminToken) {
     clearDashboardData();
     updateConnectionBadge(false, "Connexion administrateur requise");
@@ -281,11 +294,22 @@ async function syncFromApi() {
     return;
   }
 
+  // La réponse est ignorée si une autre synchronisation a été lancée entre-temps
+  // (bouton « Actualiser » pendant une actualisation automatique) ou si la
+  // session a été fermée pendant l'appel.
+  const jeton = adminToken;
+  const numero = ++state.numeroSynchro;
+  const perimee = () => numero !== state.numeroSynchro || adminToken !== jeton;
+  state.synchroEnCours = true;
+  state.derniereTentative = Date.now();
+  renderEtatSynchro();
+  let jetonRefuse = false;
   try {
     const res = await adminFetch(`/admin/overview?audit_limit=${LIMITE_JOURNAL}`);
     if (!res.ok) {
       const message = await responseError(res);
       if (res.status === 401) {
+        jetonRefuse = true;
         adminToken = "";
         document.getElementById("admin-token").value = "";
       }
@@ -302,23 +326,81 @@ async function syncFromApi() {
     ) {
       throw new Error("Réponse du tableau de bord incomplète.");
     }
+    if (perimee()) return;
     state.users = data.users;
     state.audits = data.audits;
     state.weeklyStats = data.weeklyStats;
     state.nodes = data.nodes;
     state.nonces = data.nonces;
     updateConnectionBadge(true);
-    document.getElementById("admin-feedback").textContent = "";
+    // Une actualisation automatique garde le message de la dernière action
+    // (révocation, site ajouté…) et n'efface que ses propres erreurs.
+    if (!auto || state.echecSynchro) document.getElementById("admin-feedback").textContent = "";
     await syncMessages();
-    document.getElementById("partners-feedback").textContent = "";
+    if (perimee()) return;
+    if (!auto || state.partenaires === null) document.getElementById("partners-feedback").textContent = "";
     await syncPartenaires();
+    if (perimee()) return;
+    state.derniereSynchro = Date.now();
+    state.echecSynchro = false;
   } catch (error) {
-    clearDashboardData();
-    updateConnectionBadge(false, "API indisponible");
-    document.getElementById("admin-feedback").textContent =
-      error instanceof Error ? error.message : "Connexion à l’API impossible.";
+    if (perimee() && !jetonRefuse) return;
+    const message = error instanceof Error ? error.message : "Connexion à l’API impossible.";
+    state.echecSynchro = true;
+    if (auto && !jetonRefuse && state.derniereSynchro !== null) {
+      updateConnectionBadge(false, "API indisponible");
+      document.getElementById("admin-feedback").textContent =
+        `Actualisation automatique impossible : ${message} Les données affichées datent de ` +
+        `${formatDateTime(state.derniereSynchro)} ; nouvel essai dans 30 secondes.`;
+    } else {
+      clearDashboardData();
+      state.derniereSynchro = null;
+      updateConnectionBadge(false, "API indisponible");
+      document.getElementById("admin-feedback").textContent = message;
+    }
+  } finally {
+    if (numero === state.numeroSynchro) state.synchroEnCours = false;
   }
   renderAll();
+}
+
+// Actualisation automatique : seulement si elle ne gêne pas l'administrateur.
+function actualisationPossible() {
+  if (!adminToken || state.synchroEnCours) return false;
+  if (document.visibilityState === "hidden") return false;
+  // Fenêtre ouverte (formulaire, confirmation, historique) ou action en cours
+  if (document.querySelector("dialog[open]")) return false;
+  if (state.revokingUser !== null || state.deletingUser !== null || state.partenaireEnCours !== null) return false;
+  // Liste déroulante en cours d'utilisation : la reconstruire la fermerait.
+  if (document.activeElement?.tagName === "SELECT") return false;
+  // Texte sélectionné (identifiant à copier) : le rendu perdrait la sélection.
+  if (window.getSelection()?.toString()) return false;
+  return true;
+}
+
+function actualiserSiNecessaire() {
+  const depuisTentative = Date.now() - (state.derniereTentative ?? 0);
+  if (depuisTentative >= INTERVALLE_ACTUALISATION_MS && actualisationPossible()) {
+    syncFromApi({ auto: true });
+  }
+}
+
+// « Mis à jour il y a 12 s » à côté du bouton « Actualiser ».
+function renderEtatSynchro() {
+  const etat = document.getElementById("sync-status");
+  if (!adminToken || state.derniereSynchro === null) {
+    etat.hidden = true;
+    return;
+  }
+  etat.hidden = false;
+  const secondes = Math.max(0, Math.round((Date.now() - state.derniereSynchro) / 1000));
+  const age = secondes < 5 ? "à l’instant"
+    : secondes < 60 ? `il y a ${secondes} s`
+      : `il y a ${Math.floor(secondes / 60)} min`;
+  if (state.synchroEnCours) etat.textContent = "Mise à jour…";
+  else if (state.echecSynchro) etat.textContent = `Échec de l’actualisation (dernière réussite ${age})`;
+  else etat.textContent = `Mis à jour ${age}`;
+  etat.classList.toggle("sync-status--error", state.echecSynchro);
 }
 
 // Statistiques de la vue d'ensemble, calculées côté page à partir de
@@ -1286,6 +1368,7 @@ function renderHistorique() {
 
 function renderAll() {
   renderSession();
+  renderEtatSynchro();
   renderStatsAndCharts();
 
   const query = state.searchQuery.trim().toLowerCase();
@@ -1873,6 +1956,9 @@ function renderSession() {
 // API : il n'y a pas de session serveur à fermer.
 function seDeconnecter() {
   adminToken = "";
+  state.derniereSynchro = null;
+  state.derniereTentative = null;
+  state.echecSynchro = false;
   for (const id of ["history-dialog", "partner-dialog", "partner-confirm-dialog", "revoke-dialog", "delete-dialog"]) {
     const fenetre = document.getElementById(id);
     if (fenetre.open && typeof fenetre.close === "function") fenetre.close();
@@ -2040,7 +2126,15 @@ document.getElementById("status-filter").addEventListener("change", (event) => {
   renderAll();
 });
 
-document.getElementById("refresh-btn").addEventListener("click", syncFromApi);
+document.getElementById("refresh-btn").addEventListener("click", () => syncFromApi());
+
+// Actualisation automatique : vérifiée chaque seconde (et l'indicateur « il y
+// a … » avance), relancée dès que l'onglet du navigateur redevient visible.
+setInterval(() => {
+  renderEtatSynchro();
+  actualiserSiNecessaire();
+}, 1000);
+document.addEventListener("visibilitychange", actualiserSiNecessaire);
 
 // Journal déjà filtré : alertes, motifs de refus, « Voir tout le journal »
 document.addEventListener("click", (event) => {
