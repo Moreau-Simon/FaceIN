@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { pageFiles, pageUrl } from "../app/navigation";
 import {
-  endAllConnections,
-  endConnection,
+  clearLegacyHistory,
   getStatus,
-  listConnections,
-  type ConnectionRecord,
+  isPartner,
+  toMs,
+  type AccountConnection,
   type ConnectionStatus,
 } from "../lib/facein/connections";
-import { deleteAccount } from "../lib/facein/api";
+import { deleteAccount, endAccountConnection, getAccount, listAccountConnections } from "../lib/facein/api";
 import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
 import { deleteRecord, getRecord } from "../lib/facein/storage";
 import { friendlyError } from "../lib/facein/errors";
@@ -42,12 +42,24 @@ function formatAgo(ms: number) {
   return `il y a ${Math.round(hours / 24)} j`;
 }
 
-function hostLabel(origin: string) {
+/** Hôte affiché sous le nom du site : l'origine du partenaire, ou celle de FaceIN. */
+function hostLabel(connection: AccountConnection) {
+  if (!isPartner(connection)) return connection.site ? window.location.host : "";
+  if (!connection.origine) return "";
   try {
-    return new URL(origin).host;
+    return new URL(connection.origine).host;
   } catch {
-    return origin;
+    return connection.origine;
   }
+}
+
+/** Durée en minutes jusqu'à la fin ou l'expiration ; null si inconnue ou refusée. */
+function durationMinutes(connection: AccountConnection, status: ConnectionStatus): number | null {
+  if (status === "refused") return null;
+  const start = toMs(connection.date);
+  const end = toMs(connection.fin_le) ?? toMs(connection.expire_le);
+  if (start === null || end === null) return null;
+  return Math.max(1, Math.round((end - start) / 60_000));
 }
 
 function PartnerAvatar({ name }: { name: string }) {
@@ -63,11 +75,13 @@ export function EspacePage() {
   const reduce = useReducedMotion();
   const [session] = useState<ClientSession | null>(() => getSession());
   const [now, setNow] = useState(() => Date.now());
-  const [version, setVersion] = useState(0);
+  const [connections, setConnections] = useState<AccountConnection[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [enrolledAt, setEnrolledAt] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ level: "error" | "warn"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ level: "error" | "warn" | "info"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState<"ok" | "local-error" | null>(null);
 
@@ -92,10 +106,35 @@ export function EspacePage() {
     }
   }, [session, now]);
 
-  const { records, isExample } = useMemo(
-    () => (session ? listConnections(session.userId) : { records: [] as ConnectionRecord[], isExample: false }),
-    [session, version],
-  );
+  // Adresse e-mail du compte : connue du serveur seul, quel que soit l'appareil.
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    getAccount(session.token, controller.signal)
+      .then((account) => setEmail(account.email))
+      .catch(() => setEmail(null));
+    return () => controller.abort();
+  }, [session]);
+
+  /** Connexions lues depuis l'API : mêmes données sur tous les appareils. */
+  const loadConnections = useCallback(async (signal?: AbortSignal) => {
+    if (!session) return;
+    try {
+      const { connexions } = await listAccountConnections(session.token, signal);
+      setConnections(connexions);
+      setLoadError(null);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setLoadError(friendlyError(error, "Impossible de charger vos connexions. Réessayez dans un instant."));
+    }
+  }, [session]);
+
+  useEffect(() => {
+    clearLegacyHistory();
+    const controller = new AbortController();
+    void loadConnections(controller.signal);
+    return () => controller.abort();
+  }, [loadConnections]);
 
   if (deleted) {
     return (
@@ -121,6 +160,7 @@ export function EspacePage() {
 
   if (!session) return null;
 
+  const records = connections ?? [];
   const active = records.filter((record) => getStatus(record, now) === "active");
   const history = records.filter((record) => getStatus(record, now) !== "active");
   const filtered = history.filter((record) => {
@@ -129,30 +169,41 @@ export function EspacePage() {
     if (filter === "ended") return status === "ended" || status === "expired";
     return true;
   });
-  const authorized = records.filter((record) => !record.refused);
-  const partners = new Set(authorized.map((record) => record.partnerName)).size;
+  const authorized = records.filter((record) => record.statut !== "refused");
+  const partners = new Set(authorized.filter(isPartner).map((record) => record.site)).size;
   const renewal = enrolledAt ? new Date(new Date(enrolledAt).getTime() + 365 * 24 * 3_600_000) : null;
 
   /**
-   * Mettre fin à une connexion de cet onglet révoque son jeton côté serveur
-   * (c'est la session en cours) ; une connexion plus ancienne a déjà été
-   * révoquée à l'ouverture de la suivante, ou expire seule.
+   * La connexion de cet onglet se termine par une déconnexion complète. Une autre
+   * connexion (autre appareil, site partenaire) voit son jeton révoqué côté serveur.
    */
-  async function end(record: ConnectionRecord) {
-    if (record.example || busy) return;
-    if (getStatus(record, Date.now()) === "active") {
+  async function end(record: AccountConnection) {
+    if (busy) return;
+    if (record.courante) {
       await logout();
       return;
     }
-    endConnection(record.id);
-    setVersion((value) => value + 1);
+    setBusy(true);
+    setNotice(null);
+    try {
+      await endAccountConnection(session!.token, record.id);
+      if (isPartner(record)) {
+        setNotice({
+          level: "info",
+          text: `Le jeton FaceIN de ${record.nom} est révoqué. Si vous y êtes encore connecté, déconnectez-vous aussi depuis ${record.nom}.`,
+        });
+      }
+    } catch (error) {
+      setNotice({ level: "error", text: friendlyError(error, "Impossible de mettre fin à cette connexion.") });
+    }
+    await loadConnections();
+    setBusy(false);
   }
 
   async function logout() {
     if (busy) return;
     setBusy(true);
     const revoked = await endCurrentSession();
-    endAllConnections(session!.userId);
     if (!revoked) {
       setNotice({
         level: "warn",
@@ -179,7 +230,7 @@ export function EspacePage() {
       setBusy(false);
       return;
     }
-    // Le compte n'existe plus côté serveur : effacer le visage chiffré, l'historique et la session.
+    // Le compte n'existe plus côté serveur : effacer le visage chiffré et la session.
     let localError = false;
     try {
       await deleteRecord(session!.userId);
@@ -192,12 +243,13 @@ export function EspacePage() {
     } catch {
       /* Stockage local indisponible : rien à effacer. */
     }
-    endAllConnections(session!.userId);
     clearSession();
     setDeleted(localError ? "local-error" : "ok");
     setBusy(false);
     window.scrollTo({ top: 0 });
   }
+
+  const loading = connections === null && !loadError;
 
   return (
     <div className="espace-page">
@@ -205,6 +257,11 @@ export function EspacePage() {
         <div className="container espace-hero__inner">
           <div>
                         <h1>Bonjour, {session.userId}.</h1>
+            {email && (
+              <p className="espace-hero__email">
+                <span>Adresse e-mail</span> <strong>{email}</strong>
+              </p>
+            )}
             <p className="espace-hero__lead">Retrouvez ici les sites partenaires auxquels votre identité FaceIN est connectée.</p>
           </div>
           <div className="session-card">
@@ -220,39 +277,43 @@ export function EspacePage() {
 
       <div className="container espace-body">
         {notice && !confirmDelete && (
-          <p className={`callout callout--${notice.level}`} role="alert">{notice.text}</p>
+          <p className={`callout callout--${notice.level}`} role={notice.level === "info" ? "status" : "alert"}>{notice.text}</p>
         )}
-        {isExample && (
-          <p className="callout callout--info">
-            Aucune connexion à un site partenaire n’est encore enregistrée sur cet appareil. Les lignes marquées « Exemple » illustrent ce que vous verrez ensuite.
-          </p>
+        {loadError && (
+          <div className="callout callout--error" role="alert">
+            <p>{loadError}</p>
+            <button className="button button-outline button-small" type="button" onClick={() => void loadConnections()}>Réessayer</button>
+          </div>
         )}
 
         <div className="kpi-row">
-          <div className="kpi"><span>Connexions en cours</span><strong>{active.length}</strong></div>
-          <div className="kpi"><span>Connexions établies</span><strong>{authorized.length}</strong></div>
-          <div className="kpi"><span>Sites partenaires</span><strong>{partners}</strong></div>
+          <div className="kpi"><span>Connexions en cours</span><strong>{loading ? "…" : active.length}</strong></div>
+          <div className="kpi"><span>Connexions établies</span><strong>{loading ? "…" : authorized.length}</strong></div>
+          <div className="kpi"><span>Sites partenaires</span><strong>{loading ? "…" : partners}</strong></div>
           <div className="kpi">
             <span>Photo de référence</span>
             <strong className="kpi__text">{renewal ? `À renouveler avant le ${renewal.toLocaleDateString("fr-FR")}` : "Enregistrée sur un autre appareil"}</strong>
           </div>
         </div>
 
-        <section className="espace-section" aria-labelledby="active-title">
+        <section className="espace-section" aria-labelledby="active-title" aria-busy={loading}>
           <div className="espace-section__head">
             <h2 id="active-title">Connexions en cours</h2>
             <p>Chaque connexion reste valable une heure, puis expire d’elle-même.</p>
           </div>
           {active.length === 0 ? (
             <div className="empty-state">
-              <p>Aucune connexion en cours. Utilisez le bouton « Se connecter avec FaceIN » sur un site partenaire pour en ouvrir une.</p>
+              <p>{loading ? "Chargement de vos connexions…" : "Aucune connexion en cours. Utilisez le bouton « Se connecter avec FaceIN » sur un site partenaire pour en ouvrir une."}</p>
             </div>
           ) : (
             <ul className="live-list">
               <AnimatePresence initial={false}>
                 {active.map((record) => {
-                  const total = record.expiresAt - record.startedAt;
-                  const left = Math.max(0, record.expiresAt - now);
+                  const startedAt = toMs(record.date) ?? now;
+                  const expiresAt = toMs(record.expire_le) ?? now;
+                  const total = expiresAt - startedAt;
+                  const left = Math.max(0, expiresAt - now);
+                  const partner = isPartner(record);
                   return (
                     <motion.li
                       key={record.id}
@@ -263,10 +324,10 @@ export function EspacePage() {
                       exit={{ opacity: 0, x: reduce ? 0 : 24 }}
                       transition={{ duration: 0.25 }}
                     >
-                      <PartnerAvatar name={record.partnerName} />
+                      <PartnerAvatar name={record.nom} />
                       <div className="live-item__main">
-                        <strong>{record.partnerName} {record.example && <em className="tag">Exemple</em>}</strong>
-                        <span>{hostLabel(record.partnerOrigin)} · ouverte {formatAgo(now - record.startedAt)}</span>
+                        <strong>{record.nom} {record.courante && <em className="tag">Cet appareil</em>}</strong>
+                        <span>{hostLabel(record)} · ouverte {formatAgo(now - startedAt)}</span>
                         <div className="live-item__bar" aria-hidden="true"><i style={{ transform: `scaleX(${total > 0 ? left / total : 0})` }} /></div>
                       </div>
                       <div className="live-item__time">
@@ -276,11 +337,11 @@ export function EspacePage() {
                       <button
                         className="button button-secondary button-small"
                         type="button"
-                        disabled={record.example || busy}
-                        title={record.example ? "Action indisponible sur un exemple" : undefined}
+                        disabled={busy}
+                        title={partner ? `Révoque le jeton FaceIN reçu par ${record.nom}. Votre session sur ${record.nom} n’est pas fermée pour autant.` : undefined}
                         onClick={() => void end(record)}
                       >
-                        Mettre fin
+                        {partner ? "Révoquer le jeton" : "Mettre fin"}
                       </button>
                     </motion.li>
                   );
@@ -290,7 +351,7 @@ export function EspacePage() {
           )}
         </section>
 
-        <section className="espace-section" aria-labelledby="history-title">
+        <section className="espace-section" aria-labelledby="history-title" aria-busy={loading}>
           <div className="espace-section__head espace-section__head--row">
             <div>
               <h2 id="history-title">Historique</h2>
@@ -312,24 +373,24 @@ export function EspacePage() {
               </thead>
               <tbody>
                 {filtered.length === 0 && (
-                  <tr><td colSpan={4} className="data-table__empty">Aucune connexion dans cette catégorie.</td></tr>
+                  <tr><td colSpan={4} className="data-table__empty">{loading ? "Chargement…" : "Aucune connexion dans cette catégorie."}</td></tr>
                 )}
                 {filtered.map((record) => {
                   const status = getStatus(record, now);
-                  const end = record.endedAt ?? record.expiresAt;
+                  const startedAt = toMs(record.date);
+                  const minutes = durationMinutes(record, status);
                   return (
                     <tr key={record.id}>
                       <td>
                         <div className="cell-partner">
-                          <PartnerAvatar name={record.partnerName} />
-                          <div><strong>{record.partnerName} {record.example && <em className="tag">Exemple</em>}</strong><span>{hostLabel(record.partnerOrigin)}</span></div>
+                          <PartnerAvatar name={record.nom} />
+                          <div><strong>{record.nom}</strong><span>{hostLabel(record)}</span></div>
                         </div>
                       </td>
-                      <td>{dateFormat.format(record.startedAt)}</td>
-                      <td>{status === "refused" ? "-" : `${Math.max(1, Math.round((end - record.startedAt) / 60_000))} min`}</td>
+                      <td>{startedAt === null ? "-" : dateFormat.format(startedAt)}</td>
+                      <td>{minutes === null ? "-" : `${minutes} min`}</td>
                       <td>
                         <span className={`status-pill status-pill--${status}`}>{STATUS_LABELS[status]}</span>
-                        {record.reason && <small className="cell-reason">{record.reason}</small>}
                       </td>
                     </tr>
                   );

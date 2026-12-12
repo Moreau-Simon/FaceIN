@@ -113,6 +113,15 @@ def _motif_categorie(reason: str) -> str:
     return "other"
 
 
+def _nom_site(service: Optional[str], noms_sites: dict) -> str:
+    """Nom affiché du site d'une tentative : partenaire, « FaceIN », ou « - » si inconnu."""
+    if not service:
+        return "-"
+    if service == "facein":
+        return "FaceIN"
+    return noms_sites.get(service, service)
+
+
 @router.get("/overview", summary="Données agrégées du backoffice")
 def overview(
     user_limit: int = Query(5000, ge=1, le=5000),
@@ -120,10 +129,12 @@ def overview(
 ) -> dict:
     store = get_store()
     events = store.list_authentication_events(limit=audit_limit)
+    noms_sites = {p["identifiant"]: p["nom"] for p in store.list_partenaires()}
     audits = [
         {
             "timestamp": event["timestamp"],
             "user_id": event["user_id"] or "Compte supprimé",
+            "site": _nom_site(event.get("service"), noms_sites),
             "node": event["node"],
             "result": event["result"],
             "reason": _motif_categorie(event["reason"]),

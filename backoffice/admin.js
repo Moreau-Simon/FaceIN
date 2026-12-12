@@ -19,7 +19,7 @@ const MIN_TENTATIVES_TAUX = 5;
 const QUORUM_NOEUDS = 2;
 // Lignes du journal affichées d'un coup (« Afficher plus » ajoute la suite).
 const PAS_JOURNAL = 200;
-const FILTRES_JOURNAL_DEFAUT = { periode: "all", resultat: "all", motif: "all", noeud: "all" };
+const FILTRES_JOURNAL_DEFAUT = { periode: "all", resultat: "all", motif: "all", noeud: "all", site: "all" };
 
 // Périodes proposées par les cartes Activité (avec sa bande de chiffres),
 // Motifs de refus et Comptes les plus refusés : chacune a son propre choix.
@@ -1077,9 +1077,15 @@ function renderStatsAndCharts() {
   renderRepartitionVotes(stats);
 }
 
+// Site de la tentative : nom du partenaire, « FaceIN », ou « - » (avant
+// l'enregistrement du site, ou site inconnu).
+function siteAudit(audit) {
+  return typeof audit.site === "string" && audit.site ? audit.site : "-";
+}
+
 function renderAuditRows(audits) {
   if (audits.length === 0) {
-    return `<tr class="empty-row"><td colspan="5">Aucune entrée d’audit ne correspond au filtre actuel.</td></tr>`;
+    return `<tr class="empty-row"><td colspan="6">Aucune entrée d’audit ne correspond au filtre actuel.</td></tr>`;
   }
 
   const maintenant = Date.now();
@@ -1100,6 +1106,7 @@ function renderAuditRows(audits) {
               : `<time datetime="${new Date(ms).toISOString()}" title="${escapeHtml(formatDateTime(item.timestamp))}">${escapeHtml(depuis(ms, maintenant))}</time>`}
           </td>
           <td class="user-cell">${lienHistorique(item.user_id)}</td>
+          <td>${escapeHtml(siteAudit(item))}</td>
           <td>
             <span class="badge ${accepted ? "badge--success" : "badge--danger"}">
               ${accepted ? "Acceptée" : "Refusée"}
@@ -1213,7 +1220,7 @@ function renderHistorique() {
   const affichees = filtre === "all" ? tentatives : filtre === "accepte" ? acceptees : refusees;
   const corps = document.getElementById("history-body");
   if (affichees.length === 0) {
-    corps.innerHTML = `<tr class="empty-row"><td colspan="4">${
+    corps.innerHTML = `<tr class="empty-row"><td colspan="5">${
       tentatives.length === 0
         ? "Aucune tentative de connexion de ce compte dans le journal."
         : filtre === "accepte" ? "Aucune connexion acceptée." : "Aucune connexion refusée."
@@ -1235,7 +1242,7 @@ function renderHistorique() {
         const titre = jour.ms === null ? "Date inconnue" : majuscule(formatJourHistorique.format(jour.ms));
         return `
           <tr class="history-day">
-            <th colspan="4" scope="colgroup">
+            <th colspan="5" scope="colgroup">
               ${escapeHtml(titre)}
               <span>${pluriel(jour.tentatives.length, "tentative")}${refusJour > 0 ? ` · ${pluriel(refusJour, "refus", "refus")}` : ""}</span>
             </th>
@@ -1247,6 +1254,7 @@ function renderHistorique() {
                 <td>${ms === null
                   ? escapeHtml(formatDateTime(audit.timestamp))
                   : `<time datetime="${new Date(ms).toISOString()}" title="${escapeHtml(depuis(ms))}">${escapeHtml(formatHeure.format(ms))}</time>`}</td>
+                <td>${escapeHtml(siteAudit(audit))}</td>
                 <td>
                   <span class="badge ${accepte ? "badge--success" : "badge--danger"}">${accepte ? "Acceptée" : "Refusée"}</span>
                 </td>
@@ -1294,6 +1302,7 @@ function renderAll() {
       !query ||
       audit.user_id.toLowerCase().includes(query) ||
       audit.node.toLowerCase().includes(query) ||
+      siteAudit(audit).toLowerCase().includes(query) ||
       audit.detail.toLowerCase().includes(query) ||
       (audit.result !== "accepte" && motifRefus(audit).toLowerCase().includes(query))
     );
@@ -1755,6 +1764,7 @@ function filtrerJournal(audits) {
     if (filtres.resultat !== "all" && audit.result !== filtres.resultat) return false;
     if (filtres.motif !== "all" && (audit.result === "accepte" || motifRefus(audit) !== filtres.motif)) return false;
     if (filtres.noeud !== "all" && audit.node !== filtres.noeud) return false;
+    if (filtres.site !== "all" && siteAudit(audit) !== filtres.site) return false;
     if (debut !== null) {
       const ms = horodatage(audit.timestamp);
       if (ms === null || ms < debut) return false;
@@ -1776,8 +1786,10 @@ function renderFiltresJournal() {
 
   const motifs = new Map();
   const noeuds = new Set();
+  const sites = new Set();
   for (const audit of state.audits) {
     noeuds.add(audit.node);
+    sites.add(siteAudit(audit));
     if (audit.result !== "accepte") {
       const motif = motifRefus(audit);
       motifs.set(motif, (motifs.get(motif) || 0) + 1);
@@ -1789,11 +1801,14 @@ function renderFiltresJournal() {
   selectMotif.innerHTML = options(motifsTries, filtres.motif, "Tous les motifs");
   const selectNoeud = document.getElementById("journal-node");
   selectNoeud.innerHTML = options([...noeuds].sort(), filtres.noeud, "Tous les nœuds");
+  const selectSite = document.getElementById("journal-site");
+  selectSite.innerHTML = options([...sites].sort((a, b) => a.localeCompare(b, "fr")), filtres.site, "Tous les sites");
 
   document.getElementById("journal-period").value = filtres.periode;
   document.getElementById("journal-result").value = filtres.resultat;
   selectMotif.value = filtres.motif;
   selectNoeud.value = filtres.noeud;
+  selectSite.value = filtres.site;
   document.getElementById("journal-reset").hidden = !filtresJournalActifs();
 }
 

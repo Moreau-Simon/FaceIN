@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { pageFiles, pageUrl } from "../../app/navigation";
 import { RibbonArtwork } from "../../components/visuals/Artwork";
-import { recordConnection } from "../../lib/facein/connections";
 import { mountFaceinClient, showClientTab } from "../../lib/facein/embed";
 import { createSession, getSession } from "../../lib/facein/session";
 import { friendlyError } from "../../lib/facein/errors";
@@ -83,12 +82,8 @@ export function ConnectionPage() {
     function onAuthenticated(event: Event) {
       const { userId, token } = (event as CustomEvent<{ userId: string; token: string }>).detail;
       try {
-        const session = createSession(userId, token);
-        try {
-          recordConnection({ userId, partnerName: "FaceIN", partnerOrigin: window.location.origin, startedAt: Date.now(), expiresAt: session.expiresAt });
-        } catch {
-          /* L'historique local est facultatif. */
-        }
+        // La connexion est enregistrée par l'API (GET /api/compte/connexions).
+        createSession(userId, token);
         // Connecté : direction Mon espace.
         window.location.assign(pageUrl(pageFiles.espace));
       } catch {

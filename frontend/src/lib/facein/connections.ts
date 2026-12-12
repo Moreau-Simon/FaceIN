@@ -1,94 +1,50 @@
+/*
+ * Connexions du compte, lues depuis l'API (GET /api/compte/connexions) :
+ * espace FaceIN et sites partenaires, acceptées ou refusées, sur tous les appareils.
+ */
+
 export type ConnectionStatus = "active" | "ended" | "expired" | "refused";
 
-export type ConnectionRecord = {
-  id: string;
-  userId: string;
-  partnerName: string;
-  partnerOrigin: string;
-  startedAt: number;
-  expiresAt: number;
-  endedAt?: number;
-  refused?: boolean;
-  reason?: string;
-  example?: boolean;
+/** Une connexion telle que renvoyée par l'API (dates ISO 8601). */
+export type AccountConnection = {
+  id: number;
+  site: string | null;
+  nom: string;
+  origine: string | null;
+  date: string;
+  expire_le: string | null;
+  fin_le: string | null;
+  statut: ConnectionStatus;
+  courante: boolean;
 };
 
-export type PartnerContext = { name: string; origin: string };
+/** Identifiant de site enregistré pour une connexion à l'espace FaceIN lui-même. */
+export const FACEIN_SITE = "facein";
 
-export const FACEIN_SPACE: PartnerContext = { name: "FaceIN", origin: "" };
-const STORAGE_KEY = "facein.connections";
+/** Ancien historique local, remplacé par l'API : effacé à l'ouverture de l'espace. */
+const LEGACY_STORAGE_KEY = "facein.connections";
 
-export function getPartnerContext(): PartnerContext {
-  if (!window.opener || window.opener.closed || !document.referrer) return FACEIN_SPACE;
+export function clearLegacyHistory(): void {
   try {
-    const referrer = new URL(document.referrer);
-    if (referrer.origin === window.location.origin) return FACEIN_SPACE;
-    const allowedOrigins = (import.meta.env.VITE_FACEIN_PARTNER_ORIGINS || "")
-      .split(",")
-      .map((origin: string) => origin.trim())
-      .filter(Boolean);
-    if (!allowedOrigins.includes(referrer.origin)) return FACEIN_SPACE;
-    return { name: referrer.hostname, origin: referrer.origin };
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
-    return FACEIN_SPACE;
+    /* Stockage local indisponible : rien à effacer. */
   }
 }
 
-function readConnections(): ConnectionRecord[] {
-  let stored: string | null;
-  try {
-    stored = window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    throw new Error("Impossible d’accéder à l’historique des connexions.");
-  }
-  if (!stored) return [];
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed)) throw new Error("L’historique des connexions est invalide.");
-  return parsed as ConnectionRecord[];
+export function toMs(value: string | null): number | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
 }
 
-function writeConnections(records: ConnectionRecord[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-  } catch {
-    throw new Error("Impossible d’enregistrer l’historique des connexions sur cet appareil.");
-  }
+/** Statut à l'instant `now` : une connexion « active » passe à « expired » à son expiration. */
+export function getStatus(connection: AccountConnection, now = Date.now()): ConnectionStatus {
+  if (connection.statut !== "active") return connection.statut;
+  const expiresAt = toMs(connection.expire_le);
+  return expiresAt === null || expiresAt <= now ? "expired" : "active";
 }
 
-export function recordConnection(
-  record: Omit<ConnectionRecord, "id">,
-): ConnectionRecord {
-  const next = { ...record, id: crypto.randomUUID() };
-  const records = readConnections();
-  records.unshift(next);
-  writeConnections(records.slice(0, 100));
-  return next;
-}
-
-export function listConnections(userId: string): { records: ConnectionRecord[]; isExample: boolean } {
-  return { records: readConnections().filter((record) => record.userId === userId), isExample: false };
-}
-
-export function getStatus(record: ConnectionRecord, now = Date.now()): ConnectionStatus {
-  if (record.refused) return "refused";
-  if (record.endedAt !== undefined) return "ended";
-  return record.expiresAt <= now ? "expired" : "active";
-}
-
-export function endConnection(id: string): void {
-  const records = readConnections();
-  const index = records.findIndex((record) => record.id === id);
-  if (index >= 0 && !records[index].endedAt && !records[index].refused) {
-    records[index] = { ...records[index], endedAt: Date.now() };
-    writeConnections(records);
-  }
-}
-
-export function endAllConnections(userId: string): void {
-  const now = Date.now();
-  writeConnections(readConnections().map((record) =>
-    record.userId === userId && !record.endedAt && !record.refused
-      ? { ...record, endedAt: now }
-      : record,
-  ));
+export function isPartner(connection: AccountConnection): boolean {
+  return connection.site !== null && connection.site !== FACEIN_SITE;
 }

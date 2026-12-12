@@ -6,7 +6,7 @@ et l'uniformité des réponses exposées au frontend.
 
 from datetime import datetime
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 # Ordre du corps fini BN254 (snarkjs / alt_bn128)
@@ -188,6 +188,31 @@ class RegisterResponse(BaseModel):
 class DeleteAccountResponse(BaseModel):
     success: bool = Field(True, description="Statut de l'opération")
     message: str = Field(..., description="Message informatif pour le client")
+
+
+class AccountResponse(BaseModel):
+    """Compte du titulaire du jeton, affiché dans son espace."""
+
+    user_id: str = Field(..., description="Identifiant (pseudo) du compte")
+    email: Optional[str] = Field(None, description="Adresse e-mail déclarée à l'inscription (non confirmée)")
+
+
+class ConnexionInfo(BaseModel):
+    """Une connexion du titulaire du jeton (l'identifiant du jeton n'est jamais exposé)."""
+
+    id: int = Field(..., description="Identifiant de la connexion")
+    site: Optional[str] = Field(None, description="Identifiant du site, « facein » pour l'espace FaceIN")
+    nom: str = Field(..., description="Nom affiché du site")
+    origine: Optional[str] = Field(None, description="Origine principale du site partenaire")
+    date: datetime = Field(..., description="Date de la tentative")
+    expire_le: Optional[datetime] = Field(None, description="Expiration du jeton émis")
+    fin_le: Optional[datetime] = Field(None, description="Fin anticipée (jeton révoqué)")
+    statut: Literal["active", "ended", "expired", "refused"]
+    courante: bool = Field(False, description="Connexion du jeton présenté")
+
+
+class ConnexionListResponse(BaseModel):
+    connexions: List[ConnexionInfo]
 
 
 # =====================================================================

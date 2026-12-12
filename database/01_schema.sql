@@ -77,13 +77,20 @@ CREATE TABLE IF NOT EXISTS evenements_authentification (
     resultat        VARCHAR(10) NOT NULL CHECK (resultat IN ('accepte', 'refuse')),
     motif           TEXT NOT NULL DEFAULT '',
     noeud           VARCHAR(50) NOT NULL DEFAULT 'gateway',
-    votes           JSONB NOT NULL DEFAULT '{}'::jsonb
+    votes           JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- Site demandeur (identifiant du partenaire, ou « facein ») et jeton émis
+    service         VARCHAR(63),
+    jeton_jti       VARCHAR(64),
+    jeton_expire_le TIMESTAMPTZ,
+    jeton_fin_le    TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS idx_evenements_auth_horodatage
     ON evenements_authentification(horodatage DESC);
 CREATE INDEX IF NOT EXISTS idx_evenements_auth_utilisateur
     ON evenements_authentification(utilisateur_id);
+CREATE INDEX IF NOT EXISTS idx_evenements_auth_jeton
+    ON evenements_authentification(jeton_jti) WHERE jeton_jti IS NOT NULL;
 
 -- ------------------------------------------------------------
 -- BLOC D : Réseau Distribué et Résilience
@@ -291,4 +298,9 @@ ON CONFLICT (version) DO NOTHING;
 -- Messages du formulaire de contact du site.
 INSERT INTO schema_migrations (version, description)
 VALUES ('012_messages_contact', 'Messages du formulaire de contact, lus dans le backoffice')
+ON CONFLICT (version) DO NOTHING;
+
+-- Site demandeur, jeton émis et fin de chaque connexion.
+INSERT INTO schema_migrations (version, description)
+VALUES ('013_connexions_par_site', 'Site demandeur, jeton émis et fin de chaque connexion')
 ON CONFLICT (version) DO NOTHING;

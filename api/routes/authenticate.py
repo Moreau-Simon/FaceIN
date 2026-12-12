@@ -36,14 +36,14 @@ import hashlib
 import json
 import logging
 from functools import wraps
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
     from models import AuthenticateRequest, AuthenticateResponse
     from services.grpc_bridge import verify_on_nodes
     from services.inscription import passkey_obligatoire
-    from services.jwt_manager import generate_token
+    from services.jwt_manager import JWT_DEFAULT_AUDIENCE, generate_token, verify_token
     from services.rate_limiter import enforce_rate_limit
     from services.liveness import verifier_rapport
     from services.partenaires import PartenaireInconnu, est_partenaire, resoudre_service
@@ -66,7 +66,7 @@ except ImportError:
     from api.models import AuthenticateRequest, AuthenticateResponse
     from api.services.grpc_bridge import verify_on_nodes
     from api.services.inscription import passkey_obligatoire
-    from api.services.jwt_manager import generate_token
+    from api.services.jwt_manager import JWT_DEFAULT_AUDIENCE, generate_token, verify_token
     from api.services.rate_limiter import enforce_rate_limit
     from api.services.liveness import verifier_rapport
     from api.services.partenaires import PartenaireInconnu, est_partenaire, resoudre_service
@@ -108,6 +108,37 @@ def _refus(raison: str, message: str) -> AuthenticateResponse:
     )
 
 
+# Site enregistré pour une connexion à l'espace FaceIN lui-même.
+SITE_FACEIN = "facein"
+
+
+def _site_demande(service_cible: Optional[str]) -> Optional[str]:
+    """Site de la tentative : identifiant du partenaire, SITE_FACEIN, ou None si inconnu."""
+    try:
+        service = resoudre_service(service_cible)
+    except Exception:
+        # Site invalide, inconnu, ou base indisponible : le journal ne doit
+        # jamais bloquer l'authentification, qui fait son propre contrôle.
+        return None
+    return service if est_partenaire(service) else SITE_FACEIN
+
+
+def _jeton_emis(token: Optional[str], site: Optional[str]) -> Tuple[Optional[str], Optional[float]]:
+    """Identifiant (jti) et expiration du jeton qui vient d'être signé, sinon (None, None)."""
+    if not token:
+        return None, None
+    audience = site if site and site != SITE_FACEIN else JWT_DEFAULT_AUDIENCE
+    try:
+        contenu = verify_token(token, audience=audience, verify_revocation=False)
+        if not isinstance(contenu, dict) or not contenu.get("jti"):
+            return None, None
+        return str(contenu["jti"]), float(contenu["exp"])
+    except Exception:
+        # Le journal ne doit jamais faire échouer une connexion déjà acceptée.
+        logger.warning("Jeton émis illisible : connexion journalisée sans jeton.")
+        return None, None
+
+
 def _auditer_authentification(
     handler: Callable[..., AuthenticateResponse],
 ) -> Callable[..., AuthenticateResponse]:
@@ -121,6 +152,7 @@ def _auditer_authentification(
         if request is not None:
             request.state.backoffice_node = "gateway"
             request.state.backoffice_node_votes = {}
+        site = _site_demande(payload.service_cible)
 
         try:
             response = handler(payload, request)
@@ -130,14 +162,19 @@ def _auditer_authentification(
                 result="refuse",
                 reason=str(exc.detail),
                 request=request,
+                service=site,
             )
             raise
 
+        jti, expire_le = _jeton_emis(response.token if response.authenticated else None, site)
         _record_authentication_event(
             user_id=payload.user_id.strip(),
             result="accepte" if response.authenticated else "refuse",
             reason=response.raison_refus or response.reason or "",
             request=request,
+            service=site,
+            jti=jti,
+            expires_at=expire_le,
         )
         return response
 
@@ -149,6 +186,9 @@ def _record_authentication_event(
     result: str,
     reason: str,
     request: Optional[Request],
+    service: Optional[str] = None,
+    jti: Optional[str] = None,
+    expires_at: Optional[float] = None,
 ) -> None:
     node = getattr(request.state, "backoffice_node", "gateway") if request else "gateway"
     node_votes = (
@@ -163,6 +203,9 @@ def _record_authentication_event(
             reason=reason,
             node=node,
             node_votes=node_votes,
+            service=service,
+            jti=jti,
+            expires_at=expires_at,
         )
     except Exception:
         # Journal opérationnel du backoffice : son indisponibilité ne doit pas
