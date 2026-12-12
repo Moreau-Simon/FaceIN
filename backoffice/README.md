@@ -16,7 +16,11 @@ démarrer. Avec Docker Compose, placer cette variable dans le fichier `.env` à
 la racine du dépôt (générer un jeton avec `openssl rand -hex 32`). Laisser la
 variable vide désactive les routes d'administration. Saisir le jeton dans le
 formulaire du backoffice ; il reste uniquement en mémoire dans l'onglet du
-navigateur.
+navigateur. Une fois connecté, le formulaire laisse place à « Session
+administrateur ouverte » et au bouton « Se déconnecter », qui efface le jeton,
+la recherche et toutes les données affichées, et ferme les fenêtres ouvertes.
+Le jeton est fixe côté API : il n'y a pas de session serveur à fermer, et le
+changer impose de modifier `BACKOFFICE_ADMIN_TOKEN`.
 
 Les routes acceptent le jeton avec `Authorization: Bearer <jeton>`. Utiliser
 HTTPS hors d'un environnement local.
@@ -28,6 +32,122 @@ HTTPS hors d'un environnement local.
 | `GET /api/admin/overview` | Agrégats, utilisateurs, journal récent, disponibilité des nœuds et compteurs de nonces |
 | `POST /api/admin/engagements/{user_id}/revoke` | Révocation propagée aux nœuds ; exige le quorum avant la mise à jour du stockage |
 | `POST /api/admin/nonces/purge` | Suppression des métadonnées de nonces expirées |
+| `GET /api/admin/partners` | Liste des sites partenaires, actifs ou non |
+| `POST /api/admin/partners` | Ajout, modification ou réactivation d'un site partenaire |
+| `DELETE /api/admin/partners/{identifiant}` | Désactivation, ou suppression avec `hard=true` |
+
+## Vue d'ensemble
+
+Toutes les statistiques sont calculées par la page à partir de
+`GET /api/admin/overview` et `GET /api/admin/contact` : aucune route n'est
+ajoutée. La page demande les 5 000 tentatives les plus récentes
+(`audit_limit=5000`, le maximum accepté par l'API). Les compteurs par jour
+des 7 derniers jours (`weeklyStats`) et le taux de réussite sur 7 jours sont
+exacts ; les autres chiffres sont calculés sur ces 5 000 tentatives. Si elles
+ne couvrent pas la période choisie, une note l'indique sous le graphique et
+les colonnes incomplètes sont hachurées.
+
+Chaque carte a son propre choix de période : 24 h, 7 jours, 30 jours ou
+3 mois pour l'activité (graphique et bande de chiffres), 24 h, 7 jours ou
+30 jours pour les motifs de refus et pour les comptes les plus refusés. Les
+indicateurs du haut gardent leur période fixe (7 jours et 24 heures). Changer de période ne rappelle pas l'API. L'API supprime les
+tentatives de plus de 90 jours (`FACEIN_RETENTION_EVENEMENTS_JOURS`) : la vue
+sur 3 mois ne peut pas remonter au-delà.
+
+| Élément | Contenu | Pourquoi c'est utile |
+|---|---|---|
+| État du service | Pastille « Action requise », « À surveiller » ou « Tout va bien », puis les alertes : quorum indisponible ou nœud hors ligne, aucune réussite sur 24 h ou au moins 50 % de refus (dès 5 tentatives), comptes refusés au moins 3 fois en une heure, messages non lus. Chaque alerte mène à l'onglet concerné. | Montre en 2 secondes ce qui demande une action. Les nonces expirés n'y figurent pas : l'API les purge automatiquement. |
+| Comptes actifs | Nombre d'engagements actifs, part du total, nombre de révoqués. | Situe la base d'utilisateurs réellement utilisable. |
+| Réussite des authentifications | Taux sur 7 jours (vert dès 80 %, orange dès 50 %, rouge en dessous), jauge, acceptées et refusées. | Tendance de la semaine, comptée exactement par le serveur. |
+| Tentatives sur 24 heures | Nombre, taux de réussite, utilisateurs distincts, dernière réussite. | Révèle une panne actuelle que la vue sur 7 jours lisse. |
+| Nœuds en ligne | Nœuds joignables sur 3, quorum (2 votes), latence moyenne. | Dit si les authentifications peuvent aboutir. |
+| Activité | Barres empilées acceptées / refusées sur la période choisie : une par heure (24 h), par jour UTC (7 et 30 jours) ou par semaine (3 mois). Axe gradué, détail au survol ou au clavier (flèches), tableau « Voir le détail chiffré ». Dessous : utilisateurs authentifiés, part des comptes actifs utilisés, nouveaux engagements. | Situe un pic de refus dans le temps ; les utilisateurs authentifiés et la part des comptes utilisés mesurent l'usage réel. |
+| Motifs de refus | Refus de la période choisie classés par motif, avec nombre et pourcentage. | Distingue un problème d'utilisation, une panne ou une attaque. |
+| Comptes les plus refusés | Les 5 comptes les plus refusés sur la période, avec leur dernier motif et son ancienneté. | Désigne un utilisateur bloqué à aider, ou un compte visé par une usurpation. |
+| Dernières tentatives | Quand, utilisateur, résultat, motif (catégorie et texte brut de l'API), nœud. | Contrôle rapide des derniers événements avant d'ouvrir le journal complet. |
+
+Les refus sont classés d'après leur texte (`detail`) par la liste ordonnée
+`MOTIFS_REFUS` de `admin.js` : la première expression qui correspond
+l'emporte, sinon « Autre motif ». Un motif qui apparaît souvent en « Autre
+motif » signale un texte de l'API à ajouter à cette liste.
+
+L'API écrit « Engagement introuvable » aussi bien pour un compte révoqué que
+pour un nom jamais inscrit. La page précise donc ce motif d'après le statut
+actuel du compte : « Compte révoqué », « Compte inconnu » (absent de la base)
+ou « Aucun engagement actif ». Un compte réactivé depuis le refus garde le
+libellé « Compte inconnu ou révoqué ». Dans le classement et dans l'alerte des
+refus répétés, un compte révoqué est signalé comme tel : un utilisateur révoqué
+qui insiste est à prévenir, pas forcément une usurpation.
+
+Le journal ne contient que les tentatives envoyées à l'API. Un échec détecté
+dans le navigateur (aucun visage détecté, défis de vie non réussis) n'envoie
+rien : il n'apparaît ni dans les refus ni dans les taux. Seule trace indirecte,
+le nonce demandé au début de la tentative n'est jamais consommé et finit parmi
+les nonces expirés (onglet Nœuds & Maintenance).
+
+L'onglet Utilisateurs affiche la dernière connexion réussie de chaque compte
+(parmi les 5 000 tentatives récentes) : elle repère les comptes inutilisés, ou
+confirme qu'un utilisateur aidé arrive à se connecter. La répartition des votes
+par nœud et le résumé des nonces sont dans l'onglet Nœuds & Maintenance.
+
+## Journal d'audit
+
+L'onglet Journal se filtre par période (dernière heure, 24 heures, 7 jours,
+30 jours, 3 mois), résultat, motif de refus et nœud, en plus de la recherche
+en haut de page. Les périodes ont les mêmes bornes que le graphique de la vue
+d'ensemble : les nombres concordent. Les lignes s'affichent par 200, avec
+« Afficher plus » pour la suite.
+
+Le journal s'ouvre déjà filtré depuis la vue d'ensemble :
+
+- alertes de refus sur 24 heures : refus des dernières 24 heures ;
+- alerte des refus répétés : historique du compte s'il est seul, sinon refus
+  de la dernière heure ;
+- motif de la carte « Motifs de refus » : refus de ce motif sur la période
+  choisie dans la carte ;
+- « Voir tout le journal » : filtres réinitialisés.
+
+## Sites partenaires
+
+L'onglet « Sites partenaires » gère les sites autorisés à proposer « Se
+connecter avec FaceIN ». Les changements s'appliquent immédiatement, sans
+redéploiement.
+
+- Nom affiché : montré dans la pop-up (« NovaPay vous demande de vous
+  identifier avec FaceIN »).
+- Identifiant : paramètre `?service=` de la pop-up et audience des jetons.
+  La page en propose un à partir du nom ; il ne peut plus être modifié ensuite.
+- Origines autorisées : seules origines qui reçoivent le jeton. La page les
+  vérifie comme l'API (pas de chemin, de requête ni d'identifiants) et les
+  écrit comme le navigateur les compare (`https://site.example:443` devient
+  `https://site.example`). Au moins une origine est exigée : sans elle, la
+  pop-up ne transmet le jeton à personne. Une origine en `http` hors de la
+  machine locale est signalée.
+- « Désactiver » coupe le site (pop-up et vérification des jetons, y compris
+  ceux déjà émis) en gardant ses réglages ; « Réactiver » le rétablit.
+  « Supprimer » l'efface du registre. Ces deux actions demandent une
+  confirmation.
+
+L'API remplace un site existant quand on enregistre le même identifiant :
+la page refuse donc un ajout dont l'identifiant est déjà utilisé.
+
+## Historique d'un utilisateur
+
+Un clic sur le nom d'un utilisateur (onglet Utilisateurs, journal d'audit,
+dernières tentatives, comptes les plus refusés) ou sur son bouton
+« Historique » ouvre la fenêtre « Historique des connexions » :
+
+- statut du compte et date de son engagement, ou « Compte inconnu » pour un
+  nom absent de la base ;
+- nombre de tentatives, taux de réussite, dernière réussite, dernier refus ;
+- ses motifs de refus, classés comme dans la vue d'ensemble ;
+- toutes ses tentatives, groupées par jour (heure locale), avec résultat,
+  motif, texte brut de l'API et nœud, filtrables (toutes, acceptées, refusées).
+
+L'historique est filtré dans les 5 000 tentatives les plus récentes du site,
+sans appel supplémentaire à l'API : si le journal est plein, une note indique
+jusqu'où il remonte. Les tentatives d'un compte supprimé (« Compte supprimé »)
+ne sont pas cliquables, car l'API leur donne à toutes le même libellé.
 
 ## Données affichées
 
@@ -35,7 +155,7 @@ HTTPS hors d'un environnement local.
   dernier engagement.
 - Journal et statistiques : résultats des appels d'authentification traités
   par l'API, avec votes gRPC lorsqu'ils sont disponibles. L'aperçu renvoie au
-  plus 5 000 utilisateurs et les 1 000 tentatives les plus récentes.
+  plus 5 000 utilisateurs et les 5 000 tentatives les plus récentes.
 - Nœuds : disponibilité et latence de connexion mesurées à l'actualisation ;
   le compteur correspond aux votes observés dans les événements enregistrés.
 - Nonces : seuls des condensats SHA-256 sont conservés par l'API à des fins de

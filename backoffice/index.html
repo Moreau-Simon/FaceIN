@@ -31,6 +31,9 @@
           <button type="button" class="nav-tab" data-tab="users">
             Utilisateurs &amp; Engagements
           </button>
+          <button type="button" class="nav-tab" data-tab="partners">
+            Sites partenaires
+          </button>
           <button type="button" class="nav-tab" data-tab="audit">
             Journal d’audit ZKP
           </button>
@@ -54,7 +57,6 @@
     <section class="admin-hero">
       <div class="container admin-hero__inner">
         <div>
-          <p class="lead-label">Console d’administration</p>
           <h1 id="page-title" class="page-title">Vue d’ensemble</h1>
           <p class="admin-hero__lead">
             Engagements, authentifications ZKP et nœuds de vérification, en données réelles.
@@ -75,6 +77,13 @@
             <button type="submit" class="button button-primary button-small">Se connecter</button>
           </div>
         </form>
+
+        <!-- Remplace le formulaire tant qu'un jeton est en mémoire -->
+        <div id="session-open" class="session-card session-open" hidden>
+          <span class="session-card__label">Session administrateur ouverte</span>
+          <p id="session-open-text" class="session-open__text">Jeton gardé en mémoire de cet onglet uniquement.</p>
+          <button type="button" id="logout-btn" class="button button-secondary button-small">Se déconnecter</button>
+        </div>
       </div>
     </section>
 
@@ -95,80 +104,141 @@
 
       <!-- ONGLET 1 : VUE D'ENSEMBLE & STATISTIQUES -->
       <section id="tab-overview" class="tab-panel is-active" aria-labelledby="page-title">
-        <!-- Ligne 1 : 4 KPIs principaux -->
+        <!-- Ligne 1 : ce qui demande une action -->
+        <article class="card">
+          <div class="card__header">
+            <div>
+              <h2>État du service</h2>
+            </div>
+            <span id="health-status" class="mini-pill">En attente</span>
+          </div>
+          <ul id="health-list" class="health-list"></ul>
+        </article>
+
+        <!-- Ligne 2 : 4 indicateurs principaux -->
         <div class="kpi-grid">
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Engagements actifs</span>
-              <span id="kpi-active-ratio" class="mini-pill mini-pill--primary">0 %</span>
+              <span class="kpi-card__label">Comptes actifs</span>
+              <span id="kpi-active-ratio" class="mini-pill mini-pill--primary">- du total</span>
             </div>
             <strong id="kpi-active-users" class="kpi-card__value kpi-card__value--primary">0</strong>
-            <span id="kpi-revoked-hint" class="kpi-card__hint">0 engagement révoqué</span>
+            <span id="kpi-revoked-hint" class="kpi-card__hint">0 révoqué sur 0 compte</span>
           </article>
 
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Taux de réussite d’authentification</span>
-              <span class="mini-pill mini-pill--success">7 jours</span>
+              <span class="kpi-card__label">Réussite des authentifications</span>
+              <span class="mini-pill">7 jours</span>
             </div>
-            <strong id="kpi-success-rate" class="kpi-card__value kpi-card__value--success">0 %</strong>
-            <div class="meter-track" aria-hidden="true">
+            <strong id="kpi-success-rate" class="kpi-card__value">-</strong>
+            <div id="kpi-success-track" class="meter-track" aria-hidden="true">
               <i id="kpi-success-bar" style="width: 0%"></i>
             </div>
-            <span id="kpi-auth-summary" class="kpi-card__hint">0 tentative enregistrée</span>
+            <span id="kpi-auth-summary" class="kpi-card__hint">Aucune tentative sur 7 jours</span>
           </article>
 
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Latence moyenne de connexion gRPC</span>
-              <span id="kpi-nodes-badge" class="mini-pill mini-pill--warning">0 / 0 nœuds</span>
+              <span class="kpi-card__label">Tentatives sur 24 heures</span>
+              <span id="kpi-24h-rate" class="mini-pill">Aucune tentative</span>
             </div>
-            <strong id="kpi-avg-latency" class="kpi-card__value">0 ms</strong>
-            <span class="kpi-card__hint">Sonde de connexion mesurée à l’actualisation</span>
+            <strong id="kpi-24h-total" class="kpi-card__value">0</strong>
+            <span id="kpi-24h-hint" class="kpi-card__hint">0 utilisateur distinct</span>
           </article>
 
           <article class="card kpi-card">
             <div class="kpi-card__top">
-              <span class="kpi-card__label">Nonces anti-rejeu</span>
-              <button type="button" class="text-link-xs" data-tab-link="nodes">Gérer &rarr;</button>
+              <span class="kpi-card__label">Nœuds en ligne</span>
+              <span id="kpi-quorum-pill" class="mini-pill">Quorum inconnu</span>
             </div>
-            <strong id="kpi-nonces-expired" class="kpi-card__value">0</strong>
-            <span id="kpi-nonces-detail" class="kpi-card__hint">0 expiré · 0 actif en session</span>
+            <strong id="kpi-nodes-online" class="kpi-card__value">0/0</strong>
+            <span id="kpi-avg-latency" class="kpi-card__hint">Latence moyenne -</span>
           </article>
         </div>
 
-        <!-- Ligne 2 : Graphique 7 jours + Analyse sécurité / Nœuds -->
+        <!-- Ligne 3 : activité et analyse des refus, chaque carte avec sa période -->
         <div class="analytics-grid">
-          <!-- Histogramme 7 jours -->
           <article class="card">
             <div class="card__header">
               <div>
-                <h2>Activité d’authentification (7 jours)</h2>
-                <p class="card__subtitle">Tentatives d’authentification enregistrées par l’API.</p>
+                <h2 id="activity-title">Activité sur 7 jours</h2>
+                <p class="card__subtitle">
+                  <strong id="weekly-total" class="card__subtitle-value">0 tentative</strong><span id="activity-rate"></span>
+                </p>
               </div>
-              <div class="chart-summary">
-                <strong id="weekly-total">0</strong>
-                <span class="mini-pill mini-pill--success">Sur 7 jours</span>
+              <div class="segmented" role="group" aria-label="Période du graphique" data-periode-cible="graphique">
+                <button type="button" data-periode="24h" aria-pressed="false">24 h</button>
+                <button type="button" data-periode="7j" aria-pressed="true">7 jours</button>
+                <button type="button" data-periode="30j" aria-pressed="false">30 jours</button>
+                <button type="button" data-periode="3m" aria-pressed="false">3 mois</button>
               </div>
             </div>
 
             <div class="chart-legend">
-              <span><i class="dot dot--primary"></i> Authentifications acceptées</span>
-              <span><i class="dot dot--danger"></i> Authentifications refusées</span>
+              <span><i class="dot dot--primary"></i> Acceptées</span>
+              <span><i class="dot dot--danger"></i> Refusées</span>
             </div>
 
-            <div id="weekly-bar-chart" class="weekly-chart" role="img" aria-label="Histogramme des authentifications sur 7 jours"></div>
+            <!-- Axe vertical, quadrillage, une colonne par heure, jour ou semaine -->
+            <div id="activity-chart" class="activity-chart">
+              <div id="activity-axis" class="activity-chart__axis" aria-hidden="true"></div>
+              <div class="activity-chart__plot">
+                <div id="activity-grid" class="activity-chart__grid" aria-hidden="true"></div>
+                <div id="weekly-bar-chart" class="activity-chart__cols" role="list" aria-label="Authentifications sur 7 jours"></div>
+                <p id="activity-empty" class="activity-chart__empty" hidden></p>
+              </div>
+              <div id="activity-labels" class="activity-chart__labels" aria-hidden="true"></div>
+              <div id="activity-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+            </div>
+
+            <details class="chart-table">
+              <summary>Voir le détail chiffré</summary>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Période</th>
+                      <th>Acceptées</th>
+                      <th>Refusées</th>
+                      <th>Réussite</th>
+                    </tr>
+                  </thead>
+                  <tbody id="activity-table-body"></tbody>
+                </table>
+              </div>
+            </details>
+
+            <dl class="stat-strip">
+              <div class="stat-strip__item">
+                <dt>Utilisateurs authentifiés</dt>
+                <dd id="stat-authenticated">0</dd>
+              </div>
+              <div class="stat-strip__item">
+                <dt>Comptes actifs utilisés</dt>
+                <dd id="stat-active-used">-</dd>
+              </div>
+              <div class="stat-strip__item">
+                <dt>Nouveaux engagements</dt>
+                <dd id="stat-new-commitments">0</dd>
+              </div>
+            </dl>
+
+            <p id="weekly-coverage-note" class="card__note" hidden></p>
           </article>
 
-          <!-- Motifs de refus & Charge des nœuds -->
           <div class="analytics-stack">
             <article class="card">
               <div class="card__header">
                 <div>
-                  <h2>Motifs de refus &amp; sécurité</h2>
-                  <p class="card__subtitle">Motifs consignés pour les tentatives refusées.</p>
+                  <h2>Motifs de refus</h2>
+                  <p id="refusal-subtitle" class="card__subtitle">0 refus des 7 derniers jours, classés par motif.</p>
                 </div>
-                <span id="refusal-total-badge" class="count-pill">0 rejet</span>
+                <div class="segmented segmented--compact" role="group" aria-label="Période des motifs de refus" data-periode-cible="motifs">
+                  <button type="button" data-periode="24h" aria-pressed="false">24 h</button>
+                  <button type="button" data-periode="7j" aria-pressed="true">7 jours</button>
+                  <button type="button" data-periode="30j" aria-pressed="false">30 jours</button>
+                </div>
               </div>
               <div id="refusal-breakdown-list" class="breakdown-list"></div>
             </article>
@@ -176,24 +246,28 @@
             <article class="card">
               <div class="card__header">
                 <div>
-                  <h2>Répartition de charge gRPC</h2>
-                  <p class="card__subtitle">Votes recueillis par nœud au fil des authentifications.</p>
+                  <h2>Comptes les plus refusés</h2>
+                  <p id="top-refused-subtitle" class="card__subtitle">Sur 7 jours : utilisateur à aider ou compte visé.</p>
                 </div>
-                <span id="nodes-quorum-status" class="mini-pill mini-pill--warning">Quorum indisponible</span>
+                <div class="segmented segmented--compact" role="group" aria-label="Période des comptes les plus refusés" data-periode-cible="comptes">
+                  <button type="button" data-periode="24h" aria-pressed="false">24 h</button>
+                  <button type="button" data-periode="7j" aria-pressed="true">7 jours</button>
+                  <button type="button" data-periode="30j" aria-pressed="false">30 jours</button>
+                </div>
               </div>
-              <div id="nodes-load-list" class="nodes-load-list"></div>
+              <ol id="top-refused-list" class="rank-list"></ol>
             </article>
           </div>
         </div>
 
-        <!-- Ligne 3 : Dernières vérifications -->
+        <!-- Ligne 4 : dernières tentatives -->
         <article class="card">
           <div class="card__header">
             <div>
-              <h2>Dernières tentatives d’authentification</h2>
-              <p class="card__subtitle">Résultats enregistrés par l’API et votes des nœuds disponibles.</p>
+              <h2>Dernières tentatives</h2>
+              <p class="card__subtitle">Résultats enregistrés par l’API et nœud qui a coordonné le vote.</p>
             </div>
-            <button type="button" class="text-link" data-tab-link="audit">
+            <button type="button" class="text-link" data-journal-filtres="{}">
               Voir tout le journal &rarr;
             </button>
           </div>
@@ -202,11 +276,11 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Horodatage</th>
+                  <th>Quand</th>
                   <th>Utilisateur</th>
-                  <th>Nœud validateur</th>
                   <th>Résultat</th>
-                  <th>Détail</th>
+                  <th>Motif</th>
+                  <th>Nœud</th>
                 </tr>
               </thead>
               <tbody id="overview-audit-body"></tbody>
@@ -221,9 +295,6 @@
           <div class="card__header">
             <div>
               <h2>Engagements cryptographiques enregistrés</h2>
-              <p class="card__subtitle">
-                Aucune donnée biométrique brute n’est stockée : seuls les engagements Poseidon sont administrés.
-              </p>
             </div>
 
             <div class="filter-group">
@@ -243,14 +314,49 @@
                 <tr>
                   <th>Identifiant utilisateur</th>
                   <th>Engagement (Poseidon)</th>
-                  <th>Date de création</th>
+                  <th>Engagement créé</th>
+                  <th>Dernière connexion réussie</th>
                   <th>Statut</th>
-                  <th class="col-actions">Action</th>
+                  <th class="col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody id="users-table-body"></tbody>
             </table>
           </div>
+        </article>
+      </section>
+
+      <!-- ONGLET : SITES PARTENAIRES -->
+      <section id="tab-partners" class="tab-panel" aria-label="Sites partenaires">
+        <article class="card">
+          <div class="card__header">
+            <div>
+              <h2>Sites partenaires</h2>
+            </div>
+            <div class="card__header-actions">
+              <span id="partners-count-label" class="count-pill">0 site</span>
+              <button type="button" id="partner-add-btn" class="button button-primary button-small">
+                Ajouter un site
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Site</th>
+                  <th>Origines autorisées</th>
+                  <th>Ajouté le</th>
+                  <th>Statut</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="partners-table-body"></tbody>
+            </table>
+          </div>
+
+          <p id="partners-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
         </article>
       </section>
 
@@ -260,29 +366,79 @@
           <div class="card__header">
             <div>
               <h2>Journal d’audit des authentifications ZKP</h2>
-              <p class="card__subtitle">Traçabilité des validations et motifs de refus.</p>
             </div>
           </div>
+
+          <div class="journal-filters" role="group" aria-label="Filtres du journal">
+            <label class="journal-filter">
+              <span>Période</span>
+              <select id="journal-period" class="field-select" data-journal-filter="periode">
+                <option value="all">Tout le journal</option>
+                <option value="1h">Dernière heure</option>
+                <option value="24h">24 heures</option>
+                <option value="7j">7 jours</option>
+                <option value="30j">30 jours</option>
+                <option value="3m">3 mois</option>
+              </select>
+            </label>
+            <label class="journal-filter">
+              <span>Résultat</span>
+              <select id="journal-result" class="field-select" data-journal-filter="resultat">
+                <option value="all">Acceptées et refusées</option>
+                <option value="accepte">Acceptées</option>
+                <option value="refuse">Refusées</option>
+              </select>
+            </label>
+            <label class="journal-filter">
+              <span>Motif de refus</span>
+              <select id="journal-motif" class="field-select" data-journal-filter="motif"></select>
+            </label>
+            <label class="journal-filter">
+              <span>Nœud</span>
+              <select id="journal-node" class="field-select" data-journal-filter="noeud"></select>
+            </label>
+            <button type="button" id="journal-reset" class="text-link-xs journal-reset" hidden>
+              Réinitialiser les filtres
+            </button>
+          </div>
+          <p id="journal-count" class="journal-count" role="status" aria-live="polite"></p>
 
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Horodatage</th>
+                  <th>Quand</th>
                   <th>Utilisateur</th>
-                  <th>Nœud validateur</th>
                   <th>Résultat</th>
-                  <th>Motif / Détail</th>
+                  <th>Motif</th>
+                  <th>Nœud</th>
                 </tr>
               </thead>
               <tbody id="audit-table-body"></tbody>
             </table>
+          </div>
+
+          <div class="journal-more">
+            <button type="button" id="journal-more-btn" class="button button-secondary button-small" hidden>
+              Afficher plus
+            </button>
           </div>
         </article>
       </section>
 
       <!-- ONGLET 4 : NŒUDS & MAINTENANCE -->
       <section id="tab-nodes" class="tab-panel" aria-label="Nœuds et maintenance">
+        <article class="card">
+          <div class="card__header">
+            <div>
+              <h2>Répartition des votes</h2>
+              <p class="card__subtitle">Votes recueillis par nœud au fil des authentifications.</p>
+            </div>
+            <span id="nodes-quorum-status" class="mini-pill">Quorum inconnu</span>
+          </div>
+          <div id="nodes-load-list" class="nodes-load-list"></div>
+        </article>
+
         <article class="card">
           <div class="card__header">
             <div>
@@ -309,6 +465,8 @@
               <tbody id="nodes-table-body"></tbody>
             </table>
           </div>
+
+          <p id="nonces-note" class="card__note"></p>
 
           <div id="maintenance-feedback" class="callout callout--info" hidden></div>
         </article>
@@ -347,6 +505,132 @@
       </section>
     </main>
 
+    <!-- Historique d'un utilisateur : toutes ses tentatives présentes dans le journal -->
+    <dialog id="history-dialog" class="history-dialog" aria-labelledby="history-title" aria-describedby="history-account">
+      <div class="history-dialog__body">
+        <header class="history-dialog__header">
+          <div>
+            <p class="history-dialog__eyebrow">Historique des connexions</p>
+            <div class="history-dialog__name">
+              <h2 id="history-title"></h2>
+              <span id="history-status" class="badge"></span>
+            </div>
+            <p id="history-account" class="card__subtitle"></p>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="history-dialog__close" aria-label="Fermer l’historique" autofocus>
+              <span aria-hidden="true">×</span>
+            </button>
+          </form>
+        </header>
+
+        <dl id="history-facts" class="stat-strip stat-strip--4"></dl>
+
+        <p id="history-motifs" class="history-motifs" hidden></p>
+
+        <div id="history-filter" class="segmented" role="group" aria-label="Filtrer les tentatives">
+          <button type="button" data-history-filter="all" aria-pressed="true">Toutes <span>0</span></button>
+          <button type="button" data-history-filter="accepte" aria-pressed="false">Acceptées <span>0</span></button>
+          <button type="button" data-history-filter="refuse" aria-pressed="false">Refusées <span>0</span></button>
+        </div>
+
+        <div class="table-wrap history-dialog__table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Heure</th>
+                <th>Résultat</th>
+                <th>Motif</th>
+                <th>Nœud</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+
+        <p id="history-note" class="card__note"></p>
+      </div>
+    </dialog>
+
+    <!-- Ajout ou modification d'un site partenaire -->
+    <dialog id="partner-dialog" class="history-dialog partner-dialog" aria-labelledby="partner-dialog-title">
+      <form id="partner-form" class="history-dialog__body" novalidate>
+        <header class="history-dialog__header">
+          <div>
+            <p class="history-dialog__eyebrow">Sites partenaires</p>
+            <h2 id="partner-dialog-title">Ajouter un site partenaire</h2>
+          </div>
+          <button type="button" class="history-dialog__close" data-partner-cancel aria-label="Fermer sans enregistrer">
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+
+        <div class="form-field">
+          <label for="partner-name">Nom affiché</label>
+          <input id="partner-name" class="field-input" type="text" maxlength="100" autocomplete="off" required
+            aria-describedby="partner-name-hint" />
+          <p id="partner-name-hint" class="form-field__hint">
+            Montré à l’utilisateur dans la pop-up : « <span id="partner-name-preview">Nom du site</span> vous demande
+            de vous identifier avec FaceIN ».
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="partner-id">Identifiant</label>
+          <input id="partner-id" class="field-input" type="text" maxlength="63" autocomplete="off" spellcheck="false"
+            required aria-describedby="partner-id-hint" />
+          <p id="partner-id-hint" class="form-field__hint">
+            Paramètre <code>?service=</code> de la pop-up et audience des jetons : minuscules, chiffres et tirets
+            (2 à 63 caractères). Il ne peut plus être modifié après l’enregistrement.
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="partner-origins">Origines autorisées, une par ligne</label>
+          <textarea id="partner-origins" class="field-input field-textarea" rows="3" spellcheck="false" required
+            placeholder="https://boutique.example" aria-describedby="partner-origins-hint"></textarea>
+          <p id="partner-origins-hint" class="form-field__hint">
+            Adresse du site sans chemin : schéma, hôte et port éventuel. Seules ces origines reçoivent
+            le jeton de connexion.
+          </p>
+        </div>
+
+        <label class="form-check">
+          <input id="partner-active" type="checkbox" checked />
+          <span>Site actif : il peut utiliser FaceIN dès l’enregistrement.</span>
+        </label>
+
+        <p id="partner-form-warning" class="callout callout--warning" hidden></p>
+        <p id="partner-form-error" class="form-error" role="alert" hidden></p>
+
+        <div class="confirm-dialog__actions">
+          <button type="button" class="button button-secondary button-small" data-partner-cancel>Annuler</button>
+          <button type="submit" id="partner-submit" class="button button-primary button-small">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Confirmation avant de désactiver ou supprimer un site partenaire -->
+    <dialog
+      id="partner-confirm-dialog"
+      class="confirm-dialog"
+      aria-labelledby="partner-confirm-title"
+      aria-describedby="partner-confirm-text"
+    >
+      <form method="dialog" class="confirm-dialog__body">
+        <h2 id="partner-confirm-title"></h2>
+        <p id="partner-confirm-text"></p>
+        <div class="confirm-dialog__actions">
+          <button type="submit" value="annuler" class="button button-secondary button-small" autofocus>
+            Annuler
+          </button>
+          <button type="submit" value="confirmer" id="partner-confirm-btn" class="button button-danger button-small">
+            Confirmer
+          </button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- Confirmation avant révocation : Échap ou « Annuler » ne révoque rien -->
     <dialog
       id="revoke-dialog"
@@ -376,7 +660,6 @@
     <footer class="site-footer-mini">
       <div class="container site-footer-mini__inner">
         <span>FaceIN - Interface d’administration</span>
-        <span>Architecture ZKP · FastAPI · PostgreSQL 16 · gRPC mTLS</span>
       </div>
     </footer>
 
