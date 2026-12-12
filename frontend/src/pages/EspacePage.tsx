@@ -9,7 +9,7 @@ import {
   type AccountConnection,
   type ConnectionStatus,
 } from "../lib/facein/connections";
-import { deleteAccount, endAccountConnection, listAccountConnections } from "../lib/facein/api";
+import { deleteAccount, endAccountConnection, getAccount, listAccountConnections } from "../lib/facein/api";
 import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
 import { deleteRecord, getRecord } from "../lib/facein/storage";
 import { friendlyError } from "../lib/facein/errors";
@@ -79,6 +79,7 @@ export function EspacePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [enrolledAt, setEnrolledAt] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ level: "error" | "warn" | "info"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -104,6 +105,16 @@ export function EspacePage() {
       window.location.replace(pageUrl(pageFiles.connection));
     }
   }, [session, now]);
+
+  // Adresse e-mail du compte : connue du serveur seul, quel que soit l'appareil.
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    getAccount(session.token, controller.signal)
+      .then((account) => setEmail(account.email))
+      .catch(() => setEmail(null));
+    return () => controller.abort();
+  }, [session]);
 
   /** Connexions lues depuis l'API : mêmes données sur tous les appareils. */
   const loadConnections = useCallback(async (signal?: AbortSignal) => {
@@ -246,6 +257,11 @@ export function EspacePage() {
         <div className="container espace-hero__inner">
           <div>
                         <h1>Bonjour, {session.userId}.</h1>
+            {email && (
+              <p className="espace-hero__email">
+                <span>Adresse e-mail</span> <strong>{email}</strong>
+              </p>
+            )}
             <p className="espace-hero__lead">Retrouvez ici les sites partenaires auxquels votre identité FaceIN est connectée.</p>
           </div>
           <div className="session-card">

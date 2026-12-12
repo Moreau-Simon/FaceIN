@@ -190,6 +190,13 @@ class DeleteAccountResponse(BaseModel):
     message: str = Field(..., description="Message informatif pour le client")
 
 
+class AccountResponse(BaseModel):
+    """Compte du titulaire du jeton, affiché dans son espace."""
+
+    user_id: str = Field(..., description="Identifiant (pseudo) du compte")
+    email: Optional[str] = Field(None, description="Adresse e-mail déclarée à l'inscription (non confirmée)")
+
+
 class ConnexionInfo(BaseModel):
     """Une connexion du titulaire du jeton (l'identifiant du jeton n'est jamais exposé)."""
 

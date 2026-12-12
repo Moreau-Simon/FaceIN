@@ -292,6 +292,35 @@ class TestRoutesConnexions(BaseConnexions):
         self.assertEqual(ctx.exception.status_code, 409)
 
 
+class TestCompte(BaseConnexions):
+    def test_compte_renvoie_identifiant_et_email(self):
+        from routes.account import lire_compte
+
+        self.store.create_user_with_engagement("alice", "111", email="Alice@Example.com")
+        jeton = jwt_manager.generate_token("alice")
+
+        compte = lire_compte(requete(jeton))
+
+        self.assertEqual((compte.user_id, compte.email), ("alice", "alice@example.com"))
+
+    def test_compte_sans_jeton_refuse(self):
+        from fastapi import HTTPException
+        from routes.account import lire_compte
+
+        with self.assertRaises(HTTPException) as ctx:
+            lire_compte(requete(None))
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_compte_supprime_404(self):
+        from fastapi import HTTPException
+        from routes.account import lire_compte
+
+        jeton = jwt_manager.generate_token("fantome")
+        with self.assertRaises(HTTPException) as ctx:
+            lire_compte(requete(jeton))
+        self.assertEqual(ctx.exception.status_code, 404)
+
+
 class TestJournalBackoffice(BaseConnexions):
     def test_le_journal_donne_le_nom_du_site(self):
         from routes import admin

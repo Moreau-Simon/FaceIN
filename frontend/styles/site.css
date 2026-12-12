@@ -772,6 +772,8 @@
   .espace-hero { padding-block: 56px 40px; border-bottom: 1px solid var(--line); background: var(--paper); }
   .espace-hero__inner { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px; }
   .espace-hero h1 { margin-bottom: 8px; font-size: clamp(2rem, 3.6vw, 2.8rem); }
+  .espace-hero__email { margin-bottom: 6px; color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
+  .espace-hero__email strong { color: var(--ink); font-weight: 600; }
   .session-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--sh-sm); }
   .session-card div { display: grid; }
   .session-card strong { font-size: .92rem; font-weight: 600; }

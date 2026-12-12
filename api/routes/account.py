@@ -21,6 +21,8 @@ POST /api/session/fin (même en-tête) : déconnexion. Le jeton présenté est
 révoqué côté serveur, il ne peut plus ouvrir de session ni être vérifié par un
 partenaire, même avant son expiration.
 
+GET /api/compte (même en-tête) : identifiant et adresse e-mail du titulaire.
+
 GET /api/compte/connexions (même en-tête) : connexions du titulaire du jeton,
 à l'espace FaceIN et aux sites partenaires, acceptées ou refusées.
 POST /api/compte/connexions/{id}/fin : révoque le jeton d'une connexion en
@@ -35,19 +37,19 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
-    from models import ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
+    from models import AccountResponse, ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
     from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import propagate_revocation_to_nodes
     from services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
     from services.rate_limiter import enforce_rate_limit
-    from services.store import delete_user, get_store, user_exists
+    from services.store import delete_user, get_store, get_user_email, user_exists
 except ImportError:
-    from api.models import ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
+    from api.models import AccountResponse, ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
     from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import propagate_revocation_to_nodes
     from api.services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
     from api.services.rate_limiter import enforce_rate_limit
-    from api.services.store import delete_user, get_store, user_exists
+    from api.services.store import delete_user, get_store, get_user_email, user_exists
 
 logger = logging.getLogger("facein.routes.account")
 
@@ -209,6 +211,19 @@ def _connexion_info(
         statut=_statut(connexion, maintenant),
         courante=bool(connexion["jti"]) and connexion["jti"] == jti_courant,
     )
+
+
+@router.get(
+    "/compte",
+    response_model=AccountResponse,
+    summary="Compte du titulaire du jeton (identifiant et adresse e-mail)",
+)
+def lire_compte(request: Request) -> AccountResponse:
+    enforce_rate_limit(request, endpoint_name="compte_lecture", default_max_requests=60)
+    user_id = str(_session(request)["sub"]).strip()
+    if not user_exists(user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte introuvable.")
+    return AccountResponse(user_id=user_id, email=get_user_email(user_id))
 
 
 @router.get(
