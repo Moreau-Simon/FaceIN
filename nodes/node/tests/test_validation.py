@@ -17,6 +17,7 @@ from consensus.validation import (
     DEFAULT_SEUIL_MAX,
     VerificateurZKP,
     empaqueter_preuve,
+    prechauffer_verificateur,
     valider_avec_mock,
     verifier_preuve,
 )
@@ -255,6 +256,41 @@ class TestVerificateurZKP(unittest.TestCase):
 
     def test_expose_le_store(self):
         self.assertIs(self.verificateur.store, self.store)
+
+
+
+class TestPrechaufferVerificateur(unittest.TestCase):
+    """Le vérificateur persistant est chargé au démarrage du nœud."""
+
+    def setUp(self):
+        fd, self.vk = tempfile.mkstemp(suffix=".json")
+        os.close(fd)
+        self.addCleanup(os.remove, self.vk)
+
+    def test_lance_le_prechauffage_avec_la_cle(self):
+        module = MagicMock()
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), \
+                patch("consensus.validation._module_persistant", return_value=module):
+            fil = prechauffer_verificateur(self.vk)
+        module.prechauffer_en_arriere_plan.assert_called_once_with(self.vk)
+        self.assertIs(fil, module.prechauffer_en_arriere_plan.return_value)
+
+    def test_rien_en_mode_simulation(self):
+        module = MagicMock()
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "true"}), \
+                patch("consensus.validation._module_persistant", return_value=module):
+            self.assertIsNone(prechauffer_verificateur(self.vk))
+        module.prechauffer_en_arriere_plan.assert_not_called()
+
+    def test_rien_sans_cle_ni_module(self):
+        module = MagicMock()
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), \
+                patch("consensus.validation._module_persistant", return_value=module):
+            self.assertIsNone(prechauffer_verificateur("/inexistant/vk.json"))
+        module.prechauffer_en_arriere_plan.assert_not_called()
+        with patch.dict(os.environ, {"MOCK_ZKP_VERIFICATION": "false"}), \
+                patch("consensus.validation._module_persistant", return_value=None):
+            self.assertIsNone(prechauffer_verificateur(self.vk))
 
 
 if __name__ == "__main__":

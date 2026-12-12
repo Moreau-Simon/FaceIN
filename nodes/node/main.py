@@ -25,6 +25,7 @@ from consensus.validation import (
     VoteExecutor,
     decider,
     VerificateurZKP,
+    prechauffer_verificateur,
     verifier_absence_mock_en_production,
 )
 from merkle.sync import synchroniser_tous_les_pairs
@@ -154,6 +155,9 @@ def main():
     nonces = NonceStore()
     store = EngagementsStore()
     verifier = VerificateurZKP(store)
+    # Charge Node, snarkjs et la courbe BN254 avant le premier vote : faits à la
+    # première preuve, ils dépassent le délai de consensus et la connexion échoue.
+    prechauffer_verificateur()
     vote_executor = VoteExecutor(
         max_workers=min(10, max(1, len(config["peers"]))),
         max_pending=10,

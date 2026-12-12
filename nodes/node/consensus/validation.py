@@ -300,6 +300,22 @@ def _verifier_persistant(vk_path, proof, public_signals, delai_s):
         return None
 
 
+def prechauffer_verificateur(verification_key_path: str = CLE_VERIFICATION_PAR_DEFAUT):
+    """
+    Lance au démarrage le préchauffage du vérificateur persistant (thread démon).
+
+    Sans lui, le premier vote après un redémarrage charge Node, snarkjs et la
+    courbe BN254, dépasse le délai de consensus et la connexion échoue.
+    Retourne le thread, ou None si rien n'est à préchauffer.
+    """
+    if mock_zkp_demande() or not os.path.isfile(verification_key_path):
+        return None
+    module = _module_persistant()
+    if module is None:
+        return None
+    return module.prechauffer_en_arriere_plan(verification_key_path)
+
+
 def verifier_preuve(
     preuve_zkp_json: Union[str, dict],
     public_signals: Union[List[str], str],

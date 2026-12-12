@@ -21,3 +21,9 @@ def magasin_engagements_isole(monkeypatch, tmp_path):
     par exemple dans l'image du nœud) et pourrait toucher un vrai volume.
     """
     monkeypatch.setenv("ENGAGEMENTS_STORE_FILE", str(tmp_path / "engagements.json"))
+
+
+@pytest.fixture(autouse=True)
+def prechauffage_desactive_par_defaut(monkeypatch):
+    """Pas de processus Node lancé en arrière-plan par chaque test de main()."""
+    monkeypatch.setattr("main.prechauffer_verificateur", lambda *a, **k: None)
