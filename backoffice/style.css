@@ -1655,6 +1655,17 @@
     outline-offset: 2px;
   }
 
+  /* ---------- Actualisation automatique ---------- */
+  .sync-status {
+    color: var(--muted);
+    font-size: .82rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-status--error { color: var(--red); }
+
+  .sync-status[hidden] { display: none; }
+
   /* ---------- Pied de page ---------- */
   .site-footer-mini {
     border-top: 1px solid var(--line);

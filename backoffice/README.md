@@ -150,6 +150,26 @@ sans appel supplémentaire à l'API : si le journal est plein, une note indique
 jusqu'où il remonte. Les tentatives d'un compte supprimé (« Compte supprimé »)
 ne sont pas cliquables, car l'API leur donne à toutes le même libellé.
 
+## Actualisation
+
+Une fois connecté, le backoffice redemande les données à l'API toutes les
+30 secondes : un compte créé, révoqué ou supprimé, une nouvelle tentative de
+connexion ou un message apparaît sans cliquer sur « Actualiser ». L'onglet
+ouvert, la recherche, les filtres du journal et les périodes choisies sont
+conservés. « Mis à jour il y a … », à côté du bouton, indique l'âge des
+données affichées. Ce rafraîchissement est toujours actif ; le bouton
+« Actualiser » permet de ne pas attendre les 30 secondes.
+
+L'actualisation attend tant qu'elle gênerait : onglet du navigateur en
+arrière-plan (elle reprend dès son retour), fenêtre ouverte (historique,
+formulaire, confirmation), révocation, suppression ou action sur un site
+partenaire en cours, liste déroulante ouverte. Si l'API ne répond pas, les
+dernières données restent affichées avec l'heure de leur mise à jour, et un
+nouvel essai a lieu 30 secondes plus tard ; un jeton refusé déconnecte la
+session. Chaque actualisation fait trois requêtes (aperçu, messages, sites
+partenaires), loin de la limite de 120 requêtes par minute des routes
+d'administration.
+
 ## Données affichées
 
 - Utilisateurs et engagements : données de PostgreSQL, avec statut et date du
