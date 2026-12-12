@@ -212,6 +212,44 @@ class StorageManager {
     }
 
     /**
+     * Efface les comptes locaux portant cet identifiant OU cette adresse e-mail
+     * (modèle et clé locale), en une seule transaction. Appelé seulement quand
+     * l'API a confirmé que ces comptes n'existent plus côté serveur.
+     * @param {{userId?: string, email?: string}} critere
+     * @returns {Promise<Array<{userId: string, credentialId: (string|null)}>>}
+     *   les comptes effacés, pour retirer aussi leur passkey
+     */
+    async supprimerComptesLocaux({ userId = '', email = '' } = {}) {
+        const id = String(userId ?? '').trim();
+        const adresse = String(email ?? '').trim().toLowerCase();
+        if (!id && !adresse) return [];
+        const db = await this.init();
+
+        return new Promise((resolve, reject) => {
+            const effaces = [];
+            const transaction = db.transaction([this.storeName, this.cleStoreName], 'readwrite');
+            const vecteurs = transaction.objectStore(this.storeName);
+            const lecture = vecteurs.getAll();
+            lecture.onsuccess = () => {
+                for (const record of lecture.result) {
+                    const memeId = id && record.userId === id;
+                    const memeEmail = adresse && String(record.email ?? '').trim().toLowerCase() === adresse;
+                    if (!memeId && !memeEmail) continue;
+                    vecteurs.delete(record.userId);
+                    transaction.objectStore(this.cleStoreName).delete(record.userId);
+                    effaces.push({ userId: record.userId, credentialId: record.credentialId || null });
+                }
+            };
+            transaction.oncomplete = () => resolve(effaces);
+            transaction.onabort = transaction.onerror = (event) => {
+                event.preventDefault?.();
+                const erreur = event.target.error || transaction.error;
+                reject(new Error(`Erreur lors de l'effacement des comptes locaux: ${erreur?.message || erreur}`));
+            };
+        });
+    }
+
+    /**
      * Un compte (quel que soit son format) existe-t-il sur cet appareil ?
      * @param {string} userId - Identifiant de l'utilisateur
      * @returns {Promise<boolean>}

@@ -356,9 +356,27 @@ puis cliquez sur **Réessayer la caméra**.
    - Le réseau valide la preuve sans jamais avoir eu accès au visage ni aux vecteurs.
 3. Après une connexion réussie, le bouton **Associer une passkey** permet d'ajouter une
    passkey supplémentaire au compte (le JWT de la session est exigé par l'API).
-4. Le bouton **Supprimer mon compte et mes données** exerce le droit à l'effacement :
-   `DELETE /api/compte` révoque l'engagement sur les nœuds et supprime les données serveur, puis le
-   vecteur facial est effacé de l'IndexedDB.
+4. La suppression du compte se fait depuis **Mon espace** sur le site FaceIN (même origine,
+   même base `FaceInDB`) : `DELETE /api/compte` révoque l'engagement sur les nœuds et supprime
+   les données serveur, puis le modèle facial, la clé locale et le repère de passkey sont
+   effacés de l'appareil, et la passkey est signalée au gestionnaire (voir ci-dessous).
+
+### Compte supprimé ailleurs (backoffice, autre appareil)
+Le modèle local d'un compte supprimé hors de cet appareil reste dans `FaceInDB`. Il est
+effacé dès que l'API confirme que le compte n'existe plus :
+- **Connexion** : `/api/authenticate` refuse avec le motif `Compte inexistant`. Le client
+  efface le modèle, la clé locale et le repère de passkey, puis affiche « Ce compte n'existe
+  plus… vous pouvez vous réinscrire ». Un compte **révoqué** (motif `Compte révoqué`) existe
+  encore : ses données locales sont gardées et un message dédié s'affiche.
+- **Inscription** : un modèle local portant le même pseudo ou le même e-mail ne bloque plus
+  l'inscription. Si `/api/register` refuse (409), rien n'est touché. S'il accepte, aucun
+  compte serveur ne porte ce pseudo ni cet e-mail : les modèles locaux qui les portent sont
+  orphelins et sont effacés avant la sauvegarde du nouveau modèle.
+
+Un site ne peut pas supprimer une passkey de l'appareil. Le client demande au gestionnaire
+de passkeys de l'effacer avec `PublicKeyCredential.signalUnknownCredential` (WebAuthn Signal
+API, Chrome et Edge récents). Sans cette prise en charge, le message invite l'utilisateur à
+la retirer dans les réglages de son appareil.
 
 ### Test anti-photo et passkeys : garanties et limites
 | Contrôle | Garantie côté serveur | Limite |

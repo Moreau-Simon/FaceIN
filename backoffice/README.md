@@ -72,10 +72,11 @@ Les refus sont classés d'après leur texte (`detail`) par la liste ordonnée
 l'emporte, sinon « Autre motif ». Un motif qui apparaît souvent en « Autre
 motif » signale un texte de l'API à ajouter à cette liste.
 
-L'API écrit « Engagement introuvable » aussi bien pour un compte révoqué que
-pour un nom jamais inscrit. La page précise donc ce motif d'après le statut
-actuel du compte : « Compte révoqué », « Compte inconnu » (absent de la base)
-ou « Aucun engagement actif ». Un compte réactivé depuis le refus garde le
+L'API écrit « Compte révoqué » ou « Compte inexistant » (les refus plus
+anciens portent « Engagement introuvable » dans les deux cas). La page précise
+ce motif d'après le statut actuel du compte : « Compte révoqué », « Compte
+supprimé ou inexistant » (absent de la base : compte supprimé ou nom jamais
+inscrit) ou « Aucun engagement actif ». Un compte réactivé depuis le refus garde le
 libellé « Compte inconnu ou révoqué ». Dans le classement et dans l'alerte des
 refus répétés, un compte révoqué est signalé comme tel : un utilisateur révoqué
 qui insiste est à prévenir, pas forcément une usurpation.
@@ -138,8 +139,8 @@ Un clic sur le nom d'un utilisateur (onglet Utilisateurs, journal d'audit,
 dernières tentatives, comptes les plus refusés) ou sur son bouton
 « Historique » ouvre la fenêtre « Historique des connexions » :
 
-- statut du compte et date de son engagement, ou « Compte inconnu » pour un
-  nom absent de la base ;
+- statut du compte et date de son engagement, ou « Compte supprimé ou
+  inexistant » pour un nom absent de la base ;
 - nombre de tentatives, taux de réussite, dernière réussite, dernier refus ;
 - ses motifs de refus, classés comme dans la vue d'ensemble ;
 - toutes ses tentatives, groupées par jour (heure locale), avec résultat,

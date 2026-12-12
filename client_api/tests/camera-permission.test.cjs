@@ -16,17 +16,18 @@ const captureSource = fs.readFileSync(
 function createCore(events) {
   const sandbox = {
     window: {
-      StorageManager: {
-        async getUserIdByEmail() {
-          events.push("lookup");
-          return "existing-user";
-        },
-      },
+      CONFIG: { API_BASE_URL: "/api" },
       FaceCapture: {
         stop() {
           events.push("stop");
         },
       },
+    },
+    // Premier appel asynchrone après la caméra : la préparation de l'inscription.
+    // Un refus suffit à arrêter l'inscription et à éteindre la caméra.
+    async fetch() {
+      events.push("lookup");
+      return { ok: false, status: 503, json: async () => ({ detail: "indisponible" }), text: async () => "" };
     },
     document: {
       addEventListener() {},
@@ -82,7 +83,7 @@ function createCapture({
   return { capture: window.FaceCapture, cameraRequests: () => cameraRequests };
 }
 
-test("registration requests camera from the click before local async lookup", async () => {
+test("registration requests camera from the click before any async call", async () => {
   const events = [];
   await createCore(events).register("person");
   assert.deepEqual(events, ["camera", "lookup", "stop"]);

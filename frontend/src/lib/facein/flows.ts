@@ -11,8 +11,8 @@
 import { authenticate, prepareRegistration, registerIdentity, requestNonce } from "./api";
 import { captureSingleFace, captureStableDescriptor } from "./camera";
 import { runLiveness } from "./liveness";
-import { createForRegistration, getAssertion } from "./passkey";
-import { getCleLocale, getRecord, saveModele, type Protection } from "./storage";
+import { createForRegistration, forgetPasskey, getAssertion } from "./passkey";
+import { deleteLocalAccounts, getCleLocale, getRecord, saveModele, type Protection } from "./storage";
 import { chiffrer, cleDepuisPrf, dechiffrer, genererCleLocale, octetsAleatoires } from "./template-crypto";
 import { computeCommitment, generateProof, genererSel, warmUpZkp } from "./zkp";
 import type { FaceApiResult } from "./vendor";
@@ -63,6 +63,31 @@ export function validateEmail(email: string): string | null {
   return null;
 }
 
+// Motifs de refus de /api/authenticate (RAISON_COMPTE_* dans api/routes/authenticate.py)
+const RAISON_COMPTE_INEXISTANT = "Compte inexistant";
+const RAISON_COMPTE_REVOQUE = "Compte révoqué";
+
+/**
+ * Efface les comptes locaux d'un compte qui n'existe plus côté serveur (modèle, clé,
+ * repère et passkey signalée au gestionnaire), comme effacerComptesLocaux de la pop-up.
+ */
+async function forgetLocalAccounts(
+  criteria: { userId?: string; email?: string },
+  rpId: string | undefined,
+  handlers: FlowHandlers,
+): Promise<{ userId: string; credentialId: string | null; passkeyForgotten: boolean }[]> {
+  const deleted = await deleteLocalAccounts(criteria);
+  const result = [];
+  for (const account of deleted) {
+    const passkeyForgotten = await forgetPasskey(account.userId, account.credentialId, rpId || undefined);
+    result.push({ ...account, passkeyForgotten });
+  }
+  if (result.length) {
+    handlers.onLog?.(`Ancien compte local effacé (compte supprimé côté serveur) : ${result.map((a) => a.userId).join(", ")}.`, "warn");
+  }
+  return result;
+}
+
 /** Visage pris avant les défis : la capture finale doit être la même personne. */
 async function initialFace(video: HTMLVideoElement, handlers: FlowHandlers): Promise<Float32Array> {
   const detection = await captureSingleFace(video);
@@ -83,7 +108,8 @@ export async function registerFlow(
   const id = userId.trim();
   const problem = validateEmail(email);
   if (problem) throw new Error(problem);
-  if (await getRecord(id)) throw new Error("Cet identifiant est déjà utilisé sur cet appareil.");
+  // Un modèle local portant ce pseudo ou cet e-mail ne bloque pas l'inscription : le
+  // compte a pu être supprimé côté serveur. L'API tranche (409 si le compte existe).
 
   handlers.onStep?.("prepare");
   const preparation = await prepareRegistration(id, handlers.signal);
@@ -128,7 +154,10 @@ export async function registerFlow(
   if (!response.success) throw new Error(response.message || "L’inscription a été refusée.");
 
   // Sauvegarde après l'acceptation du compte : un refus ne laisse rien en local.
+  // L'API vient d'accepter ce pseudo et cet e-mail : un modèle local qui les porte
+  // appartenait à un compte supprimé, il est remplacé.
   handlers.onStep?.("vault-save");
+  await forgetLocalAccounts({ userId: id, email }, preparation.passkey.options.rp?.id, handlers);
   await saveModele(
     id,
     {
@@ -201,6 +230,18 @@ export async function authenticateFlow(
 
   handlers.onStep?.("verify");
   const result = await authenticate(id, nonce.nonce, proof, publicSignals, liveness, assertion, handlers.signal);
+  if (result.raison_refus === RAISON_COMPTE_INEXISTANT) {
+    // Compte supprimé côté serveur : ses données locales bloqueraient une réinscription.
+    const deleted = await forgetLocalAccounts({ userId: id }, nonce.webauthn.rpId, handlers);
+    const passkeyLeft = deleted.some((account) => account.credentialId && !account.passkeyForgotten);
+    throw new Error(
+      "Ce compte n’existe plus. Ses données ont été effacées de cet appareil, vous pouvez vous réinscrire." +
+      (passkeyLeft ? " Pensez à retirer sa passkey dans les réglages de votre appareil." : ""),
+    );
+  }
+  if (result.raison_refus === RAISON_COMPTE_REVOQUE) {
+    throw new Error("Ce compte a été révoqué : il ne permet plus de se connecter. Contactez le support FaceIN.");
+  }
   if (!result.success || !result.authenticated) {
     throw new Error(result.raison_refus || result.reason || result.message || "Authentification refusée par le réseau FaceIN.");
   }

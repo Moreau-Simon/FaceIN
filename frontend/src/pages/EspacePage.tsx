@@ -19,6 +19,7 @@ import {
 } from "../lib/facein/api";
 import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
 import { deleteRecord, getRecord } from "../lib/facein/storage";
+import { forgetPasskey } from "../lib/facein/passkey";
 import { friendlyError } from "../lib/facein/errors";
 
 type Filter = "all" | "ended" | "refused";
@@ -98,6 +99,8 @@ export function EspacePage() {
   const [notice, setNotice] = useState<{ level: "error" | "warn" | "info"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState<"ok" | "local-error" | null>(null);
+  // Passkey du compte supprimé que le gestionnaire n'a pas pu retirer lui-même.
+  const [passkeyLeft, setPasskeyLeft] = useState(false);
 
   useEffect(() => {
     if (!session && !deleted) window.location.replace(pageUrl(pageFiles.connection));
@@ -167,6 +170,12 @@ export function EspacePage() {
               <p className="callout callout--warn">
                 Le modèle facial chiffré n’a pas pu être effacé de cet appareil : supprimez les données du site
                 dans les réglages de votre navigateur.
+              </p>
+            )}
+            {passkeyLeft && (
+              <p className="callout callout--info">
+                Votre navigateur n’a pas pu retirer la passkey FaceIN de cet appareil : supprimez-la dans les réglages
+                de votre appareil ou de votre gestionnaire de mots de passe.
               </p>
             )}
             <a className="button button-primary" href={pageUrl(pageFiles.home)}>Retour à l’accueil</a>
@@ -249,20 +258,20 @@ export function EspacePage() {
       setBusy(false);
       return;
     }
-    // Le compte n'existe plus côté serveur : effacer le visage chiffré et la session.
+    // Le compte n'existe plus côté serveur : effacer le visage chiffré, la passkey
+    // (signalée au gestionnaire de passkeys) et la session.
     let localError = false;
+    let credentialId: string | null = null;
     try {
+      credentialId = (await getRecord(session!.userId))?.credentialId ?? null;
       await deleteRecord(session!.userId);
     } catch {
       localError = true;
     }
-    try {
-      // Marqueur « passkey associée » posé par le client FaceIN (client_api/js/passkey.js).
-      window.localStorage.removeItem(`facein.passkey.${session!.userId}`);
-    } catch {
-      /* Stockage local indisponible : rien à effacer. */
-    }
+    // Retire aussi le repère « passkey associée » posé par la pop-up (client_api/js/passkey.js).
+    const passkeyForgotten = await forgetPasskey(session!.userId, credentialId);
     clearSession();
+    setPasskeyLeft(Boolean(credentialId) && !passkeyForgotten);
     setDeleted(localError ? "local-error" : "ok");
     setBusy(false);
     window.scrollTo({ top: 0 });
