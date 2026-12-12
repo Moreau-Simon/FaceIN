@@ -59,7 +59,7 @@ const PERIODES = {
 const MOTIFS_REFUS = [
   { libelle: "Requête invalide ou trop fréquente", expression: /requête invalide|trop de requêtes|malformé/i },
   { libelle: "Vérification de présence (vivacité, passkey)", expression: /présence|passkey/i },
-  { libelle: "Compte inconnu ou révoqué", expression: /introuvable|non enregistré|révoqu/i },
+  { libelle: "Compte inconnu ou révoqué", expression: /introuvable|inexistant|non enregistré|révoqu/i },
   { libelle: "Preuve ZKP invalide", expression: /preuve|zkp|signa/i },
   { libelle: "Défi expiré ou déjà utilisé", expression: /nonce|défi/i },
   { libelle: "Réseau de nœuds (quorum)", expression: /consensus|quorum|grpc|réseau/i },
@@ -67,10 +67,12 @@ const MOTIFS_REFUS = [
 ];
 const MOTIF_COMPTE = "Compte inconnu ou révoqué";
 const AUTRE_MOTIF = "Autre motif";
-// L'API écrit « Engagement introuvable » aussi bien pour un compte révoqué que
-// pour un nom jamais inscrit : la liste des utilisateurs permet de les distinguer.
+// L'API écrit « Compte révoqué » ou « Compte inexistant » (avant : « Engagement
+// introuvable » pour les deux) : le statut actuel du compte, lu dans la liste des
+// utilisateurs, précise le libellé, y compris pour les anciens refus.
 const COMPTE_REVOQUE = "Compte révoqué";
-const COMPTE_INCONNU = "Compte inconnu";
+// Nom absent de la base : compte supprimé (backoffice, Mon espace) ou jamais inscrit.
+const COMPTE_INCONNU = "Compte supprimé ou inexistant";
 const COMPTE_SANS_ENGAGEMENT = "Aucun engagement actif";
 // Identifiant que l'API donne aux tentatives d'un compte supprimé de la base.
 const COMPTE_SUPPRIME = "Compte supprimé";
@@ -1247,7 +1249,7 @@ function renderHistorique() {
   const statut = document.getElementById("history-status");
   statut.className = `badge${compte?.statut === "actif" ? " badge--success" : compte?.statut === "revoque" ? " badge--danger" : ""}`;
   statut.textContent = !compte
-    ? "Compte inconnu"
+    ? COMPTE_INCONNU
     : compte.statut === "actif" ? "Actif" : compte.statut === "revoque" ? "Révoqué" : "Sans engagement";
   document.getElementById("history-account").textContent = compte
     ? `Engagement créé le ${formatDateTime(compte.created_at)}.`

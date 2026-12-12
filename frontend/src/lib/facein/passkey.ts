@@ -130,3 +130,36 @@ export async function createForRegistration(
     },
   };
 }
+
+/** Repère « passkey associée » posé par la pop-up (client_api/js/passkey.js). */
+const PASSKEY_MARKER_PREFIX = "facein.passkey.";
+
+type SignalApi = { signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void> };
+
+/**
+ * Oublie la passkey d'un compte supprimé, comme PasskeyManager.oublier de la pop-up :
+ * retire le repère local et demande au gestionnaire de passkeys de l'effacer
+ * (WebAuthn Signal API). Un site ne peut pas supprimer une passkey lui-même ; seul
+ * un gestionnaire qui prend ce signal en charge le fait (Chrome et Edge récents).
+ * Ne lève jamais d'erreur : le compte est déjà supprimé.
+ * @returns true si le gestionnaire a reçu le signal
+ */
+export async function forgetPasskey(
+  userId: string,
+  credentialId: string | null | undefined,
+  rpId: string = window.location.hostname,
+): Promise<boolean> {
+  try {
+    window.localStorage.removeItem(`${PASSKEY_MARKER_PREFIX}${userId}`);
+  } catch {
+    /* Stockage local indisponible : rien à effacer. */
+  }
+  const api = window.PublicKeyCredential as unknown as SignalApi | undefined;
+  if (!credentialId || typeof api?.signalUnknownCredential !== "function") return false;
+  try {
+    await api.signalUnknownCredential({ rpId, credentialId });
+    return true;
+  } catch {
+    return false;
+  }
+}

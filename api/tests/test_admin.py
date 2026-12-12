@@ -91,7 +91,26 @@ class TestBackofficeAdmin(unittest.TestCase):
         event = self.store.list_authentication_events(limit=1)[0]
         self.assertEqual(event["user_id"], "admin_missing")
         self.assertEqual(event["result"], "refuse")
-        self.assertEqual(event["reason"], "Engagement introuvable")
+        self.assertEqual(event["reason"], "Compte inexistant")
+
+    def test_revoked_account_refusal_is_distinct_from_missing_account(self):
+        # Le client efface ses données locales pour un compte inexistant, pas pour
+        # un compte révoqué : les deux motifs doivent différer.
+        self.store.create_user_with_engagement("bob", "poseidon-commitment")
+        self.store.revoke_engagement("bob", reason="test")
+        payload = AuthenticateRequest(
+            user_id="bob",
+            proof={"pi_a": ["1"], "pi_b": [["1"], ["1"]], "pi_c": ["1"]},
+            public_signals=["1"],
+            nonce="a" * 64,
+        )
+
+        response = authenticate(payload)
+
+        self.assertFalse(response.authenticated)
+        self.assertEqual(response.raison_refus, "Compte révoqué")
+        event = self.store.list_authentication_events(limit=1)[0]
+        self.assertEqual(event["reason"], "Compte révoqué")
 
     def test_revoke_requires_node_quorum_before_changing_store(self):
         self.store.create_user_with_engagement("alice", "poseidon-commitment")

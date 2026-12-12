@@ -711,7 +711,8 @@ class TestAuthenticateLogic(unittest.TestCase):
         res = authenticate(req)
         self.assertFalse(res.authenticated)
         self.assertFalse(res.success)
-        self.assertEqual(res.reason, "Utilisateur non enregistré ou engagement introuvable")
+        self.assertEqual(res.reason, "Utilisateur non enregistré")
+        self.assertEqual(res.raison_refus, "Compte inexistant")
 
     def test_auth_fails_when_threshold_altered(self):
         from routes.authenticate import authenticate

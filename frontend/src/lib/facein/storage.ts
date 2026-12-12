@@ -134,3 +134,37 @@ export async function deleteRecord(userId: string): Promise<void> {
     transaction.onabort = () => reject(new Error("L’effacement du coffre local a été annulé."));
   });
 }
+
+/**
+ * Efface les comptes locaux portant cet identifiant OU cette adresse e-mail, comme
+ * StorageManager.supprimerComptesLocaux de la pop-up. Appelé seulement quand l'API
+ * a confirmé que ces comptes n'existent plus côté serveur.
+ * @returns les comptes effacés, pour retirer aussi leur passkey
+ */
+export async function deleteLocalAccounts(
+  { userId = "", email = "" }: { userId?: string; email?: string },
+): Promise<{ userId: string; credentialId: string | null }[]> {
+  const id = userId.trim();
+  const address = email.trim().toLowerCase();
+  if (!id && !address) return [];
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const deleted: { userId: string; credentialId: string | null }[] = [];
+    const transaction = database.transaction([STORE, STORE_CLES], "readwrite");
+    const vectors = transaction.objectStore(STORE);
+    const reading = vectors.getAll();
+    reading.onsuccess = () => {
+      for (const record of reading.result as FaceRecord[]) {
+        const sameId = Boolean(id) && record.userId === id;
+        const sameEmail = Boolean(address) && (record.email ?? "").trim().toLowerCase() === address;
+        if (!sameId && !sameEmail) continue;
+        vectors.delete(record.userId);
+        transaction.objectStore(STORE_CLES).delete(record.userId);
+        deleted.push({ userId: record.userId, credentialId: record.credentialId ?? null });
+      }
+    };
+    transaction.oncomplete = () => resolve(deleted);
+    transaction.onerror = () => reject(new Error(`Impossible d’effacer le coffre local : ${transaction.error?.message ?? "erreur IndexedDB"}.`));
+    transaction.onabort = () => reject(new Error("L’effacement du coffre local a été annulé."));
+  });
+}

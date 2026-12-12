@@ -1,6 +1,6 @@
 // Inscription : défis et passkey tirés par le serveur, modèle facial chiffré
-// sauvegardé seulement après l'acceptation du compte par l'API, jamais par-dessus
-// un compte local existant, et aucune donnée secrète envoyée au serveur.
+// sauvegardé seulement après l'acceptation du compte par l'API, qui seule décide
+// si un ancien compte local est orphelin, et aucune donnée secrète envoyée au serveur.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -18,20 +18,17 @@ const PREPARATION = {
   passkey: { options: { rp: { id: "localhost" } }, challenge: "c".repeat(43), expires_at: 1900000000, jeton: "ef".repeat(32) },
 };
 
-function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, corps = [], sortiePrf = null, sauvegardes = [] }) {
+function createCore({ events, statusHttp = 200, comptesLocaux = [], corps = [], sortiePrf = null, sauvegardes = [], oublis = [] }) {
   const statuts = [];
   const sandbox = {
     window: {
       crypto: globalThis.crypto,
       CONFIG: { API_BASE_URL: "/api", CONSENT_VERSION: "2026-12-05" },
       StorageManager: {
-        async getUserIdByEmail() {
-          events.push("lookup-email");
-          return null;
-        },
-        async hasVector() {
-          events.push("lookup-id");
-          return vecteurLocalExistant;
+        async supprimerComptesLocaux({ userId, email }) {
+          events.push(`purge:${userId}:${email}`);
+          return comptesLocaux.filter((c) => c.userId === userId || c.email === email)
+            .map(({ userId: id, credentialId }) => ({ userId: id, credentialId }));
         },
         async saveModele(userId, modele, cleLocale) {
           events.push("save");
@@ -51,6 +48,10 @@ function createCore({ events, statusHttp = 200, vecteurLocalExistant = false, co
       },
       PasskeyManager: {
         _memoriser() {},
+        async oublier(userId, credentialId, rpId) {
+          oublis.push({ userId, credentialId, rpId });
+          return true;
+        },
         async creerPourInscription(demande, prfSel) {
           events.push("passkey");
           assert.equal(demande.jeton, PREPARATION.passkey.jeton);
@@ -127,13 +128,12 @@ test("ordre : défis du serveur, capture, passkey, engagement, compte, puis sauv
   const { core, statuts } = createCore({ events });
   await core.register();
   assert.deepEqual(events, [
-    "lookup-email",
-    "lookup-id",
     "preparer",
     "capture:blink,turn_left,smile",
     "passkey",
     "commitment:777",
     "register",
+    "purge:person:person@example.com",
     "save",
   ]);
   assert.match(statuts.at(-1).msg, /Compte créé/);
@@ -149,14 +149,32 @@ test("un refus de l'API (409) ne laisse aucun modèle local", async () => {
   assert.match(statuts.at(-1).msg, /existe déjà/);
 });
 
-test("un identifiant déjà présent sur l'appareil arrête l'inscription avant la capture", async () => {
+test("un compte local encore actif côté serveur (409) n'est jamais effacé", async () => {
   const events = [];
-  const { core, statuts } = createCore({ events, vecteurLocalExistant: true });
+  const oublis = [];
+  const comptesLocaux = [{ userId: "person", email: "person@example.com", credentialId: "ancienne" }];
+  const { core } = createCore({ events, statusHttp: 409, comptesLocaux, oublis });
   await core.register();
-  assert.ok(!events.some((e) => e.startsWith("capture")));
-  assert.ok(!events.includes("preparer"));
-  assert.ok(!events.includes("register"));
-  assert.match(statuts.at(-1).msg, /identifiant est déjà utilisé/);
+  assert.ok(!events.some((e) => e.startsWith("purge")), `aucun effacement attendu : ${events.join(", ")}`);
+  assert.equal(oublis.length, 0);
+});
+
+test("un compte local supprimé côté serveur est remplacé, sa passkey oubliée", async () => {
+  const events = [];
+  const oublis = [];
+  const comptesLocaux = [
+    { userId: "person", email: "ancien@example.com", credentialId: "ancienne" },
+    // Même e-mail sous un autre pseudo : orphelin aussi, sinon deux comptes
+    // locaux porteraient cette adresse et la connexion serait bloquée.
+    { userId: "ancien-pseudo", email: "person@example.com", credentialId: "autre" },
+  ];
+  const { core, statuts } = createCore({ events, comptesLocaux, oublis });
+  await core.register();
+  assert.ok(events.indexOf("register") < events.indexOf("purge:person:person@example.com"));
+  assert.ok(events.indexOf("purge:person:person@example.com") < events.indexOf("save"));
+  assert.deepEqual(oublis.map((o) => o.credentialId), ["ancienne", "autre"]);
+  assert.equal(oublis[0].rpId, "localhost");
+  assert.match(statuts.at(-1).msg, /Compte créé/);
 });
 
 test("l'inscription transmet consentement, défis et passkey, jamais le modèle ni le sel", async () => {

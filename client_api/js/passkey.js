@@ -43,6 +43,33 @@ class PasskeyManager {
     }
   }
 
+  /**
+   * Oublie la passkey d'un compte supprimé : retire le repère local et demande
+   * au gestionnaire de passkeys de l'effacer (WebAuthn Signal API). Un site ne
+   * peut pas supprimer une passkey lui-même : seul le gestionnaire le fait, et
+   * seulement s'il prend en charge ce signal (Chrome et Edge récents).
+   * Ne lève jamais d'erreur : le compte est déjà supprimé.
+   * @param {string} userId
+   * @param {string|null} credentialId - identifiant base64url de la passkey
+   * @param {string} [rpId] - domaine de la passkey (par défaut celui de la page)
+   * @returns {Promise<boolean>} true si le gestionnaire a reçu le signal
+   */
+  async oublier(userId, credentialId, rpId = window.location.hostname) {
+    try {
+      localStorage.removeItem(this.PREFIXE_STOCKAGE + userId);
+    } catch (e) {
+      /* stockage indisponible : rien à effacer */
+    }
+    const signal = window.PublicKeyCredential?.signalUnknownCredential;
+    if (!credentialId || typeof signal !== "function") return false;
+    try {
+      await signal.call(window.PublicKeyCredential, { rpId, credentialId });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // --- Encodage base64url <-> ArrayBuffer ---
   _versBuffer(b64url) {
     const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");

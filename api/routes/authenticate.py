@@ -54,6 +54,7 @@ try:
         consume_admin_nonce_metric,
         get_store,
         update_webauthn_sign_count,
+        user_exists,
     )
     from services.webauthn_service import ErreurWebAuthn, verifier_assertion
     from services.zkp_verifier import (
@@ -77,6 +78,7 @@ except ImportError:
         consume_admin_nonce_metric,
         get_store,
         update_webauthn_sign_count,
+        user_exists,
     )
     from api.services.webauthn_service import ErreurWebAuthn, verifier_assertion
     from api.services.zkp_verifier import (
@@ -87,6 +89,10 @@ except ImportError:
     )
 
 logger = logging.getLogger("facein.routes.authenticate")
+
+# Motifs de refus lus par le client (client_api/js/facein-core.js, frontend/src/lib/facein/flows.ts)
+RAISON_COMPTE_INEXISTANT = "Compte inexistant"
+RAISON_COMPTE_REVOQUE = "Compte révoqué"
 
 router = APIRouter()
 
@@ -348,15 +354,28 @@ def authenticate(payload: AuthenticateRequest, request: Request = None) -> Authe
         )
 
     # Étape 2 : Vérification de l'utilisateur et validation stricte des signaux publics
+    # Deux refus distincts : le client efface ses données locales d'un compte
+    # inexistant (supprimé), mais garde celles d'un compte révoqué, qui existe encore.
+    # Le pseudo est public (docs/SECURITE_PREUVE.md, I3) : les distinguer ne révèle
+    # rien que /register ne dise déjà.
     expected_commitment = get_commitment(user_id)
     if not expected_commitment:
-        logger.warning("[%s] Échec auth : utilisateur non inscrit ou engagement introuvable.", user_id)
+        if user_exists(user_id):
+            logger.warning("[%s] Échec auth : compte révoqué (aucun engagement actif).", user_id)
+            return AuthenticateResponse(
+                success=False,
+                authenticated=False,
+                reason="Compte révoqué : aucun engagement actif",
+                raison_refus=RAISON_COMPTE_REVOQUE,
+                message="Échec de l'authentification : ce compte a été révoqué.",
+            )
+        logger.warning("[%s] Échec auth : compte inexistant.", user_id)
         return AuthenticateResponse(
             success=False,
             authenticated=False,
-            reason="Utilisateur non enregistré ou engagement introuvable",
-            raison_refus="Engagement introuvable",
-            message="Échec de l'authentification : utilisateur non enregistré.",
+            reason="Utilisateur non enregistré",
+            raison_refus=RAISON_COMPTE_INEXISTANT,
+            message="Échec de l'authentification : ce compte n'existe pas.",
         )
 
     ok_signals, err_signals = validate_public_signals_integrity(

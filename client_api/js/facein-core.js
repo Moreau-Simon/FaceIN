@@ -9,6 +9,10 @@
 const REGEX_IDENTIFIANT = /^[A-Za-z0-9_-]{3,64}$/;
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
 
+// Motifs de refus de /api/authenticate (RAISON_COMPTE_* dans api/routes/authenticate.py)
+const RAISON_COMPTE_INEXISTANT = "Compte inexistant";
+const RAISON_COMPTE_REVOQUE = "Compte révoqué";
+
 /**
  * Valide un identifiant public et renvoie un message actionnable.
  * @param {string} valeur
@@ -782,26 +786,11 @@ class FaceInCore {
         try {
             // Lance getUserMedia depuis le clic utilisateur, avant les accès asynchrones.
             cameraPromise = this.demarrerCamera();
-            const compteExistant = await window.StorageManager.getUserIdByEmail(email);
-            if (compteExistant) {
-                if (await cameraPromise) window.FaceCapture.stop();
-                this.updateStatus(
-                    "Cette adresse est déjà liée à un compte sur cet appareil. Utilisez l’onglet Connexion.",
-                    true,
-                    'register',
-                );
-                return;
-            }
-            // Le vecteur d'un compte local existant ne doit jamais être écrasé.
-            if (await window.StorageManager.hasVector(userId)) {
-                if (await cameraPromise) window.FaceCapture.stop();
-                this.updateStatus(
-                    "Cet identifiant est déjà utilisé par un compte sur cet appareil. Choisissez-en un autre.",
-                    true,
-                    'register',
-                );
-                return;
-            }
+            // Un modèle local portant ce pseudo ou cet e-mail ne bloque pas
+            // l'inscription : le compte a pu être supprimé côté serveur (backoffice,
+            // autre appareil). L'API tranche : si elle refuse (409), rien n'est
+            // touché ici ; si elle accepte, ce modèle était orphelin et il est
+            // remplacé à l'étape 6.
             if (!(await cameraPromise)) return;
 
             // Étape 1 : Défis de vie et demande de passkey tirés par le serveur
@@ -890,6 +879,15 @@ class FaceInCore {
             // Étape 6 : Sauvegarde locale du modèle chiffré, compte accepté par l'API
             this.updateStatus("Enregistrement sur cet appareil…", false, 'register');
             try {
+                // L'API vient d'accepter ce pseudo et cet e-mail : aucun compte ne
+                // les porte côté serveur, un modèle local qui les porte est orphelin.
+                const orphelins = await this.effacerComptesLocaux(
+                    { userId, email },
+                    prep.passkey?.options?.rp?.id,
+                );
+                if (orphelins.length) {
+                    this.log(`[Inscription] Ancien compte local effacé (compte supprimé côté serveur) : ${orphelins.map((c) => c.userId).join(', ')}.`, 'warn');
+                }
                 await window.StorageManager.saveModele(
                     userId,
                     { email, protection, chiffre, prfSel, credentialId: creation.credentialId },
@@ -921,6 +919,26 @@ class FaceInCore {
         } finally {
             this.setProcessing(false, 'register');
         }
+    }
+
+    /**
+     * Efface les comptes locaux d'un compte qui n'existe plus côté serveur :
+     * modèle facial, clé locale, repère et passkey (signalée au gestionnaire).
+     * N'est appelée qu'après une réponse de l'API qui le confirme.
+     * @param {{userId?: string, email?: string}} critere
+     * @param {string} [rpId] - domaine des passkeys (sinon celui de la page)
+     * @returns {Promise<Array<{userId: string, credentialId: (string|null), passkeyOubliee: boolean}>>}
+     */
+    async effacerComptesLocaux(critere, rpId) {
+        const effaces = await window.StorageManager.supprimerComptesLocaux(critere);
+        for (const compte of effaces) {
+            compte.passkeyOubliee = await window.PasskeyManager.oublier(
+                compte.userId,
+                compte.credentialId,
+                rpId || undefined,
+            );
+        }
+        return effaces;
     }
 
     /**
@@ -1239,6 +1257,22 @@ class FaceInCore {
                 );
               }
             }
+          } else if (authResult.raison_refus === RAISON_COMPTE_INEXISTANT) {
+            // Compte supprimé côté serveur (backoffice, autre appareil) : ses données
+            // locales ne servent plus à rien et bloqueraient une réinscription.
+            this.log(`[Connexion] Le compte '${userId}' n'existe plus côté serveur : effacement de ses données locales.`, "warn");
+            const effaces = await this.effacerComptesLocaux({ userId }, nonceData.webauthn?.rpId);
+            const passkeyRestante = effaces.some((c) => c.credentialId && !c.passkeyOubliee);
+            this.updateStatus(
+              "❌ Ce compte n’existe plus. Ses données ont été effacées de cet appareil, vous pouvez vous réinscrire." +
+              (passkeyRestante ? " Pensez à retirer sa passkey dans les réglages de votre appareil." : ""),
+              true,
+              "auth",
+            );
+          } else if (authResult.raison_refus === RAISON_COMPTE_REVOQUE) {
+            const msg = "Ce compte a été révoqué : il ne permet plus de se connecter. Contactez le support FaceIN.";
+            this.log(`[Connexion] ${msg}`, "error");
+            this.updateStatus(`❌ ${msg}`, true, "auth");
           } else {
             const raison = this.messageRefus(
               authResult.raison_refus ||
