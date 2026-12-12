@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { Layout } from "../inc/Layout";
 import { getCurrentRoute } from "./routes";
+import { currentSection, scrollToSection } from "./sections";
 
 export function App() {
   const route = getCurrentRoute();
@@ -8,14 +9,10 @@ export function App() {
 
   useEffect(() => {
     document.title = route.title;
-    const targetId = window.location.hash.slice(1);
+    // Adresse de section (/fonctionnement/echanges) : on y va dès que la page est rendue.
+    const targetId = currentSection();
     if (!targetId) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(targetId)?.scrollIntoView({ behavior: "instant" });
-    });
-
-    return () => window.cancelAnimationFrame(frame);
+    return scrollToSection(targetId, false);
   }, [route.fileName, route.title]);
 
   return (

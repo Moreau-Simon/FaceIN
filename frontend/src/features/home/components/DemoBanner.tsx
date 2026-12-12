@@ -23,7 +23,7 @@ export function DemoBanner() {
                 <h2 id="demo-banner-title">Une connexion, étape par étape</h2>
         <p>Analyse du visage sur l’appareil, preuve que c’est bien vous, accord des vérificateurs et réponse : voyez ce qui se passe en coulisses à chaque connexion.</p>
         <div className="button-row demo-banner__actions">
-          <a className="button button-light" href={pageFiles.howItWorks}>
+          <a className="button button-light" href={pageUrl(pageFiles.howItWorks)}>
             Découvrir le parcours <span className="button-arrow" aria-hidden="true" />
           </a>
           <a className="button demo-banner__ghost" href={pageUrl(pageFiles.demo, "utilisateur")}>

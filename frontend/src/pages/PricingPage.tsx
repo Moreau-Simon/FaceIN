@@ -107,7 +107,6 @@ export function PricingPage() {
       <section className="page-hero grid-lines">
         <div className="container page-hero__inner">
           <div>
-          <p className="lead-label">Offres</p>
           <h1>Une formule pour chaque usage, <span>du particulier à l’entreprise.</span></h1>
           <p className="note">Commencez gratuitement, puis choisissez le niveau de vérification adapté à votre service.</p>
           </div>
@@ -126,14 +125,14 @@ export function PricingPage() {
                 <div className="pricing-price"><strong>{offer.price}</strong><span>{offer.cadence}</span></div>
                 <a className={`button ${offer.featured ? "button-primary" : "button-outline"} button-full`} href={offer.level === 1 ? pageUrl(pageFiles.signup) : pageUrl(pageFiles.contact)}>{offer.action}</a>
                 <ul>{offer.features.map((feature) => <li key={feature}><span aria-hidden="true">✓</span>{feature}</li>)}</ul>
-                <a className="text-link pricing-card__compare" href="#comparatif" onClick={() => setActive(offer.name)}>Comparer cette offre <span className="button-arrow" aria-hidden="true" /></a>
+                <a className="text-link pricing-card__compare" href={pageUrl(pageFiles.pricing, "comparatif")} onClick={() => setActive(offer.name)}>Comparer cette offre <span className="button-arrow" aria-hidden="true" /></a>
               </div>
             </Reveal>
           ))}
         </div>
       </section>
       <section className="container section-padding" id="comparatif">
-        <SectionHeading eyebrow="Comparer les offres" title="Les fonctionnalités incluses." align="center" />
+        <SectionHeading title="Les fonctionnalités incluses." align="center" />
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead><tr><th scope="col">Fonctionnalité</th>{offers.map((offer) => (
@@ -148,7 +147,7 @@ export function PricingPage() {
         </div>
       </section>
       <section className="container section-padding">
-        <SectionHeading eyebrow="Questions sur les offres" title="Une question sur les formules ?" align="center" />
+        <SectionHeading title="Une question sur les formules ?" align="center" />
         <div className="faq-list">
           {questions.map(([question, answer]) => <details key={question}><summary>{question}<span className="accordion-plus" aria-hidden="true" /></summary><p>{answer}</p></details>)}
         </div>

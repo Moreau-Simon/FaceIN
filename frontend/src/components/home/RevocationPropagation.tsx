@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useLoopStep } from "./useLoopStep";
+import { PhoneSvg } from "../ui/Phone";
 
 const nodeRows = [
   { id: "A", y: 46, status: "Désactivé", tone: "ok" },
@@ -27,8 +28,7 @@ export function RevocationPropagation() {
 
         {/* Appareil perdu */}
         <g className={`revocation__device${revoked ? " is-revoked" : ""}`}>
-          <rect x="24" y="64" width="78" height="120" rx="14" />
-          <rect x="52" y="74" width="22" height="4" rx="2" className="revocation__notch" />
+          <PhoneSvg x={24} y={64} width={78} height={120} />
           <path d="M48 112h30M48 126h20" className="revocation__lines" />
           {revoked && (
             <motion.path d="M48 146l30 24M78 146l-30 24" className="revocation__cross" initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4 }} />

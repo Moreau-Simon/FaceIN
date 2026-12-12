@@ -11,7 +11,7 @@
     <title>FaceIN : vérification d’identité</title>
     <script src="js/early.js?v=20261205-02"></script>
     <!-- Version des ressources locales : Safari peut garder d'anciens scripts en cache. -->
-    <link rel="stylesheet" href="css/style.css?v=20261205-02">
+    <link rel="stylesheet" href="css/style.css?v=20261212-03">
 </head>
 <body>
 
@@ -80,11 +80,14 @@
                          Posé sur le bord du cercle, il ne masque pas le visage. -->
                     <div class="scanner__glyph" id="glyph-register" aria-hidden="true" hidden></div>
                 </div>
-                <!-- Consigne du scanner : gardée pour le script mais masquée, la zone de statut
-                     du formulaire affiche déjà le même message (pas de répétition). -->
+                <!-- Consigne courte du scanner : gardée pour le script mais masquée. Les messages
+                     s'affichent dans la zone de statut ci-dessous, sous la caméra (une seule zone). -->
                 <div class="scanner__instruction" hidden>
                     <span class="scanner__counter" id="counter-register">En attente</span>
                     <p class="scanner__title" id="instruction-register">Saisissez vos informations pour continuer.</p>
+                </div>
+                <div id="status-register" class="status-box status-info" role="status">
+                    Choisissez un pseudo et saisissez votre e-mail.
                 </div>
             </div>
 
@@ -117,9 +120,6 @@
                 <button id="btn-register" class="btn-primary" type="button">
                     Créer un compte
                 </button>
-                <div id="status-register" class="status-box status-info" role="status">
-                    Choisissez un pseudo, saisissez votre e-mail et cochez la case pour créer votre compte.
-                </div>
                 <button id="btn-retry-camera-register" class="btn-secondary camera-retry" type="button" hidden>
                     Réessayer la caméra
                 </button>
@@ -153,11 +153,14 @@
                     </div>
                     <div class="scanner__glyph" id="glyph-auth" aria-hidden="true" hidden></div>
                 </div>
-                <!-- Consigne du scanner : gardée pour le script mais masquée, la zone de statut
-                     du formulaire affiche déjà le même message (pas de répétition). -->
+                <!-- Consigne courte du scanner : gardée pour le script mais masquée. Les messages
+                     s'affichent dans la zone de statut ci-dessous, sous la caméra (une seule zone). -->
                 <div class="scanner__instruction" hidden>
                     <span class="scanner__counter" id="counter-auth">En attente</span>
                     <p class="scanner__title" id="instruction-auth">Saisissez votre e-mail pour commencer</p>
+                </div>
+                <div id="status-auth" class="status-box status-info" role="status">
+                    Saisissez votre e-mail pour vous connecter.
                 </div>
             </div>
 
@@ -179,9 +182,6 @@
                     Protéger mon compte avec le déverrouillage de l’appareil
                 </button>
 
-                <div id="status-auth" class="status-box status-info" role="status">
-                    Saisissez l’adresse e-mail de votre compte, puis cliquez sur « Se connecter avec FaceIN ».
-                </div>
                 <button id="btn-retry-camera-auth" class="btn-secondary camera-retry" type="button" hidden>
                     Réessayer la caméra
                 </button>
@@ -235,8 +235,8 @@
 <script src="js/anti-spoof.js?v=20261203-12"></script>
 <script src="js/liveness.js?v=20261211-03"></script>
 <script src="js/face-glyph.js?v=20261203-12"></script>
-<script src="js/passkey.js?v=20261211-02"></script>
-<script src="js/facein-core.js?v=20261211-02"></script>
+<script src="js/passkey.js?v=20261212-01"></script>
+<script src="js/facein-core.js?v=20261212-02"></script>
 
 </body>
 </html>

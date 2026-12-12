@@ -4,6 +4,7 @@ import { FlowIcon } from "../components/home/FlowDiagram";
 import { PartnerSpace } from "../features/demo/PartnerSpace";
 import { UserSpace } from "../features/demo/UserSpace";
 import { useTabs } from "../features/demo/ui";
+import { SECTION_EVENT, currentSection, sectionUrl } from "../app/sections";
 import "../../styles/demo.css";
 
 /*
@@ -17,10 +18,11 @@ type Space = "utilisateur" | "partenaire";
 const SPACES: readonly Space[] = ["utilisateur", "partenaire"];
 const PARTNER_ANCHORS = ["partenaire", "configurateur", "tableau-de-bord"];
 
+/** Espace choisi d'après l'adresse : /demonstration/utilisateur, /demonstration/partenaire (ou une de ses sections). */
 function readSpace(): Space | null {
-  const hash = window.location.hash.slice(1);
-  if (hash === "utilisateur") return "utilisateur";
-  return PARTNER_ANCHORS.includes(hash) ? "partenaire" : null;
+  const section = currentSection() ?? "";
+  if (section === "utilisateur") return "utilisateur";
+  return PARTNER_ANCHORS.includes(section) ? "partenaire" : null;
 }
 
 export function DemoPage() {
@@ -32,13 +34,13 @@ export function DemoPage() {
       const next = readSpace();
       if (next) setSpace(next);
     };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener(SECTION_EVENT, onHash);
+    return () => window.removeEventListener(SECTION_EVENT, onHash);
   }, []);
 
   function select(next: Space) {
     setSpace(next);
-    window.history.replaceState(null, "", `#${next}`);
+    window.history.replaceState(null, "", sectionUrl(next) + window.location.search);
   }
 
   /** Bascule depuis un bouton interne : on remonte au sélecteur d'espaces. */

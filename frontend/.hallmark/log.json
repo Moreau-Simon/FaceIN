@@ -6,6 +6,20 @@
   "target": "frontend (13 pages)",
   "genre": "modern-minimal",
   "theme": "project system (kept)",
+  "prompt": "FaceIN site: face login on the device, partner sites, verification nodes",
+  "waived": [
+   "47b",
+   "81"
+  ],
+  "date": "2026-12-12"
+ },
+ {
+  "mode": "redesign",
+  "depth": "polish",
+  "scope": "site",
+  "target": "frontend (13 pages)",
+  "genre": "modern-minimal",
+  "theme": "project system (kept)",
   "prompt": "FaceIN site: face login on the device, partner sites, verification nodes; landing, how it works, demo, integration guide, offers, contact, auth, client space, legal pages",
   "waived": [
    "38iii",

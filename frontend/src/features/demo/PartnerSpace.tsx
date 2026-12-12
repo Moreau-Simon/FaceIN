@@ -6,8 +6,8 @@ export function PartnerSpace({ onShowUser }: { onShowUser: () => void }) {
   return (
     <div className="demo-partner">
       <nav className="demo-subnav" aria-label="Outils du site partenaire">
-        <a href="#configurateur">Configurateur de bouton</a>
-        <a href="#tableau-de-bord">Tableau de bord</a>
+        <a href={pageUrl(pageFiles.demo, "configurateur")}>Configurateur de bouton</a>
+        <a href={pageUrl(pageFiles.demo, "tableau-de-bord")}>Tableau de bord</a>
         <a href={pageUrl(pageFiles.integration)}>Guide d’intégration</a>
       </nav>
 

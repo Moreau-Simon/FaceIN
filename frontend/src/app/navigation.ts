@@ -2,10 +2,11 @@
  * Adresses des pages : un nom français par page, sans extension (/offres, /connexion…).
  * Chaque nom correspond à une entrée HTML du même nom (offres.html…) déclarée dans
  * `vite.config.ts` ; NGINX sert /offres depuis offres.html et redirige les anciennes adresses.
- * Liens relatifs : le site fonctionne aussi publié dans un sous-dossier. Toute URL interne part d'ici.
+ * Une section d'une page a sa propre adresse : /fonctionnement/echanges (et non plus #echanges).
+ * Les URL partent de la base de Vite (« / », ou un sous-dossier au build). Toute URL interne part d'ici.
  */
 export const pageFiles = {
-  home: "./",
+  home: "",
   connection: "connexion",
   signup: "inscription",
   demo: "demonstration",
@@ -22,9 +23,18 @@ export const pageFiles = {
 
 export type PageFile = (typeof pageFiles)[keyof typeof pageFiles];
 
-/** Construit une URL interne, avec ancre optionnelle. */
-export function pageUrl(page: PageFile, hash?: string): string {
-  return hash ? `${page}#${hash}` : page;
+const BASE = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+
+/** Construit une URL interne : /offres, ou /fonctionnement/echanges pour une section. */
+export function pageUrl(page: PageFile, section?: string): string {
+  const path = `${BASE}${page}`;
+  return section ? `${path.replace(/\/$/, "")}/${section}` : path;
+}
+
+/** Chemin de l'adresse sans la base de Vite, découpé : [page, section]. */
+export function pathSegments(pathname: string): string[] {
+  const rest = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname.replace(/^\/+/, "");
+  return rest.split("/").filter(Boolean);
 }
 
 /** Menu principal : tous les onglets ont le même style. */
@@ -50,8 +60,8 @@ export const footerGroups = [
     title: "Développeurs",
     links: [
       ["Guide d’intégration", pageUrl(pageFiles.integration)],
-      ["Redirection FaceIN", pageUrl(pageFiles.integration, "redirect")],
-      ["Module Python", pageUrl(pageFiles.integration, "verify-token")],
+      ["Redirection FaceIN", pageUrl(pageFiles.integration, "redirection")],
+      ["Module Python", pageUrl(pageFiles.integration, "verifier-le-jeton")],
       ["Démo site partenaire", pageUrl(pageFiles.demo, "partenaire")],
     ],
   },

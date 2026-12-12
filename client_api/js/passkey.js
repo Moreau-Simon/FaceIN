@@ -132,7 +132,7 @@ class PasskeyManager {
   async creerPourInscription(demande, prfSel) {
     if (!this.estDisponible()) {
       throw new Error(
-        "Pour créer un compte, votre appareil doit permettre le déverrouillage (Windows Hello, Face ID, empreinte…). Essayez avec un navigateur récent.",
+        "Pour créer un compte, votre appareil doit permettre le déverrouillage. Essayez avec un navigateur récent.",
       );
     }
     const o = demande.options;

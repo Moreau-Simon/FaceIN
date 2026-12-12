@@ -8,6 +8,48 @@
 - **Décisions** : plus de sur-titres au-dessus des titres (certains intégrés au titre) ; toutes les couleurs et polices passent par des jetons `:root` (`--font-body`, `--font-mono`, teintes de composants) ; dégradés violet-rose remplacés ; points « fenêtre » retirés des blocs de code, du terminal et de la fenêtre de vérification ; textes fonctionnels à 11 px minimum ; bords de champs à 3:1 ; états désactivés sur trois canaux ; `--spring` passe à une sortie exponentielle sans rebond ; états cachés au repos limités à `html.js`.
 - **Dérogations** (tampon en tête de `styles/site.css`) : 38iii, 47c, 39b, 49b, 80 (rubans), 28b (flux caméra).
 - **Laissé à un restyle** : chapeaux des héros au format `.note`, pages documentaires (À propos, Confidentialité) en cartes empilées, quatre graisses sur Démonstration et Intégration.
+## [2026-12-12] Retouche Hallmark (polish) du site
+
+- Sur-titres retirés : « Fonctionnement » (haut de Fonctionnement), « Offres », « Comparer les offres », « Questions sur les offres » (Offres) ; les titres disent déjà la même chose.
+- Couleurs écrites en dur du schéma de Fonctionnement remplacées par les jetons existants (`--paper`, `--green-text`, `--violet-a45`, `--muted` pour la pastille « en attente »).
+- Texte des pages légales limité à 62ch (environ 80 caractères par ligne au lieu de 89).
+- Onglets inactifs de Connexion en `--color-ink-2` (contraste 4,26:1 auparavant, sous le seuil AA).
+- Suite de la revue, validée par l'utilisateur : pages légales et À propos sans cartes (sections séparées par un filet, texte aligné sur le titre du haut) ; phrase sous le grand titre des pages en taille de lecture (1,06rem, `--slate`) au lieu de `.note` ; titre de la bande « Ce qui circule à chaque étape » à la taille des autres titres de section (40 px) ; vide entre l'introduction et le formulaire de Contact réduit.
+
+## [2026-12-12] Erreurs du navigateur traduites, messages simplifiés
+
+- Plus aucun message technique du navigateur à l'écran (par exemple l'erreur WebAuthn en anglais avec un lien w3.org quand on annule le déverrouillage de l'appareil). Client FaceIN : `messageErreur(error, contexte)` dans `facein-core.js` ; site : `friendlyError` (`src/lib/facein/errors.ts`). Les erreurs sont reconnues à leur nom (NotAllowedError, InvalidStateError, NotReadableError…), une coupure réseau est détectée, un texte technique restant est remplacé par un message générique ; un message déjà rédigé en français est gardé. Le détail technique reste dans le journal de débogage.
+- Zone de messages sous la caméra : texte simple, sans cadre ni fond (gris, vert en cas de réussite, rouge en cas d'erreur). Consignes de départ raccourcies : « Saisissez votre e-mail pour vous connecter. », « Choisissez un pseudo et saisissez votre e-mail. ».
+- Parenthèses « (Windows Hello, Face ID, empreinte…) » retirées des textes visibles (client et site).
+
+## [2026-12-12] Messages de connexion sous la caméra, rubans plus grands
+
+- Client FaceIN (Connexion et Inscription) : la zone de messages (#status-auth, #status-register) est déplacée sous la caméra, dans le scanner, en pleine largeur. Il n'y a plus de zone de messages sous le bouton. La consigne courte du scanner reste masquée (utilisée par le script uniquement) : une seule zone de messages.
+- Rubans des pages Intégrer et « Légal » : épaissis de 20 %, et le haut de page fait au moins 420 à 540 px (texte centré verticalement), pour des rubans plus grands et moins de blanc. Sous 860 px : bande de 220 px au-dessus du titre. Bouts mesurés dans le bloc sur les 5 pages, de 375 à 1440 px.
+
+## [2026-12-12] Un seul téléphone sur tout le site, sections en français
+
+- Téléphone commun (`src/components/ui/Phone.tsx`, classes `.device-frame`, `.face-enclave`) : cadre blanc, trait foncé de 2, arrondi de 18 pour 96 de large, barre grise en haut (29 % de la largeur), sans ombre. Visage : le visage FaceIN dans un disque violet clair, avec deux anneaux de halo quand il est actif. Repris par le schéma de Fonctionnement, l'animation « appareil perdu » et le widget « identité » (version HTML aux mêmes mesures).
+- Schéma de Fonctionnement : la mention sous le visage reprend celle du widget « identité » (puce verte « Image », pastille verte « reste ici »).
+- Sections en français, sur leur libellé : qui-fait-quoi, donnees, appareil-perdu (Fonctionnement) ; prerequis, vue-ensemble, ressources, declarer-le-service, redirection, verifier-le-jeton, contrat-api (Intégrer) ; securite, equipe, developpeurs (Accueil). Les anciens noms anglais, en # ou en chemin, redirigent vers les nouveaux.
+
+## [2026-12-12] Adresses de section en /page/section, titres « FaceIN - Page »
+
+- Sections : /fonctionnement/echanges remplace /fonctionnement#echanges. Un lien vers une section de la page affichée ne recharge pas la page : l'adresse change (pushState) et la page défile ; Retour et Suivant suivent (`src/app/sections.ts`). Les anciens liens en # sont réécrits à l'ouverture. Exceptions gardées : le lien d'évitement clavier #main-content (lien d'accessibilité, pas une adresse) et les anciens #register / #demo de Connexion.
+- Démonstration : l'espace choisi est dans l'adresse (/demonstration/utilisateur, /demonstration/partenaire).
+- Base de Vite passée de « ./ » à « / », et liens internes absolus (`pageUrl`) : avec deux niveaux d'adresse, les chemins relatifs (./assets, « offres ») pointeraient vers /fonctionnement/assets. Le site reste publiable dans un sous-dossier en changeant la base au build.
+- NGINX : /<page>/<section> sert <page>.html (liste fermée des pages). Vite en développement fait de même.
+- Titres d'onglets : tous au format « FaceIN - Page » (FaceIN - Offres, FaceIN - Intégrer…).
+- Rubans : cadre agrandi (640 × 580) pour que les bouts ne soient jamais coupés, mouvement compris (mesuré sur les 5 pages, de 375 à 1440 px). Mentions légales : trois rubans fins autour du ruban principal.
+- Fonctionnement : schéma refait sans légende, sur la moitié de la largeur, avec un dessin identique pour les éléments de même nature (même cadre pour l'appareil et le site, mêmes cercles et pastilles pour les vérificateurs, même pointillé pour les liens).
+
+## [2026-12-12] Rubans par page et nouvelle animation de Fonctionnement
+
+- Rubans en haut de page sur Intégrer, À propos, Confidentialité, Conditions générales et Mentions légales (`PageRibbons`). Mêmes dégradés que le reste du site, mais une forme et un mouvement liés au sujet : rubans qui se tressent (Intégrer), éventail (À propos), ruban enroulé (Confidentialité), bandes parallèles coupées net (CGV), ruban unique (Mentions légales).
+- Haut du bloc toujours couvert : chaque ruban part 160 unités au-dessus du bloc et les mouvements restent bien plus petits. Chaque ruban a une vraie fin (bout arrondi ou coupé), sans fondu.
+- En dessous de 860 px, les rubans forment une bande au-dessus du titre, pour ne pas passer derrière le texte. En mouvement réduit, ils sont fixes.
+- Fonctionnement : l'animation « appareil vers A, B, C » est remplacée par le trajet d'une connexion en cinq temps qui bouclent (scan, image gardée sur l'appareil, preuve envoyée, accord 2 sur 3, site connecté), avec une légende par étape.
+
 ## [2026-12-11] Maillage du visage : traits noirs et épais sur /connexion
 
 - Cause : intégrée au site, la feuille du client déclare ses variables (`--mesh-*`) sur le conteneur de la carte (`:root` devient `:scope`). `client_api/js/face-overlay.js` les lisait sur `<html>`, où elles sont vides. Le canvas gardait donc son noir opaque par défaut, et le halo prévu presque transparent (environ 4 à 10 px de large) devenait un trait noir épais. Dans la fenêtre /popup/ seule, le problème n'apparaissait pas.
