@@ -47,7 +47,7 @@ const stories = {
     label: "Étapes de l’identité liée à un appareil",
     render: (step) => <IdentityVisual step={step} />,
     steps: [
-      { title: "Inscription", range: [0, 0], detail: "Votre identité est créée sur votre appareil, au moment de l’inscription, et protégée par le déverrouillage de l’appareil (Windows Hello, Touch ID, code de l’appareil…)." },
+      { title: "Inscription", range: [0, 0], detail: "Votre identité est créée sur votre appareil, au moment de l’inscription, et protégée par le déverrouillage de l’appareil." },
       { title: "Sous clé", range: [1, 1], detail: "Ce qui sert à reconnaître votre visage est rangé sous clé sur cet appareil, et seul son déverrouillage peut l’ouvrir. Il n’est envoyé nulle part." },
       { title: "Code de contrôle", range: [2, 2], detail: "Seul un code de contrôle est envoyé à FaceIN. Il sert à vérifier vos connexions suivantes, mais ne permet pas de reconstituer votre visage." },
       { title: "Désactivation", range: [3, 3], detail: "Si l’appareil est perdu ou volé, ce code est désactivé chez tous les vérificateurs. Vous pouvez ensuite recréer votre identité sur un nouvel appareil." },

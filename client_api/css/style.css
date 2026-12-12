@@ -898,30 +898,29 @@ video {
     outline-color: var(--color-glyph-4);
 }
 
+/* Zone de messages sous la caméra (dans le scanner) : texte simple, sans cadre ni fond.
+   Couleur selon l'état : neutre (consigne), vert (réussite), rouge (erreur). */
 .status-box {
-    padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--color-rule);
-    border-radius: var(--radius-input);
-    font-size: 13px;
+    justify-self: stretch;
+    width: 100%;
+    min-height: 1.45em;
+    padding: 0;
+    color: var(--color-ink-2);
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     line-height: 1.45;
-    text-wrap: pretty;
-}
-
-.status-info {
-    color: var(--color-ink-2);
-    background: var(--color-accent-wash);
+    text-align: center;
+    text-wrap: balance;
 }
 
 .status-success {
     color: var(--color-success);
-    background: var(--color-success-soft);
     font-weight: 500;
 }
 
 .status-error {
     color: var(--color-error);
-    background: var(--color-error-soft);
+    font-weight: 500;
 }
 
 .tech-log {

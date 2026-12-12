@@ -1,4 +1,5 @@
 import { loadFaceApi, type FaceApiResult } from "./vendor";
+import { friendlyError } from "./errors";
 
 let modelsPromise: Promise<void> | null = null;
 
@@ -36,7 +37,7 @@ export function describeCameraError(error: unknown): string {
     }
     if (error.name === "NotReadableError") return "La caméra est déjà utilisée par une autre application.";
   }
-  return error instanceof Error ? error.message : "Impossible de démarrer la caméra.";
+  return friendlyError(error, "Impossible de démarrer la caméra.");
 }
 
 export function loadFaceModels(): Promise<void> {

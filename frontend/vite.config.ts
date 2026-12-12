@@ -38,8 +38,8 @@ function htmlIncludes(): Plugin {
 }
 
 /**
- * Adresses propres en développement : /offres sert offres.html, comme NGINX en production
- * (try_files $uri $uri.html). Les anciennes adresses en .html restent servies telles quelles.
+ * Adresses propres en développement : /offres sert offres.html, et une section (/fonctionnement/echanges)
+ * sert la page fonctionnement.html, comme NGINX en production. Les anciennes adresses en .html restent servies.
  */
 function cleanUrls(): Plugin {
   return {
@@ -47,8 +47,9 @@ function cleanUrls(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const [path, query = ""] = (req.url ?? "").split("?");
-        const slug = path.replace(/^\/+|\/+$/g, "");
-        if (/^[a-z-]+$/.test(slug) && existsSync(resolve(root, `${slug}.html`))) {
+        const match = /^\/([a-z-]+)(?:\/[a-z0-9-]+)?\/?$/.exec(path);
+        const slug = match?.[1];
+        if (slug && existsSync(resolve(root, `${slug}.html`))) {
           req.url = `/${slug}.html${query ? `?${query}` : ""}`;
         }
         next();
@@ -58,7 +59,8 @@ function cleanUrls(): Plugin {
 }
 
 export default defineConfig({
-  base: "./",
+  // Base absolue : une adresse de section (/fonctionnement/echanges) a deux niveaux, des chemins relatifs (./assets) y casseraient.
+  base: "/",
   plugins: [react(), htmlIncludes(), cleanUrls()],
   server: {
     proxy: {

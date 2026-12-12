@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentRoute } from "../app/routes";
-import { mainNavigation, pageFiles } from "../app/navigation";
+import { mainNavigation, pageFiles, pageUrl, type PageFile } from "../app/navigation";
 import { getSession } from "../lib/facein/session";
 import { BrandMark } from "../components/ui/BrandMark";
 
@@ -39,7 +39,7 @@ export function Header() {
       </a>
       <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
         <div className="site-header__inner">
-          <a className="brand" href={pageFiles.home} aria-label="FaceIN - accueil">
+          <a className="brand" href={pageUrl(pageFiles.home)} aria-label="FaceIN - accueil">
             <BrandMark />
             <span>Face<b>IN</b></span>
           </a>
@@ -66,7 +66,7 @@ export function Header() {
                 <a
                   key={item.label}
                   href={item.href}
-                  aria-current={item.href === currentPage ? "page" : undefined}
+                  aria-current={item.href === pageUrl(currentPage as PageFile) ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                 >
                   {item.label}
@@ -76,7 +76,7 @@ export function Header() {
             <div className="site-nav__actions">
               <a
                 className="button button-primary button-small"
-                href={signedIn ? pageFiles.espace : pageFiles.connection}
+                href={pageUrl(signedIn ? pageFiles.espace : pageFiles.connection)}
                 aria-current={currentPage === (signedIn ? pageFiles.espace : pageFiles.connection) ? "page" : undefined}
                 onClick={() => setMenuOpen(false)}
               >

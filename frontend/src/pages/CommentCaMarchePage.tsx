@@ -1,4 +1,4 @@
-import { pageFiles } from "../app/navigation";
+import { pageFiles, pageUrl } from "../app/navigation";
 import { FlowIcon } from "../components/home/FlowDiagram";
 import { HowHeroArt } from "../components/how/HowHeroArt";
 import { HowStory } from "../components/how/HowStory";
@@ -9,7 +9,7 @@ import { SectionNav } from "../components/ui/SectionNav";
 import "../../styles/how.css";
 
 const steps: HowStep[] = [
-  { title: "Créer un compte FaceIN", status: "Sur votre appareil", description: "Votre visage est filmé et analysé dans votre navigateur, avec quelques gestes simples pour vérifier que vous n’êtes pas une photo. FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage ; le reste demeure sur votre appareil, protégé par son déverrouillage (Windows Hello, Face ID…)." },
+  { title: "Créer un compte FaceIN", status: "Sur votre appareil", description: "Votre visage est filmé et analysé dans votre navigateur, avec quelques gestes simples pour vérifier que vous n’êtes pas une photo. FaceIN ne reçoit qu’un code de contrôle, impossible à retransformer en visage ; le reste demeure sur votre appareil, protégé par son déverrouillage." },
   { title: "Changer d’appareil", status: "Désactiver puis recréer", description: "Votre identité est liée à votre appareil. Sur un nouvel appareil, vous désactivez l’ancien compte et en créez un nouveau en quelques secondes." },
   { title: "Prouver que c’est vous", status: "Sans montrer votre visage", description: "Quand un site vous demande de vous connecter, votre appareil fabrique une preuve que c’est bien vous, valable pour cette connexion uniquement. Elle ne contient rien de votre visage." },
   { title: "Faire vérifier par plusieurs nœuds", status: "Accord de 2 sur 3", description: "La preuve est vérifiée par trois nœuds indépendants, des serveurs vérificateurs gérés séparément. La connexion n’est acceptée que si au moins deux d’entre eux sont d’accord." },
@@ -19,9 +19,9 @@ const steps: HowStep[] = [
 const sections = [
   { id: "etapes", label: "Étapes" },
   { id: "echanges", label: "Échanges" },
-  { id: "architecture", label: "Qui fait quoi" },
-  { id: "privacy", label: "Données" },
-  { id: "revocation", label: "Appareil perdu" },
+  { id: "qui-fait-quoi", label: "Qui fait quoi" },
+  { id: "donnees", label: "Données" },
+  { id: "appareil-perdu", label: "Appareil perdu" },
   { id: "questions", label: "Questions" },
 ];
 
@@ -58,7 +58,7 @@ export function CommentCaMarchePage() {
             <h1>Comment FaceIN <span>fonctionne.</span></h1>
             <p className="note">De l’analyse de votre visage sur votre appareil jusqu’à la réponse donnée au site : chaque étape, et ce qui circule entre elles.</p>
             <div className="button-row">
-              <a className="button button-primary" href="#architecture">Qui fait quoi <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.howItWorks, "qui-fait-quoi")}>Qui fait quoi <span className="button-arrow" aria-hidden="true" /></a>
             </div>
           </div>
           <HowHeroArt />
@@ -85,7 +85,7 @@ export function CommentCaMarchePage() {
         </div>
       </section>
 
-      <section className="container section-padding" id="architecture">
+      <section className="container section-padding" id="qui-fait-quoi">
         <SectionHeading title="Les acteurs d’une connexion." align="center" />
         <div className="actor-grid">
           <Reveal className="actor-card actor-card--browser">
@@ -111,7 +111,7 @@ export function CommentCaMarchePage() {
         </div>
       </section>
 
-      <section className="container section-padding" id="privacy">
+      <section className="container section-padding" id="donnees">
         <SectionHeading title="Ce qui reste chez vous, et ce qui est échangé." align="center" />
         <div className="privacy-columns">
           <article className="privacy-column privacy-column--local">
@@ -123,10 +123,10 @@ export function CommentCaMarchePage() {
             <ul><li>La preuve que c’est bien vous</li><li>Le site qui demande la connexion</li><li>Quelques informations utiles à la sécurité, gardées pour une durée limitée</li></ul>
           </article>
         </div>
-        <a className="text-link" href={pageFiles.privacy}>Lire la politique de confidentialité <span aria-hidden="true">↗</span></a>
+        <a className="text-link" href={pageUrl(pageFiles.privacy)}>Lire la politique de confidentialité <span aria-hidden="true">↗</span></a>
       </section>
 
-      <section className="renewal-section" id="revocation">
+      <section className="renewal-section" id="appareil-perdu">
         <div className="container renewal-section__inner">
           <div>
             <h2>Appareil perdu : votre compte est désactivé partout.</h2>

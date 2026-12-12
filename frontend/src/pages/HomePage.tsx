@@ -39,7 +39,7 @@ function TrustTicker() {
 const benefits = [
   {
     title: "Une connexion sans mot de passe",
-    detail: "Votre visage et le déverrouillage de votre appareil (Windows Hello, Face ID, empreinte…) suffisent : aucun mot de passe à retenir, à réutiliser ou à se faire voler.",
+    detail: "Votre visage et le déverrouillage de votre appareil suffisent : aucun mot de passe à retenir, à réutiliser ou à se faire voler.",
   },
   {
     title: "Un visage qui reste sur votre appareil",
@@ -65,8 +65,8 @@ export function HomePage() {
             </h1>
             <p className="hero-footnote">FaceIN vous reconnaît grâce à votre visage, directement sur votre appareil. Le site où vous vous connectez reçoit seulement la confirmation que c’est bien vous, jamais votre image.</p>
             <div className="button-row">
-              <a className="button button-primary" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
-              <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "architecture")}>Comment c’est protégé <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-primary" href={pageUrl(pageFiles.howItWorks)}>Découvrir le fonctionnement <span className="button-arrow" aria-hidden="true" /></a>
+              <a className="button button-outline" href={pageUrl(pageFiles.howItWorks, "qui-fait-quoi")}>Comment c’est protégé <span className="button-arrow" aria-hidden="true" /></a>
             </div>
             <p className="hero-footnote"><span>Biométrie traitée localement.</span>{" "}<span>Preuve contrôlée par plusieurs vérificateurs indépendants.</span></p>
           </div>
@@ -112,7 +112,7 @@ export function HomePage() {
         <div className="container"><DemoBanner /></div>
       </section>
 
-      <section className="security-section grid-lines" id="security">
+      <section className="security-section grid-lines" id="securite">
         <div className="container">
           <div className="revocation-block">
             <div className="revocation-block__copy">
@@ -122,7 +122,7 @@ export function HomePage() {
             </div>
             <RevocationPropagation />
           </div>
-          <div className="people-grid" id="team">
+          <div className="people-grid" id="equipe">
             <div className="people-intro">
                             <h2>La sécurité dès la conception.</h2>
               <h3>Pour vous : votre visage ne devient pas une donnée stockée ailleurs</h3>
@@ -139,14 +139,14 @@ export function HomePage() {
             </div>
           </div>
           <div className="audience-grid">
-            <article><h3>Pour les services.</h3><p>Chaque site partenaire reçoit une confirmation signée, valable pour lui seul et pour une durée limitée, qu’il vérifie avant d’ouvrir la session.</p><a className="text-link" href={pageFiles.integration}>Intégrer FaceIN <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Protection contre la fraude.</h3><p>De petits gestes demandés au hasard (cligner des yeux, tourner la tête) et une détection des photos écartent les tentatives simples. Chaque connexion ne sert qu’une fois.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "privacy")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Des vérificateurs qui se surveillent.</h3><p>Les vérificateurs comparent régulièrement leurs données : si l’un d’eux diverge, c’est détecté et corrigé automatiquement.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "revocation")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Pour les services.</h3><p>Chaque site partenaire reçoit une confirmation signée, valable pour lui seul et pour une durée limitée, qu’il vérifie avant d’ouvrir la session.</p><a className="text-link" href={pageUrl(pageFiles.integration)}>Intégrer FaceIN <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Protection contre la fraude.</h3><p>De petits gestes demandés au hasard (cligner des yeux, tourner la tête) et une détection des photos écartent les tentatives simples. Chaque connexion ne sert qu’une fois.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "donnees")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Des vérificateurs qui se surveillent.</h3><p>Les vérificateurs comparent régulièrement leurs données : si l’un d’eux diverge, c’est détecté et corrigé automatiquement.</p><a className="text-link" href={pageUrl(pageFiles.howItWorks, "appareil-perdu")}>En savoir plus <span className="button-arrow" aria-hidden="true" /></a></article>
           </div>
         </div>
       </section>
 
-      <section className="developer-section" id="developers">
+      <section className="developer-section" id="developpeurs">
         <div className="container">
           <div className="developer-heading">
             <div>
@@ -169,9 +169,9 @@ export function HomePage() {
             </div>
           </div>
           <div className="developer-resources">
-            <article><h3>Bouton de connexion.</h3><p>Ajoutez le bouton « Se connecter avec FaceIN » et personnalisez son apparence.</p><a className="text-link" href={pageUrl(pageFiles.integration, "redirect")}>Voir l’exemple <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Redirection FaceIN.</h3><p>Votre page envoie le visiteur sur FaceIN, qui le ramène avec un jeton une fois la vérification terminée.</p><a className="text-link" href={pageUrl(pageFiles.integration, "redirect")}>Voir le script <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Module Python.</h3><p>Vérifiez le jeton côté serveur avec <code>facein_verify</code> avant d’ouvrir une session.</p><a className="text-link" href={pageUrl(pageFiles.integration, "verify-token")}>Voir l’exemple <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Bouton de connexion.</h3><p>Ajoutez le bouton « Se connecter avec FaceIN » et personnalisez son apparence.</p><a className="text-link" href={pageUrl(pageFiles.integration, "redirection")}>Voir l’exemple <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Redirection FaceIN.</h3><p>Votre page envoie le visiteur sur FaceIN, qui le ramène avec un jeton une fois la vérification terminée.</p><a className="text-link" href={pageUrl(pageFiles.integration, "redirection")}>Voir le script <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Module Python.</h3><p>Vérifiez le jeton côté serveur avec <code>facein_verify</code> avant d’ouvrir une session.</p><a className="text-link" href={pageUrl(pageFiles.integration, "verifier-le-jeton")}>Voir l’exemple <span className="button-arrow" aria-hidden="true" /></a></article>
           </div>
         </div>
       </section>
@@ -187,8 +187,8 @@ export function HomePage() {
             </div>
           </div>
           <div className="closing-links">
-            <article><h3>Offres</h3><p>Des formules adaptées à la taille de votre service.</p><a className="text-link" href={pageFiles.pricing}>Voir les offres <span className="button-arrow" aria-hidden="true" /></a></article>
-            <article><h3>Guide d’intégration</h3><p>Toutes les étapes pour ajouter FaceIN à votre site.</p><a className="text-link" href={pageFiles.integration}>Lire le guide <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Offres</h3><p>Des formules adaptées à la taille de votre service.</p><a className="text-link" href={pageUrl(pageFiles.pricing)}>Voir les offres <span className="button-arrow" aria-hidden="true" /></a></article>
+            <article><h3>Guide d’intégration</h3><p>Toutes les étapes pour ajouter FaceIN à votre site.</p><a className="text-link" href={pageUrl(pageFiles.integration)}>Lire le guide <span className="button-arrow" aria-hidden="true" /></a></article>
           </div>
         </div>
       </section>

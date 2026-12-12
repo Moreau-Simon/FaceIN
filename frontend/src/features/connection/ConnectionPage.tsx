@@ -4,6 +4,7 @@ import { RibbonArtwork } from "../../components/visuals/Artwork";
 import { recordConnection } from "../../lib/facein/connections";
 import { mountFaceinClient, showClientTab } from "../../lib/facein/embed";
 import { createSession, getSession } from "../../lib/facein/session";
+import { friendlyError } from "../../lib/facein/errors";
 
 /*
  * Page de connexion du site FaceIN.
@@ -27,11 +28,11 @@ function readTab(): Tab {
 
 /** Garde l'adresse en accord avec l'onglet choisi, sans recharger ni perdre les paramètres partenaire. */
 function syncAddress(tab: Tab) {
-  const target = new URL(tab === "register" ? pageFiles.signup : pageFiles.connection, window.location.href);
+  const target = new URL(pageUrl(tab === "register" ? pageFiles.signup : pageFiles.connection), window.location.href);
   target.search = window.location.search;
   if (target.pathname === window.location.pathname && !window.location.hash) return;
   window.history.replaceState(null, "", target);
-  document.title = tab === "register" ? "Inscription - FaceIN" : "Connexion - FaceIN";
+  document.title = tab === "register" ? "FaceIN - Inscription" : "FaceIN - Connexion";
 }
 
 function signedInUser(): string | null {
@@ -55,7 +56,7 @@ export function ConnectionPage() {
     mountFaceinClient(container, SCOPE_CLASS, readTab())
       .then(() => setClient({ kind: "ready" }))
       .catch((cause: unknown) =>
-        setClient({ kind: "error", message: cause instanceof Error ? cause.message : "Le client FaceIN n’a pas pu être chargé." }),
+        setClient({ kind: "error", message: friendlyError(cause, "Le client FaceIN n’a pas pu être chargé.") }),
       );
   }, []);
 

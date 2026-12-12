@@ -244,8 +244,8 @@ class FaceInCore {
             this.switchTab('auth');
         }
         const attente = this.currentTab === 'auth'
-            ? "Saisissez l’adresse e-mail de votre compte, puis cliquez sur « Se connecter avec FaceIN »."
-            : "Choisissez un pseudo, saisissez votre e-mail et cochez la case pour créer votre compte.";
+            ? "Saisissez votre e-mail pour vous connecter."
+            : "Choisissez un pseudo et saisissez votre e-mail.";
         this.updateStatus(attente, false, this.currentTab);
         this.log("La caméra attend la validation du formulaire et du consentement.");
     }
@@ -272,7 +272,7 @@ class FaceInCore {
         } catch (err) {
             this.log(`Erreur d'initialisation caméra/IA: ${err.message}`, "error");
             this.afficherRelanceCamera();
-            this.updateStatus(err.message || "Caméra indisponible.", true);
+            this.updateStatus(this.messageErreur(err, 'camera'), true);
             return false;
         }
     }
@@ -602,6 +602,64 @@ class FaceInCore {
     }
 
     /**
+     * Message affichable pour une erreur : jamais le texte technique du navigateur (souvent en
+     * anglais, avec un lien vers une spécification). Les erreurs du navigateur sont reconnues
+     * à leur nom (DOMException) ; un message déjà rédigé en français par FaceIN est gardé.
+     * Le détail technique reste dans le journal (this.log).
+     * @param {unknown} error
+     * @param {'passkey'|'camera'|'general'} [contexte='general']
+     * @returns {string}
+     */
+    messageErreur(error, contexte = 'general') {
+        const nom = error && typeof error === 'object' ? String(error.name || '') : '';
+        const brut = String((error && error.message) || error || '');
+
+        if (contexte === 'camera') {
+            if (nom === 'NotAllowedError' || nom === 'SecurityError') return "L’accès à la caméra est bloqué. Autorisez-le dans votre navigateur, puis réessayez.";
+            if (nom === 'NotFoundError' || nom === 'OverconstrainedError') return "Aucune caméra n’a été trouvée sur cet appareil.";
+            if (nom === 'NotReadableError' || nom === 'AbortError') return "La caméra est utilisée par une autre application. Fermez-la, puis réessayez.";
+        }
+        switch (nom) {
+            case 'NotAllowedError':
+                return "Le déverrouillage de l’appareil a été annulé ou a pris trop de temps. Réessayez.";
+            case 'AbortError':
+                return "L’opération a été annulée. Réessayez.";
+            case 'InvalidStateError':
+                return "Cet appareil est déjà associé à ce compte.";
+            case 'NotSupportedError':
+                return "Cet appareil ou ce navigateur ne permet pas le déverrouillage de l’appareil. Essayez avec un navigateur récent.";
+            case 'SecurityError':
+                return "Le déverrouillage de l’appareil n’est pas autorisé sur cette adresse.";
+            case 'TimeoutError':
+                return "L’opération a pris trop de temps. Réessayez.";
+            case 'QuotaExceededError':
+                return "L’espace de stockage de votre navigateur est plein. Libérez de la place, puis réessayez.";
+            case 'UnknownError':
+            case 'ConstraintError':
+            case 'DataError':
+            case 'OperationError':
+                return "Une erreur est survenue sur cet appareil. Réessayez.";
+            default:
+                break;
+        }
+        if (/failed to fetch|networkerror|load failed|network request failed/i.test(brut)) {
+            return "Impossible de joindre FaceIN. Vérifiez votre connexion internet, puis réessayez.";
+        }
+        if (/^Erreur HTTP (\d+)/i.test(brut) || /^HTTP \d+/i.test(brut)) {
+            return "FaceIN ne répond pas pour le moment. Réessayez dans quelques instants.";
+        }
+        // Texte technique (anglais, lien, trace) : message générique.
+        if (!brut || /https?:\/\/|\b(the|was|is|not|failed|error|undefined|null|cannot|unexpected|invalid|operation)\b/i.test(brut)) {
+            return contexte === 'passkey'
+                ? "Le déverrouillage de l’appareil n’a pas abouti. Réessayez."
+                : contexte === 'camera'
+                    ? "La caméra n’a pas pu démarrer. Réessayez."
+                    : "Une erreur inattendue est survenue. Réessayez.";
+        }
+        return brut;
+    }
+
+    /**
      * Si l'échec vient de la caméra, affiche la consigne courte et le bouton
      * de relance, puis indique à l'appelant qu'il n'y a rien d'autre à faire.
      * @param {Error} error
@@ -611,7 +669,7 @@ class FaceInCore {
         if (!error || error.camera !== true) return false;
         this.log(`[Caméra] ${error.message}`, 'error');
         this.afficherRelanceCamera();
-        this.updateStatus(error.message, true);
+        this.updateStatus(this.messageErreur(error, 'camera'), true);
         return true;
     }
 
@@ -784,7 +842,7 @@ class FaceInCore {
 
             // Étape 3 : Passkey du compte (exigée à chaque connexion). Sa sortie
             // PRF, si l'appareil la fournit, chiffre le modèle facial.
-            this.updateStatus("Confirmez avec le déverrouillage de votre appareil (Windows Hello, Face ID, empreinte…).", false, 'register');
+            this.updateStatus("Confirmez avec le déverrouillage de votre appareil.", false, 'register');
             const prfSel = window.ModeleChiffre.octetsAleatoires(32);
             const creation = await window.PasskeyManager.creerPourInscription(prep.passkey, prfSel);
 
@@ -858,7 +916,7 @@ class FaceInCore {
             console.error("[Inscription] Erreur:", error);
             this.log(`[Inscription] Erreur: ${error.message}`, "error");
             if (!this.gererErreurCamera(error)) {
-                this.updateStatus(`❌ ${error.message}`, true, 'register');
+                this.updateStatus(`❌ ${this.messageErreur(error)}`, true, 'register');
             }
         } finally {
             this.setProcessing(false, 'register');
@@ -996,7 +1054,7 @@ class FaceInCore {
           // Elle signe le challenge de la session et, en mode PRF, fournit la clé
           // du modèle facial : le modèle n'est lisible qu'après cette étape.
           this.updateStatus(
-            "Confirmez avec le déverrouillage de votre appareil (Windows Hello, Face ID, empreinte…).",
+            "Confirmez avec le déverrouillage de votre appareil.",
             false,
             "auth",
           );
@@ -1193,7 +1251,7 @@ class FaceInCore {
         } catch (error) {
             console.error("[Connexion] Erreur:", error);
             if (this.gererErreurCamera(error)) return;
-            let displayMsg = this.messageRefus(error.message);
+            let displayMsg = this.messageRefus(this.messageErreur(error));
             // Distance contrôlée en JS avant la preuve (zkp-engine.js) ; « Assert
             // Failed » reste un filet si le témoin Circom échoue malgré tout.
             if (
@@ -1232,7 +1290,7 @@ class FaceInCore {
                 bouton.hidden = true;
             } catch (err) {
                 this.log(`[Passkey] Échec : ${err.message}`, 'error');
-                this.updateStatus(`❌ Passkey non associée : ${err.message}`, true, 'auth');
+                this.updateStatus(`❌ ${this.messageErreur(err, 'passkey')}`, true, 'auth');
             } finally {
                 bouton.disabled = false;
             }
@@ -1341,7 +1399,7 @@ class FaceInCore {
             return;
         }
 
-        if (/^(renseignez votre identifiant|saisissez (?:identifiant|l'adresse e-mail))/i.test(message)) {
+        if (/^(renseignez votre identifiant|saisissez (?:identifiant|l'adresse e-mail|votre e-mail)|choisissez un pseudo)/i.test(message)) {
             compteur.textContent = 'En attente';
             titre.textContent = message;
             window.FaceGlyph?.cacher(glyphe);

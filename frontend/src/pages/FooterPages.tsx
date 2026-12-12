@@ -1,17 +1,21 @@
 import type { ReactNode } from "react";
 import { contactEmail } from "../app/content";
 import { pageFiles, pageUrl } from "../app/navigation";
+import { PageRibbons, type RibbonVariant } from "../components/visuals/PageRibbons";
 
 type InformationPageProps = {
   title: string;
   description: string;
+  /** Forme des rubans du haut de page, propre au sujet de la page. */
+  ribbons: RibbonVariant;
   children: ReactNode;
 };
 
-function InformationPage({ title, description, children }: InformationPageProps) {
+function InformationPage({ title, description, ribbons, children }: InformationPageProps) {
   return (
     <div className="footer-content-page">
-      <section className="page-hero page-hero--single grid-lines">
+      <section className="page-hero page-hero--single page-hero--ribbons grid-lines">
+        <PageRibbons variant={ribbons} />
         <div className="container page-hero__inner">
           <div>
             <h1>{title}</h1>
@@ -46,6 +50,7 @@ function InformationSection({ id, title, children }: InformationSectionProps) {
 export function AboutPage() {
   return (
     <InformationPage
+      ribbons="about"
       title="Votre visage. Votre identité. Votre confidentialité."
       description="FaceIN - Prouver son identité sans dévoiler ses données."
     >
@@ -65,7 +70,7 @@ export function AboutPage() {
           <li><b>La décentralisation :</b> un réseau de nœuds participant à la vérification des preuves, sans dépendre d’un unique serveur de confiance.</li>
           <li><b>La confidentialité :</b> une architecture conçue pour limiter au maximum l’exposition des données personnelles.</li>
         </ul>
-        <a className="text-link" href={pageFiles.howItWorks}>Découvrir le fonctionnement <span aria-hidden="true">↗</span></a>
+        <a className="text-link" href={pageUrl(pageFiles.howItWorks)}>Découvrir le fonctionnement <span aria-hidden="true">↗</span></a>
       </InformationSection>
       <InformationSection id="ambition" title="Que souhaitons-nous ?">
         <p>Nous souhaitons contribuer à faire évoluer les standards de l’identification numérique en démontrant qu’il est possible de concilier simplicité d’utilisation, sécurité et respect de la vie privée.</p>
@@ -99,6 +104,7 @@ export function AboutPage() {
 export function PrivacyPage() {
   return (
     <InformationPage
+      ribbons="privacy"
       title="Confidentialité et protection des données."
       description={"Chez FaceIN, la confidentialité n’est pas une fonctionnalité secondaire\u00a0: elle constitue l’un des fondements de notre projet."}
     >
@@ -228,6 +234,7 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <InformationPage
+      ribbons="terms"
       title="Conditions générales de vente."
       description="Les conditions d’utilisation du compte FaceIN et de souscription aux offres."
     >
@@ -247,7 +254,7 @@ export function TermsPage() {
         <p>La création d’un compte ne constitue pas une souscription à un abonnement et n’entraîne aucun paiement.</p>
         <p>L’utilisateur peut accéder à son espace personnel afin de gérer son compte et utiliser les fonctionnalités disponibles.</p>
         <p>Chaque utilisateur reste responsable de l’utilisation de son compte et de la protection de son appareil ainsi que de ses moyens d’accès.</p>
-        <a className="text-link" href={pageFiles.connection}>Créer un compte ou se connecter <span aria-hidden="true">↗</span></a>
+        <a className="text-link" href={pageUrl(pageFiles.connection)}>Créer un compte ou se connecter <span aria-hidden="true">↗</span></a>
       </InformationSection>
 
       <InformationSection id="offres" title="3. Offres et prestations proposées">
@@ -268,7 +275,7 @@ export function TermsPage() {
         </ul>
         <p>Les conditions définitives sont communiquées au client avant tout engagement.</p>
         <p>Aucun paiement n’est actuellement demandé directement sur le site FaceIN.</p>
-        <a className="text-link" href={pageFiles.pricing}>Consulter les offres <span aria-hidden="true">↗</span></a>
+        <a className="text-link" href={pageUrl(pageFiles.pricing)}>Consulter les offres <span aria-hidden="true">↗</span></a>
       </InformationSection>
 
       <InformationSection id="souscription" title="4. Modalités de souscription aux offres payantes">
@@ -318,6 +325,7 @@ export function TermsPage() {
 export function LegalNoticePage() {
   return (
     <InformationPage
+      ribbons="legal"
       title="Mentions légales."
       description="Retrouvez ici les informations légales relatives à l’édition, à l’hébergement et à l’utilisation du site FaceIN."
     >

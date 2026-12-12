@@ -17,44 +17,34 @@
   .section-nav a > span:last-child { position: relative; z-index: 1; }
   .section-nav__pill { position: absolute; inset: 0; border-radius: inherit; background: var(--violet-soft); }
 
-  /* ---------- Illustration du hero ---------- */
-  .how-hero-art { width: 100%; max-width: 380px; justify-self: center; overflow: visible; }
-  .how-hero-art__link { fill: none; stroke: var(--process-step-edge); stroke-width: 1.5; stroke-dasharray: 5 6; }
-  .how-hero-art__device rect { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
-  .how-hero-art__device svg path { fill: none; stroke: var(--violet); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .how-hero-art__device text { fill: var(--muted); font-size: 11px; }
-  .how-hero-art__proof { transform: translate(182px, 130px); }
-  .how-hero-art__proof path { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 2; }
-  .how-hero-art__node-base { fill: var(--paper); stroke: var(--violet); stroke-width: 1.5; }
-  .how-hero-art__node-ok { fill: var(--green-soft); stroke: var(--node-badge-edge); stroke-width: 1.5; }
-  .how-hero-art__node text { fill: var(--ink); font-size: 13px; font-weight: 600; }
-  .how-hero-art__spark { fill: var(--violet); opacity: 0; }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .how-hero-art__proof { animation: how-proof 5.2s var(--ease) infinite; }
-    .how-hero-art__spark { animation: how-spark 5.2s var(--ease) infinite; }
-    .how-hero-art__node-ok { animation: how-node-ok 5.2s ease infinite; }
-    .how-hero-art__node--2 .how-hero-art__node-ok { animation-delay: .08s; }
-    .how-hero-art__node--3 .how-hero-art__node-ok { animation-delay: .16s; }
-  }
-  @keyframes how-proof {
-    0% { opacity: 0; transform: translate(100px, 130px) scale(.8); }
-    10% { opacity: 1; }
-    38% { opacity: 1; transform: translate(182px, 130px) scale(1); }
-    46% { opacity: 1; transform: translate(182px, 130px) scale(1.15); }
-    56%, 100% { opacity: 0; transform: translate(182px, 130px) scale(.6); }
-  }
-  @keyframes how-spark {
-    0%, 50% { opacity: 0; transform: translate(0, 0); }
-    55% { opacity: 1; }
-    72% { opacity: 1; transform: translate(var(--tx), var(--ty)); }
-    78%, 100% { opacity: 0; transform: translate(var(--tx), var(--ty)); }
-  }
-  @keyframes how-node-ok {
-    0%, 70% { opacity: 0; }
-    76%, 94% { opacity: 1; }
-    100% { opacity: 0; }
-  }
+  /* ---------- Illustration du hero : le trajet d'une connexion ---------- */
+  /* Une colonne sur deux pour le schéma : à 0,6 fr il était trop serré. */
+  .page-how .page-hero__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .how-hero-art { justify-self: end; width: 100%; max-width: 560px; margin: 0; }
+  .how-hero-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+  /* Même dessin pour les éléments de même nature. */
+  .how-hero-art__bar { fill: var(--line); }
+  .how-hero-art__divider { stroke: var(--line); stroke-width: 2; }
+  .how-hero-art__link { fill: none; stroke: var(--process-step-edge); stroke-width: 1.6; stroke-dasharray: 4 6; }
+  .how-hero-art__live { fill: none; stroke: var(--violet); stroke-width: 2; stroke-linejoin: round; }
+  .how-hero-art__dot-ok { fill: var(--green); }
+  .how-hero-art__row { fill: var(--slate); font-size: 12px; }
+  .how-hero-art__kept { fill: var(--green-soft); }
+  .how-hero-art__kept-label { fill: var(--green-text); font-size: 11.5px; font-weight: 500; }
+  .how-hero-art__scan { stroke: var(--violet); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 4px rgb(83 58 253 / 45%)); }
+  .how-hero-art__proof { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 2; }
+  .how-hero-art__node { stroke-width: 1.8; }
+  .how-hero-art__node-label { fill: var(--ink); font-size: 15px; font-weight: 600; }
+  .how-hero-art__badge { fill: var(--green); }
+  .how-hero-art__badge--wait { fill: #98a5b5; }
+  .how-hero-art__dot { fill: #fff; }
+  .how-hero-art__mark { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .how-hero-art__mark--violet { stroke: var(--violet); }
+  .how-hero-art__mark--green { stroke: #0b7a35; stroke-width: 2.6; }
+  .how-hero-art__quorum { fill: var(--muted); font-size: 13px; font-weight: 500; }
+  .how-hero-art__button { fill: var(--violet); }
+  .how-hero-art__done { fill: var(--green-soft); stroke: var(--node-badge-edge); stroke-width: 1.8; }
+  .how-hero-art__done-label { fill: #0b7a35; font-size: 14px; font-weight: 600; }
 
   /* ---------- Récit au défilement ---------- */
   .how-story { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(32px, 5vw, 72px); }

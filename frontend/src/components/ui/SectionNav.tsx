@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { sectionUrl } from "../../app/sections";
 
 type SectionNavItem = { id: string; label: string };
 
 /**
  * Sommaire collant sous l'en-tête : il suit la section lue (pastille glissante)
- * et mène à chaque section par l'ancre, avec le défilement doux du site.
+ * et mène à chaque section par son adresse (/page/section), avec le défilement doux du site.
  */
 export function SectionNav({ items, label }: { items: SectionNavItem[]; label: string }) {
   const [active, setActive] = useState(items[0]?.id);
@@ -54,7 +55,7 @@ export function SectionNav({ items, label }: { items: SectionNavItem[]; label: s
     <nav className="section-nav" aria-label={label}>
       <div className="container section-nav__inner" ref={innerRef}>
         {items.map((item) => (
-          <a key={item.id} href={`#${item.id}`} aria-current={active === item.id ? "location" : undefined}>
+          <a key={item.id} href={sectionUrl(item.id)} aria-current={active === item.id ? "location" : undefined}>
             {active === item.id && <motion.span layoutId={`section-nav-${label}`} className="section-nav__pill" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}
             <span>{item.label}</span>
           </a>

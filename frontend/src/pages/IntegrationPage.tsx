@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { pageFiles, pageUrl } from "../app/navigation";
 import { CodeBlock } from "../components/ui/CodeBlock";
 import { Reveal } from "../components/ui/Reveal";
+import { PageRibbons } from "../components/visuals/PageRibbons";
 
 const docsSearchLabel = "Rechercher dans la doc";
 
@@ -126,7 +127,7 @@ FACEIN_SERVICE_ID=votre-service`;
 
 const integrationSteps = [
   {
-    id: "declare-service",
+    id: "declarer-le-service",
     title: "1. Déclarer votre service",
     searchTerms: "identifiant service audience partenaires origines configuration",
     content: (
@@ -139,7 +140,7 @@ const integrationSteps = [
     ),
   },
   {
-    id: "redirect",
+    id: "redirection",
     title: "2. Rediriger vers FaceIN",
     searchTerms: "redirection retour etat fragment service connexion",
     content: (
@@ -152,7 +153,7 @@ const integrationSteps = [
     ),
   },
   {
-    id: "verify-token",
+    id: "verifier-le-jeton",
     title: "3. Vérifier le jeton côté serveur",
     searchTerms: "POST verify-token backend Python service_id JWT",
     content: (
@@ -165,7 +166,7 @@ const integrationSteps = [
     ),
   },
   {
-    id: "api-contract",
+    id: "contrat-api",
     title: "4. Contrat API et réponse",
     searchTerms: "curl verify-token valid user_id expires_at",
     content: (
@@ -192,12 +193,13 @@ export function IntegrationPage() {
 
   return (
     <div className="page-integration">
-      <section className="page-hero page-hero--single grid-lines">
+      <section className="page-hero page-hero--single page-hero--ribbons grid-lines">
+        <PageRibbons variant="integrate" />
         <div className="container page-hero__inner">
           <div>
                         <h1>Intégrer FaceIN <span>en trois étapes</span></h1>
             <p className="note">Le site partenaire redirige le visiteur vers FaceIN, récupère un jeton JWT à son retour, puis le vérifie côté serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
-            <div className="requirements" id="requirements">
+            <div className="requirements" id="prerequis">
               <span><i>✓</i> Un identifiant de service fourni par FaceIN</span>
               <span><i>✓</i> Un site servi en HTTPS</span>
               <span><i>✓</i> Un backend capable d’appeler <code>/api/verify-token</code></span>
@@ -212,14 +214,14 @@ export function IntegrationPage() {
             <label htmlFor="docs-search">{docsSearchLabel}</label>
             <input id="docs-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
             <nav aria-label="Sommaire de l’intégration">
-              <h2>Démarrer</h2><a href="#overview">Vue d’ensemble</a><a href="#requirements">Avant de commencer</a>
+              <h2>Démarrer</h2><a href={pageUrl(pageFiles.integration, "vue-ensemble")}>Vue d’ensemble</a><a href={pageUrl(pageFiles.integration, "prerequis")}>Avant de commencer</a>
               <h2>Intégration</h2>
-              {integrationSteps.map((step) => <a key={step.id} href={`#${step.id}`}>{step.title.replace(/^\d+\.\s/, "")}</a>)}
-              <h2>Aller plus loin</h2><a href="#resources">Espace partenaire</a>
+              {integrationSteps.map((step) => <a key={step.id} href={pageUrl(pageFiles.integration, step.id)}>{step.title.replace(/^\d+\.\s/, "")}</a>)}
+              <h2>Aller plus loin</h2><a href={pageUrl(pageFiles.integration, "ressources")}>Espace partenaire</a>
             </nav>
           </aside>
           <div className="docs-content">
-            <div id="overview" className="docs-intro">
+            <div id="vue-ensemble" className="docs-intro">
               <h2>Vue d’ensemble : le principe</h2>
               <p><strong>Frontend partenaire</strong> : redirige vers FaceIN et reçoit au retour <code>{"#facein_token=…&user_id=…&service=…&etat=…"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
             </div>
@@ -231,7 +233,7 @@ export function IntegrationPage() {
                 <div><h2>{step.title.replace(/^\d+\.\s/, "")}</h2>{step.content}</div>
               </Reveal>
             ))}
-            <Reveal className="docs-next-step" id="resources">
+            <Reveal className="docs-next-step" id="ressources">
                             <h2>Voir l’espace partenaire</h2>
               <p>Découvrez en démonstration le tableau de bord d’un service partenaire et la configuration de son bouton FaceIN.</p>
               <a className="button button-primary" href={pageUrl(pageFiles.demo, "partenaire")}>Voir l’espace partenaire <span className="button-arrow" aria-hidden="true" /></a>

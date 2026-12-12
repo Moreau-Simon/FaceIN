@@ -1092,8 +1092,9 @@
 
   /* ---------- Widget 4 : identité liée à un appareil ---------- */
   .identity-visual { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; gap: 8px; height: 100%; min-height: 260px; padding: 8px 20px 22px; }
-  .identity-device { position: relative; display: grid; justify-items: center; gap: 6px; width: 118px; padding: 22px 10px 14px; border: 2px solid var(--device-frame); border-radius: 22px; background: var(--paper); box-shadow: var(--sh-md); font-size: .7rem; }
-  .identity-device__notch { position: absolute; top: 7px; width: 34px; height: 5px; border-radius: 3px; background: var(--device-frame); }
+  /* Téléphone commun du site (voir src/components/ui/Phone.tsx) : trait foncé de 2, arrondi 18/96 de la largeur, barre grise, sans ombre. */
+  .identity-device { position: relative; display: grid; justify-items: center; gap: 6px; width: 118px; padding: 24px 10px 14px; border: 2px solid var(--device-frame); border-radius: calc(118px * 18 / 96); background: var(--paper); font-size: .7rem; }
+  .identity-device__notch { position: absolute; top: 10px; width: 29%; height: 5px; border-radius: 2.5px; background: var(--line); }
   .identity-device b { font-size: .78rem; font-weight: 600; }
   .identity-device small { color: var(--green-text); font-size: .6875rem; font-weight: 500; }
   .identity-device__enclave { display: grid; width: 54px; height: 54px; place-items: center; border-radius: 50%; color: var(--violet); background: var(--violet-soft); transition: box-shadow .4s ease; }
@@ -1138,9 +1139,8 @@
   .revocation-block__copy p:last-child { color: var(--slate); }
   .revocation { margin: 0; }
   .revocation__svg { width: 100%; height: auto; overflow: visible; }
-  .revocation__device rect:first-child { fill: var(--paper); stroke: var(--device-frame); stroke-width: 2.5; transition: stroke .3s ease, fill .3s ease; }
-  .revocation__device.is-revoked rect:first-child { fill: var(--revocation-device-fill); stroke: var(--red); }
-  .revocation__notch { fill: var(--device-frame); }
+  .revocation__device .device-frame { transition: stroke .3s ease, fill .3s ease; }
+  .revocation__device.is-revoked .device-frame { fill: var(--revocation-device-fill); stroke: var(--red); }
   .revocation__lines { stroke: var(--hairline-strong); stroke-width: 4; stroke-linecap: round; }
   .revocation__cross { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; }
   .revocation__label, .revocation__node-status { fill: var(--slate); font-size: 13px; }
@@ -1434,4 +1434,32 @@
   .offer-ladder__bar:is(.tone-1, .tone-2, .tone-3) .offer-ladder__fill { background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 55%, var(--paper)), var(--tone)); }
   .offer-ladder__bar:is(.tone-1, .tone-2, .tone-3):is(:hover, .is-active) { background: var(--tone-soft); }
   .offer-ladder__bar.is-active .offer-ladder__fill { box-shadow: 0 10px 24px -10px var(--tone); }
+}
+
+/* Rubans du haut de page (Intégrer, pages « Légal ») : collés au haut du bloc, à droite. La hauteur suit
+   celle du bloc, pour que la fin des rubans reste visible ; le texte garde une colonne libre à gauche. */
+@layer pages {
+  /* Bloc plus haut (texte centré verticalement) : les rubans, dimensionnés sur sa hauteur, sont plus grands. */
+  .page-hero--ribbons { position: relative; display: grid; align-content: center; min-height: clamp(420px, 38vw, 540px); }
+  .page-ribbons { position: absolute; z-index: -1; top: 0; right: 0; width: auto; height: 100%; max-width: 58%; pointer-events: none; }
+  .page-hero--ribbons .page-hero__inner > div { max-width: min(820px, 58%); }
+}
+@layer responsive {
+  @media (max-width: 860px) {
+    /* Une bande de rubans au-dessus du titre, sans passer derrière le texte. */
+    .page-hero--ribbons { display: block; min-height: 0; padding-top: 236px; }
+    .page-ribbons { height: 220px; max-width: 80%; }
+    .page-hero--ribbons .page-hero__inner > div { max-width: none; }
+  }
+}
+
+/* Téléphone commun du site (src/components/ui/Phone.tsx) : mêmes cadre, barre et visage partout. */
+@layer components {
+  .device-frame { fill: var(--paper); stroke: var(--device-frame); stroke-width: 2; }
+  .device-frame__bar { fill: var(--line); }
+  .face-enclave__disc { fill: var(--violet-soft); }
+  .face-enclave__halo { fill: var(--violet-2-a14); opacity: 0; transition: opacity .4s ease; }
+  .face-enclave__halo--outer { fill: var(--violet-2-a7); }
+  .face-enclave.is-on .face-enclave__halo { opacity: 1; }
+  .face-enclave__glyph path { fill: none; stroke: var(--violet); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 }

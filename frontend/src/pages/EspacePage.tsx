@@ -12,6 +12,7 @@ import {
 import { deleteAccount } from "../lib/facein/api";
 import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
 import { deleteRecord, getRecord } from "../lib/facein/storage";
+import { friendlyError } from "../lib/facein/errors";
 
 type Filter = "all" | "ended" | "refused";
 
@@ -173,7 +174,7 @@ export function EspacePage() {
     } catch (error) {
       setNotice({
         level: "error",
-        text: error instanceof Error ? error.message : "La suppression du compte a échoué. Aucune donnée n’a été effacée.",
+        text: friendlyError(error, "La suppression du compte a échoué. Aucune donnée n’a été effacée."),
       });
       setBusy(false);
       return;

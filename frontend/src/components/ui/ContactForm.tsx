@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { contactEmail } from "../../app/content";
 import { pageFiles, pageUrl } from "../../app/navigation";
 import { sendContactMessage } from "../../lib/facein/api";
+import { friendlyError } from "../../lib/facein/errors";
 
 type Status = { kind: "idle" | "sending" | "sent" | "error"; text: string };
 
@@ -24,7 +25,7 @@ export function ContactForm() {
       form.reset();
       setStatus({ kind: "sent", text: reponse.message });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "L’envoi a échoué.";
+      const detail = friendlyError(error, "L’envoi a échoué.");
       setStatus({ kind: "error", text: `${detail} Vous pouvez aussi écrire à ${contactEmail}.` });
     }
   }

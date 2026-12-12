@@ -4,9 +4,13 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "../styles/site.css";
 import { App } from "./app/App";
+import { installSectionLinks } from "./app/sections";
 
 // Les états cachés au repos (menu mobile, diapositives, phases) ne s'appliquent que sous html.js : sans script, tout reste visible.
 document.documentElement.classList.add("js");
+
+// Sections en /page/section : réécrit les anciens #section avant le premier rendu, puis gère les liens.
+installSectionLinks();
 
 const mountNode = document.getElementById("root");
 
