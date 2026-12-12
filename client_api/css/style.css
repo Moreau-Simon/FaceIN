@@ -290,7 +290,7 @@ video {
     min-height: 38px;
     padding-inline: var(--space-sm);
     border-radius: var(--radius-pill);
-    color: var(--color-muted);
+    color: var(--color-ink-2);
     font-family: var(--font-body);
     font-size: 14px;
     font-weight: 500;

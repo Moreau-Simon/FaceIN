@@ -31,20 +31,20 @@
   .how-hero-art__row { fill: var(--slate); font-size: 12px; }
   .how-hero-art__kept { fill: var(--green-soft); }
   .how-hero-art__kept-label { fill: var(--green-text); font-size: 11.5px; font-weight: 500; }
-  .how-hero-art__scan { stroke: var(--violet); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 4px rgb(83 58 253 / 45%)); }
+  .how-hero-art__scan { stroke: var(--violet); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 4px var(--violet-a45)); }
   .how-hero-art__proof { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 2; }
   .how-hero-art__node { stroke-width: 1.8; }
   .how-hero-art__node-label { fill: var(--ink); font-size: 15px; font-weight: 600; }
   .how-hero-art__badge { fill: var(--green); }
-  .how-hero-art__badge--wait { fill: #98a5b5; }
-  .how-hero-art__dot { fill: #fff; }
-  .how-hero-art__mark { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .how-hero-art__badge--wait { fill: var(--muted); }
+  .how-hero-art__dot { fill: var(--paper); }
+  .how-hero-art__mark { fill: none; stroke: var(--paper); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .how-hero-art__mark--violet { stroke: var(--violet); }
-  .how-hero-art__mark--green { stroke: #0b7a35; stroke-width: 2.6; }
+  .how-hero-art__mark--green { stroke: var(--green-text); stroke-width: 2.6; }
   .how-hero-art__quorum { fill: var(--muted); font-size: 13px; font-weight: 500; }
   .how-hero-art__button { fill: var(--violet); }
   .how-hero-art__done { fill: var(--green-soft); stroke: var(--node-badge-edge); stroke-width: 1.8; }
-  .how-hero-art__done-label { fill: #0b7a35; font-size: 14px; font-weight: 600; }
+  .how-hero-art__done-label { fill: var(--green-text); font-size: 14px; font-weight: 600; }
 
   /* ---------- Récit au défilement ---------- */
   .how-story { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(32px, 5vw, 72px); }

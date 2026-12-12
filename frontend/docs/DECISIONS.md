@@ -8,6 +8,14 @@
 - **Décisions** : plus de sur-titres au-dessus des titres (certains intégrés au titre) ; toutes les couleurs et polices passent par des jetons `:root` (`--font-body`, `--font-mono`, teintes de composants) ; dégradés violet-rose remplacés ; points « fenêtre » retirés des blocs de code, du terminal et de la fenêtre de vérification ; textes fonctionnels à 11 px minimum ; bords de champs à 3:1 ; états désactivés sur trois canaux ; `--spring` passe à une sortie exponentielle sans rebond ; états cachés au repos limités à `html.js`.
 - **Dérogations** (tampon en tête de `styles/site.css`) : 38iii, 47c, 39b, 49b, 80 (rubans), 28b (flux caméra).
 - **Laissé à un restyle** : chapeaux des héros au format `.note`, pages documentaires (À propos, Confidentialité) en cartes empilées, quatre graisses sur Démonstration et Intégration.
+## [2026-12-12] Retouche Hallmark (polish) du site
+
+- Sur-titres retirés : « Fonctionnement » (haut de Fonctionnement), « Offres », « Comparer les offres », « Questions sur les offres » (Offres) ; les titres disent déjà la même chose.
+- Couleurs écrites en dur du schéma de Fonctionnement remplacées par les jetons existants (`--paper`, `--green-text`, `--violet-a45`, `--muted` pour la pastille « en attente »).
+- Texte des pages légales limité à 62ch (environ 80 caractères par ligne au lieu de 89).
+- Onglets inactifs de Connexion en `--color-ink-2` (contraste 4,26:1 auparavant, sous le seuil AA).
+- Suite de la revue, validée par l'utilisateur : pages légales et À propos sans cartes (sections séparées par un filet, texte aligné sur le titre du haut) ; phrase sous le grand titre des pages en taille de lecture (1,06rem, `--slate`) au lieu de `.note` ; titre de la bande « Ce qui circule à chaque étape » à la taille des autres titres de section (40 px) ; vide entre l'introduction et le formulaire de Contact réduit.
+
 ## [2026-12-12] Erreurs du navigateur traduites, messages simplifiés
 
 - Plus aucun message technique du navigateur à l'écran (par exemple l'erreur WebAuthn en anglais avec un lien w3.org quand on annule le déverrouillage de l'appareil). Client FaceIN : `messageErreur(error, contexte)` dans `facein-core.js` ; site : `friendlyError` (`src/lib/facein/errors.ts`). Les erreurs sont reconnues à leur nom (NotAllowedError, InvalidStateError, NotReadableError…), une coupure réseau est détectée, un texte technique restant est remplacé par un message générique ; un message déjà rédigé en français est gardé. Le détail technique reste dans le journal de débogage.

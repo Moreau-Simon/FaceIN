@@ -54,7 +54,6 @@ export function CommentCaMarchePage() {
       <section className="page-hero grid-lines">
         <div className="container page-hero__inner">
           <div>
-            <p className="lead-label"><span className="eyebrow-number"></span> Fonctionnement</p>
             <h1>Comment FaceIN <span>fonctionne.</span></h1>
             <p className="note">De l’analyse de votre visage sur votre appareil jusqu’à la réponse donnée au site : chaque étape, et ce qui circule entre elles.</p>
             <div className="button-row">
