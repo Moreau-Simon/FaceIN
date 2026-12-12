@@ -170,6 +170,8 @@ class MemoryStore:
         self.users_by_email: Dict[str, str] = {}
         self.revoked_jtis: Dict[str, float] = {}
         self.service_authorizations: Dict[tuple, str] = {}
+        # Date de la première autorisation de chaque lien (utilisateur, site)
+        self.service_authorization_dates: Dict[tuple, datetime] = {}
         self.partenaires: Dict[str, Dict[str, Any]] = {}
         self.webauthn_credentials: Dict[str, Dict[str, Any]] = {}
         # Équivalents de noeuds_verification et racines_merkle
@@ -209,6 +211,7 @@ class MemoryStore:
         self.users_by_email.clear()
         self.revoked_jtis.clear()
         self.service_authorizations.clear()
+        self.service_authorization_dates.clear()
         self.partenaires.clear()
         self.webauthn_credentials.clear()
         self.noeuds.clear()
@@ -561,6 +564,34 @@ class MemoryStore:
         self, user_id: str, service_name: str, statut: str = "actif"
     ) -> None:
         self.service_authorizations[(user_id, service_name)] = statut
+        self.service_authorization_dates.setdefault(
+            (user_id, service_name), datetime.now(timezone.utc)
+        )
+
+    def record_service_authorization(self, user_id: str, service_name: str) -> None:
+        """Crée le lien actif à la première connexion ; un lien existant est inchangé."""
+        with self._lock:
+            cle = (user_id, service_name)
+            if cle not in self.service_authorizations:
+                self.service_authorizations[cle] = "actif"
+                self.service_authorization_dates[cle] = datetime.now(timezone.utc)
+
+    def list_service_authorizations(self, user_id: str) -> List[Dict[str, Any]]:
+        """Sites liés au compte, du plus récent au plus ancien."""
+        sites = [
+            {
+                "service": service,
+                "statut": statut,
+                "autorise_le": self.service_authorization_dates.get((uid, service)),
+            }
+            for (uid, service), statut in list(self.service_authorizations.items())
+            if uid == user_id
+        ]
+        sites.sort(
+            key=lambda site: site["autorise_le"] or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+        return sites
 
     def is_service_authorized(self, user_id: str, service_name: str) -> bool:
         statut = self.service_authorizations.get((user_id, service_name))
@@ -663,6 +694,7 @@ class MemoryStore:
                 del self.nonces[nonce]
             for cle in [k for k in self.service_authorizations if k[0] == user_id]:
                 del self.service_authorizations[cle]
+                self.service_authorization_dates.pop(cle, None)
             for cred in [k for k, v in self.webauthn_credentials.items() if v["user_id"] == user_id]:
                 del self.webauthn_credentials[cred]
             self.historique_engagements[:] = [
@@ -1684,6 +1716,51 @@ class PostgresStore:
                 (user_uuid, service_uuid, statut),
             )
 
+    def record_service_authorization(self, user_id: str, service_name: str) -> None:
+        """Crée le lien actif à la première connexion ; un lien existant est inchangé.
+
+        Le compte doit exister : contrairement à set_service_authorization, aucune
+        ligne utilisateurs n'est créée ici.
+        """
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO services (nom, cle_publique)
+                VALUES (%s, '')
+                ON CONFLICT (nom) DO UPDATE SET nom = EXCLUDED.nom
+                RETURNING id;
+                """,
+                (service_name,),
+            )
+            service_uuid = cur.fetchone()[0]
+            cur.execute(
+                """
+                INSERT INTO autorisations_service (utilisateur_id, service_id, statut)
+                SELECT u.id, %s, 'actif' FROM utilisateurs u WHERE u.nom = %s
+                ON CONFLICT (utilisateur_id, service_id) DO NOTHING;
+                """,
+                (service_uuid, user_id),
+            )
+
+    def list_service_authorizations(self, user_id: str) -> List[Dict[str, Any]]:
+        """Sites liés au compte, du plus récent au plus ancien."""
+        with self.get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT s.nom, a.statut, a.date_autorisation
+                FROM autorisations_service a
+                JOIN utilisateurs u ON u.id = a.utilisateur_id
+                JOIN services s ON s.id = a.service_id
+                WHERE u.nom = %s
+                ORDER BY a.date_autorisation DESC, s.nom;
+                """,
+                (user_id,),
+            )
+            return [
+                {"service": nom, "statut": statut, "autorise_le": date}
+                for nom, statut, date in cur.fetchall()
+            ]
+
     def is_service_authorized(self, user_id: str, service_name: str) -> bool:
         with self.get_cursor() as cur:
             cur.execute(
@@ -2060,6 +2137,14 @@ def set_service_authorization(
 
 def is_service_authorized(user_id: str, service_name: str) -> bool:
     return get_store().is_service_authorized(user_id, service_name)
+
+
+def record_service_authorization(user_id: str, service_name: str) -> None:
+    get_store().record_service_authorization(user_id, service_name)
+
+
+def list_service_authorizations(user_id: str) -> List[Dict[str, Any]]:
+    return get_store().list_service_authorizations(user_id)
 
 
 def get_user_email(user_id: str) -> Optional[str]:

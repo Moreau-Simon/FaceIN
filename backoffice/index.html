@@ -664,6 +664,32 @@
       </form>
     </dialog>
 
+    <!-- Confirmation avant suppression d'un compte : Échap ou « Annuler » ne supprime rien -->
+    <dialog
+      id="delete-dialog"
+      class="confirm-dialog"
+      aria-labelledby="delete-dialog-title"
+      aria-describedby="delete-dialog-text"
+    >
+      <form method="dialog" class="confirm-dialog__body">
+        <h2 id="delete-dialog-title">Supprimer le compte ?</h2>
+        <p id="delete-dialog-text">
+          Le compte <strong id="delete-dialog-user"></strong> et toutes ses données seront
+          supprimés. Un engagement encore actif est d’abord révoqué sur les nœuds de
+          vérification. Le pseudo et l’adresse e-mail redeviennent libres : la personne
+          pourra se réinscrire. Cette action est définitive.
+        </p>
+        <div class="confirm-dialog__actions">
+          <button type="submit" value="annuler" class="button button-secondary button-small" autofocus>
+            Annuler
+          </button>
+          <button type="submit" value="confirmer" class="button button-danger button-small">
+            Supprimer
+          </button>
+        </div>
+      </form>
+    </dialog>
+
     <footer class="site-footer-mini">
       <div class="container site-footer-mini__inner">
         <span>FaceIN - Interface d’administration</span>

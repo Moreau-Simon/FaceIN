@@ -214,6 +214,62 @@ def revoke_engagement(user_id: str) -> dict:
     }
 
 
+@router.delete(
+    "/users/{user_id}",
+    summary="Supprimer un compte utilisateur",
+    description=(
+        "Supprime le compte et toutes ses données, comme « Supprimer mon compte » "
+        "dans l'espace client. Un engagement encore actif est d'abord révoqué sur "
+        "les nœuds (quorum obligatoire, sinon rien n'est supprimé). Le pseudo et "
+        "l'adresse e-mail sont libérés ; le journal garde la trace, anonymisée."
+    ),
+)
+def delete_user_account(user_id: str) -> dict:
+    store = get_store()
+    if not store.user_exists(user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte introuvable.")
+
+    # 1. Un engagement actif est révoqué sur les nœuds avant tout effacement.
+    #    Un compte déjà révoqué l'a déjà été : pas d'appel réseau.
+    majorite = None
+    if store.get_engagement(user_id) is not None:
+        try:
+            propagation = propagate_revocation_to_nodes(
+                user_id, raison="Suppression du compte depuis le backoffice"
+            )
+        except Exception as exc:
+            logger.error("[%s] Révocation impossible sur les nœuds : %s", user_id, type(exc).__name__)
+            propagation = {"quorum": False, "majority": "0/3"}
+        majorite = propagation.get("majority")
+        if not propagation.get("quorum"):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Le quorum de révocation n'est pas atteint "
+                    f"({majorite or '0/3'}) : aucune donnée n'a été supprimée."
+                ),
+            )
+
+    # 2. Suppression de l'utilisateur et de ses données (liens avec les sites
+    #    partenaires compris). Ses jetons sont refusés : le compte n'existe plus.
+    try:
+        supprime = store.delete_user(user_id)
+    except Exception as exc:
+        logger.error("[%s] Échec de la suppression en base : %s", user_id, type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erreur interne lors de la suppression du compte.",
+        ) from exc
+    if not supprime:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte introuvable.")
+
+    # 3. La racine de Merkle ne doit plus contenir l'engagement supprimé.
+    declencher_recalcul_merkle("suppression de compte (backoffice)")
+
+    logger.info("[%s] Compte supprimé depuis le backoffice.", user_id)
+    return {"success": True, "user_id": user_id, "majority": majorite}
+
+
 @router.post("/nonces/purge", summary="Nettoyer les métadonnées de nonces expirées")
 def purge_expired_nonce_metadata() -> dict:
     purged = get_store().purge_expired_nonces()

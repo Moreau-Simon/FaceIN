@@ -7,9 +7,16 @@ import {
   isPartner,
   toMs,
   type AccountConnection,
+  type AccountSite,
   type ConnectionStatus,
 } from "../lib/facein/connections";
-import { deleteAccount, endAccountConnection, getAccount, listAccountConnections } from "../lib/facein/api";
+import {
+  deleteAccount,
+  endAccountConnection,
+  getAccount,
+  listAccountConnections,
+  listAccountSites,
+} from "../lib/facein/api";
 import { clearSession, endCurrentSession, getSession, type ClientSession } from "../lib/facein/session";
 import { deleteRecord, getRecord } from "../lib/facein/storage";
 import { friendlyError } from "../lib/facein/errors";
@@ -24,6 +31,17 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 };
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+
+/** Hôte d'une origine déclarée (« https://exemple.fr » donne « exemple.fr »). */
+function originHost(origine: string | null) {
+  if (!origine) return "";
+  try {
+    return new URL(origine).host;
+  } catch {
+    return origine;
+  }
+}
 
 function formatRemaining(ms: number) {
   if (ms <= 0) return "expirée";
@@ -45,12 +63,7 @@ function formatAgo(ms: number) {
 /** Hôte affiché sous le nom du site : l'origine du partenaire, ou celle de FaceIN. */
 function hostLabel(connection: AccountConnection) {
   if (!isPartner(connection)) return connection.site ? window.location.host : "";
-  if (!connection.origine) return "";
-  try {
-    return new URL(connection.origine).host;
-  } catch {
-    return connection.origine;
-  }
+  return originHost(connection.origine);
 }
 
 /** Durée en minutes jusqu'à la fin ou l'expiration ; null si inconnue ou refusée. */
@@ -76,6 +89,7 @@ export function EspacePage() {
   const [session] = useState<ClientSession | null>(() => getSession());
   const [now, setNow] = useState(() => Date.now());
   const [connections, setConnections] = useState<AccountConnection[] | null>(null);
+  const [sites, setSites] = useState<AccountSite[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [enrolledAt, setEnrolledAt] = useState<string | null>(null);
@@ -116,12 +130,16 @@ export function EspacePage() {
     return () => controller.abort();
   }, [session]);
 
-  /** Connexions lues depuis l'API : mêmes données sur tous les appareils. */
+  /** Connexions et sites liés, lus depuis l'API : mêmes données sur tous les appareils. */
   const loadConnections = useCallback(async (signal?: AbortSignal) => {
     if (!session) return;
     try {
-      const { connexions } = await listAccountConnections(session.token, signal);
+      const [{ connexions }, { sites: linked }] = await Promise.all([
+        listAccountConnections(session.token, signal),
+        listAccountSites(session.token, signal),
+      ]);
       setConnections(connexions);
+      setSites(linked);
       setLoadError(null);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
@@ -170,7 +188,8 @@ export function EspacePage() {
     return true;
   });
   const authorized = records.filter((record) => record.statut !== "refused");
-  const partners = new Set(authorized.filter(isPartner).map((record) => record.site)).size;
+  const linkedSites = sites ?? [];
+  const partners = linkedSites.filter((site) => site.statut === "actif").length;
   const renewal = enrolledAt ? new Date(new Date(enrolledAt).getTime() + 365 * 24 * 3_600_000) : null;
 
   /**
@@ -349,6 +368,46 @@ export function EspacePage() {
               </AnimatePresence>
             </ul>
           )}
+        </section>
+
+        <section className="espace-section" aria-labelledby="sites-title" aria-busy={loading}>
+          <div className="espace-section__head">
+            <h2 id="sites-title">Sites autorisés</h2>
+            <p>Les sites partenaires auxquels vous vous êtes déjà connecté avec FaceIN. Ils ne reçoivent que votre identifiant et votre adresse e-mail.</p>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th scope="col">Site</th><th scope="col">Autorisé depuis le</th><th scope="col">Dernière connexion</th><th scope="col">Accès</th></tr>
+              </thead>
+              <tbody>
+                {linkedSites.length === 0 && (
+                  <tr><td colSpan={4} className="data-table__empty">{loading ? "Chargement…" : "Aucun site partenaire pour l’instant."}</td></tr>
+                )}
+                {linkedSites.map((site) => {
+                  const since = toMs(site.autorise_le);
+                  const last = toMs(site.derniere_connexion);
+                  return (
+                    <tr key={site.site}>
+                      <td>
+                        <div className="cell-partner">
+                          <PartnerAvatar name={site.nom} />
+                          <div><strong>{site.nom}</strong><span>{originHost(site.origine)}</span></div>
+                        </div>
+                      </td>
+                      <td>{since === null ? "-" : dayFormat.format(since)}</td>
+                      <td>{last === null ? "-" : dateFormat.format(last)}</td>
+                      <td>
+                        <span className={`status-pill status-pill--${site.statut === "actif" ? "active" : "refused"}`}>
+                          {site.statut === "actif" ? "Autorisé" : "Accès retiré"}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section className="espace-section" aria-labelledby="history-title" aria-busy={loading}>

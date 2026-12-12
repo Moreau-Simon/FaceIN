@@ -31,6 +31,7 @@ HTTPS hors d'un environnement local.
 |---|---|
 | `GET /api/admin/overview` | Agrégats, utilisateurs, journal récent, disponibilité des nœuds et compteurs de nonces |
 | `POST /api/admin/engagements/{user_id}/revoke` | Révocation propagée aux nœuds ; exige le quorum avant la mise à jour du stockage |
+| `DELETE /api/admin/users/{user_id}` | Suppression du compte et de ses données (bouton « Supprimer », avec confirmation) ; un engagement encore actif est d'abord révoqué sur les nœuds, quorum obligatoire. Le pseudo et l'adresse e-mail sont libérés |
 | `POST /api/admin/nonces/purge` | Suppression des métadonnées de nonces expirées |
 | `GET /api/admin/partners` | Liste des sites partenaires, actifs ou non |
 | `POST /api/admin/partners` | Ajout, modification ou réactivation d'un site partenaire |

@@ -1,4 +1,4 @@
-import type { AccountConnection } from "./connections";
+import type { AccountConnection, AccountSite } from "./connections";
 
 export type LivenessChallenge =
   | "blink"
@@ -208,6 +208,14 @@ export function getAccount(token: string, signal?: AbortSignal) {
 /** Connexions du compte du jeton (espace FaceIN et sites partenaires). */
 export function listAccountConnections(token: string, signal?: AbortSignal) {
   return request<{ connexions: AccountConnection[] }>("/compte/connexions", {
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Sites partenaires liés au compte du jeton. */
+export function listAccountSites(token: string, signal?: AbortSignal) {
+  return request<{ sites: AccountSite[] }>("/compte/sites", {
     signal,
     headers: { Authorization: `Bearer ${token}` },
   });

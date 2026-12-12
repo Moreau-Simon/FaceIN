@@ -126,6 +126,51 @@ class TestBackofficeAdmin(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 503)
         self.assertIsNotNone(self.store.get_engagement("bob"))
 
+    def test_delete_active_user_revokes_on_nodes_then_erases(self):
+        self.store.create_user_with_engagement("alice", "poseidon-commitment", email="alice@example.com")
+        self.store.record_service_authorization("alice", "maison-macaron")
+        with patch(
+            "routes.admin.propagate_revocation_to_nodes",
+            return_value={"quorum": True, "majority": "3/3"},
+        ) as propagation, patch("routes.admin.declencher_recalcul_merkle") as merkle:
+            result = admin.delete_user_account("alice")
+
+        propagation.assert_called_once()
+        merkle.assert_called_once()
+        self.assertEqual(result["user_id"], "alice")
+        self.assertFalse(self.store.user_exists("alice"))
+        self.assertEqual(self.store.list_service_authorizations("alice"), [])
+        # Pseudo et adresse e-mail libérés : une nouvelle inscription est possible.
+        self.assertFalse(self.store.user_exists_by_email("alice@example.com"))
+
+    def test_delete_requires_node_quorum_for_an_active_user(self):
+        self.store.create_user_with_engagement("alice", "poseidon-commitment")
+        with patch(
+            "routes.admin.propagate_revocation_to_nodes",
+            return_value={"quorum": False, "majority": "1/3"},
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                admin.delete_user_account("alice")
+
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertTrue(self.store.user_exists("alice"))
+        self.assertIsNotNone(self.store.get_engagement("alice"))
+
+    def test_delete_revoked_user_does_not_contact_nodes(self):
+        self.store.create_user_with_engagement("bob", "poseidon-commitment")
+        self.store.revoke_engagement("bob", reason="test")
+        with patch("routes.admin.propagate_revocation_to_nodes") as propagation:
+            admin.delete_user_account("bob")
+
+        propagation.assert_not_called()
+        self.assertFalse(self.store.user_exists("bob"))
+
+    def test_delete_unknown_user_404(self):
+        with self.assertRaises(HTTPException) as ctx:
+            admin.delete_user_account("fantome")
+
+        self.assertEqual(ctx.exception.status_code, 404)
+
     def test_nonce_cleanup_removes_only_expired_metadata(self):
         self.store.save_nonce("expired-digest", "alice", time.time() - 5)
         self.store.save_nonce("active-digest", "alice", time.time() + 60)

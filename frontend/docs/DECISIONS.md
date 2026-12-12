@@ -580,3 +580,13 @@
 - **Décision** : l'API enregistre chaque tentative avec son site et son jeton (`evenements_authentification`, migration 013) ; l'espace lit `GET /api/compte/connexions` et met fin à une connexion par `POST /api/compte/connexions/{id}/fin`.
 - **Raisons** : mêmes données sur tous les appareils, connexions refusées visibles, même source que le journal du backoffice.
 - **Conséquences** : l'ancien historique local (`facein.connections`) est effacé à l'ouverture de l'espace. Révoquer le jeton d'un site partenaire ne ferme pas la session que ce site a ouverte de son côté : l'interface le précise.
+
+## [2026-12-12] Lien utilisateur / site partenaire et suppression d'un compte par l'administrateur
+
+- **Contexte** : la table `autorisations_service` existait mais n'était jamais remplie : FaceIN ne savait pas à quels sites partenaires un compte était lié. Un compte révoqué depuis le backoffice gardait son pseudo et son adresse e-mail, ce qui empêchait la personne de se réinscrire.
+- **Décision** :
+  - la première connexion réussie à un site partenaire crée le lien (statut `actif`, date de première autorisation). Un lien existant n'est jamais modifié, un accès retiré n'est donc pas rétabli ;
+  - l'espace client affiche ces liens dans « Sites autorisés » (`GET /api/compte/sites`). Retirer l'accès à un site n'est pas encore proposé ;
+  - le backoffice peut supprimer un compte (`DELETE /api/admin/users/{user_id}`, bouton « Supprimer » avec confirmation). Un engagement encore actif est d'abord révoqué sur les nœuds, avec quorum obligatoire.
+- **Raisons** : même suppression que « Supprimer mon compte » ; le journal garde la trace, anonymisée.
+- **Conséquences** : un compte supprimé libère son pseudo et son adresse e-mail. Les sites partenaires gardent leurs propres comptes clients : un nouveau titulaire du même pseudo pourrait y être reconnu.
