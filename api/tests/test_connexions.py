@@ -3,6 +3,8 @@ Connexions enregistrées côté serveur : site demandeur, jeton émis et fin.
 
 Couvre le store (journal enrichi), l'audit de /authenticate et les routes
 GET /api/compte/connexions et POST /api/compte/connexions/{id}/fin.
+Couvre aussi le lien utilisateur / site partenaire (autorisations_service)
+et la route GET /api/compte/sites.
 """
 
 import os
@@ -319,6 +321,132 @@ class TestCompte(BaseConnexions):
         with self.assertRaises(HTTPException) as ctx:
             lire_compte(requete(jeton))
         self.assertEqual(ctx.exception.status_code, 404)
+
+
+class TestStoreSitesAutorises(BaseConnexions):
+    def setUp(self):
+        super().setUp()
+        self.store.create_user_with_engagement("alice", "111")
+
+    def test_premiere_connexion_cree_le_lien_actif(self):
+        self.store.record_service_authorization("alice", "maison-macaron")
+
+        sites = self.store.list_service_authorizations("alice")
+
+        self.assertEqual(len(sites), 1)
+        self.assertEqual(sites[0]["service"], "maison-macaron")
+        self.assertEqual(sites[0]["statut"], "actif")
+        self.assertIsNotNone(sites[0]["autorise_le"])
+
+    def test_connexion_suivante_garde_la_date_d_origine(self):
+        self.store.record_service_authorization("alice", "maison-macaron")
+        premiere = self.store.list_service_authorizations("alice")[0]["autorise_le"]
+
+        self.store.record_service_authorization("alice", "maison-macaron")
+
+        sites = self.store.list_service_authorizations("alice")
+        self.assertEqual(len(sites), 1)
+        self.assertEqual(sites[0]["autorise_le"], premiere)
+
+    def test_un_acces_retire_n_est_pas_retabli(self):
+        self.store.set_service_authorization("alice", "maison-macaron", "revoque")
+
+        self.store.record_service_authorization("alice", "maison-macaron")
+
+        self.assertEqual(self.store.list_service_authorizations("alice")[0]["statut"], "revoque")
+        self.assertFalse(self.store.is_service_authorized("alice", "maison-macaron"))
+
+    def test_seulement_les_sites_de_l_utilisateur(self):
+        self.store.create_user_with_engagement("bob", "222")
+        self.store.record_service_authorization("bob", "maison-macaron")
+
+        self.assertEqual(self.store.list_service_authorizations("alice"), [])
+
+    def test_suppression_du_compte_efface_les_liens(self):
+        self.store.record_service_authorization("alice", "maison-macaron")
+
+        self.store.delete_user("alice")
+
+        self.assertEqual(self.store.list_service_authorizations("alice"), [])
+
+
+class TestAuditSitesAutorises(BaseConnexions):
+    def setUp(self):
+        super().setUp()
+        self.store.save_partenaire("maison-macaron", "Maison Macaron", ["https://macaron.example"])
+        self.store.create_user_with_engagement("alice", "111")
+
+    def authentifier(self, service, audience, succes=True):
+        from models import AuthenticateResponse
+        from routes.authenticate import _auditer_authentification
+
+        jeton = jwt_manager.generate_token("alice", audience=audience) if succes else None
+        handler = _auditer_authentification(
+            lambda payload, request=None: AuthenticateResponse(
+                success=succes, authenticated=succes, token=jeton, message="ok"
+            )
+        )
+        handler(demande(service=service))
+
+    def services(self):
+        return [s["service"] for s in self.store.list_service_authorizations("alice")]
+
+    def test_connexion_reussie_sur_un_partenaire_cree_le_lien(self):
+        self.authentifier("maison-macaron", "maison-macaron")
+
+        self.assertEqual(self.services(), ["maison-macaron"])
+
+    def test_connexion_a_l_espace_facein_ne_cree_pas_de_lien(self):
+        self.authentifier(None, None)
+
+        self.assertEqual(self.services(), [])
+
+    def test_connexion_refusee_ne_cree_pas_de_lien(self):
+        self.authentifier("maison-macaron", "maison-macaron", succes=False)
+
+        self.assertEqual(self.services(), [])
+
+
+class TestRouteSitesAutorises(BaseConnexions):
+    def setUp(self):
+        super().setUp()
+        self.store.save_partenaire("maison-macaron", "Maison Macaron", ["https://macaron.example"])
+        self.store.create_user_with_engagement("alice", "111")
+        self.jeton = jwt_manager.generate_token("alice")
+
+    def lister(self, jeton):
+        from routes.account import lister_sites
+
+        return lister_sites(requete(jeton)).sites
+
+    def test_sans_jeton_refuse(self):
+        from fastapi import HTTPException
+
+        with self.assertRaises(HTTPException) as ctx:
+            self.lister(None)
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_site_autorise_avec_nom_origine_et_derniere_connexion(self):
+        self.store.record_service_authorization("alice", "maison-macaron")
+        self.evenement("alice", service="maison-macaron")
+        self.evenement("alice", result="refuse", service="maison-macaron")
+
+        sites = self.lister(self.jeton)
+
+        self.assertEqual(len(sites), 1)
+        site = sites[0]
+        self.assertEqual((site.site, site.nom, site.origine), ("maison-macaron", "Maison Macaron", "https://macaron.example"))
+        self.assertEqual(site.statut, "actif")
+        self.assertIsNotNone(site.autorise_le)
+        self.assertIsNotNone(site.derniere_connexion)
+
+    def test_partenaire_supprime_garde_son_identifiant(self):
+        self.store.record_service_authorization("alice", "ancien-site")
+
+        site = self.lister(self.jeton)[0]
+
+        self.assertEqual((site.site, site.nom, site.origine), ("ancien-site", "ancien-site", None))
+        self.assertIsNone(site.derniere_connexion)
 
 
 class TestJournalBackoffice(BaseConnexions):

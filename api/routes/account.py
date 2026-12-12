@@ -28,6 +28,10 @@ GET /api/compte/connexions (même en-tête) : connexions du titulaire du jeton,
 POST /api/compte/connexions/{id}/fin : révoque le jeton d'une connexion en
 cours. Le site partenaire n'est pas déconnecté pour autant : il ne peut
 simplement plus faire vérifier ce jeton.
+
+GET /api/compte/sites (même en-tête) : sites partenaires liés au compte, avec
+la date de la première connexion réussie et la dernière connexion. Le lien est
+créé par /api/authenticate ; le retirer n'est pas encore proposé.
 """
 
 import logging
@@ -37,14 +41,28 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException, Request, status
 
 try:
-    from models import AccountResponse, ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
+    from models import (
+        AccountResponse,
+        ConnexionInfo,
+        ConnexionListResponse,
+        DeleteAccountResponse,
+        SiteAutoriseInfo,
+        SiteAutoriseListResponse,
+    )
     from routes.merkle import declencher_recalcul_merkle
     from services.grpc_bridge import propagate_revocation_to_nodes
     from services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
     from services.rate_limiter import enforce_rate_limit
     from services.store import delete_user, get_store, get_user_email, user_exists
 except ImportError:
-    from api.models import AccountResponse, ConnexionInfo, ConnexionListResponse, DeleteAccountResponse
+    from api.models import (
+        AccountResponse,
+        ConnexionInfo,
+        ConnexionListResponse,
+        DeleteAccountResponse,
+        SiteAutoriseInfo,
+        SiteAutoriseListResponse,
+    )
     from api.routes.merkle import declencher_recalcul_merkle
     from api.services.grpc_bridge import propagate_revocation_to_nodes
     from api.services.jwt_manager import revoquer_token, revoquer_token_jti, verify_token
@@ -224,6 +242,40 @@ def lire_compte(request: Request) -> AccountResponse:
     if not user_exists(user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte introuvable.")
     return AccountResponse(user_id=user_id, email=get_user_email(user_id))
+
+
+@router.get(
+    "/compte/sites",
+    response_model=SiteAutoriseListResponse,
+    summary="Sites partenaires liés au compte du jeton",
+)
+def lister_sites(request: Request) -> SiteAutoriseListResponse:
+    enforce_rate_limit(request, endpoint_name="compte_sites", default_max_requests=60)
+    user_id = str(_session(request)["sub"]).strip()
+    store = get_store()
+    sites = _sites()
+
+    derniere: Dict[str, datetime] = {}
+    for connexion in store.list_user_connections(user_id):
+        site = connexion["service"]
+        if connexion["result"] == "accepte" and site and site not in derniere:
+            derniere[site] = connexion["timestamp"]  # liste du plus récent au plus ancien
+
+    resultat = []
+    for lien in store.list_service_authorizations(user_id):
+        partenaire = sites.get(lien["service"]) or {}
+        origines = partenaire.get("origines") or []
+        resultat.append(
+            SiteAutoriseInfo(
+                site=lien["service"],
+                nom=partenaire.get("nom") or lien["service"],
+                origine=origines[0] if origines else None,
+                autorise_le=lien["autorise_le"],
+                statut=lien["statut"],
+                derniere_connexion=derniere.get(lien["service"]),
+            )
+        )
+    return SiteAutoriseListResponse(sites=resultat)
 
 
 @router.get(

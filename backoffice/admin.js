@@ -108,6 +108,9 @@ const state = {
   apiConnected: false,
   // Utilisateur en cours de révocation : tous les boutons « Révoquer » sont désactivés
   revokingUser: null,
+  // Utilisateur en cours de suppression : les boutons « Révoquer » et « Supprimer »
+  // sont désactivés jusqu'à la réponse de l'API
+  deletingUser: null,
   // Dernière authentification acceptée de chaque utilisateur (horodatage en ms),
   // d'après les tentatives du journal
   derniereReussite: new Map(),
@@ -1324,6 +1327,8 @@ function renderAll() {
         const isActive = user.statut === "actif";
         const isRevoked = user.statut === "revoque";
         const isRevoking = state.revokingUser === user.user_id;
+        const isDeleting = state.deletingUser === user.user_id;
+        const actionEnCours = state.revokingUser !== null || state.deletingUser !== null;
         const statusLabel = isActive ? "Actif" : isRevoked ? "Révoqué" : "Sans engagement";
         const actionLabel = isRevoking
           ? "Révocation…"
@@ -1358,9 +1363,18 @@ function renderAll() {
                 type="button"
                 class="button-danger-outline"
                 data-revoke-user="${escapeHtml(user.user_id)}"
-                ${isActive && state.revokingUser === null ? "" : "disabled"}
+                ${isActive && !actionEnCours ? "" : "disabled"}
               >
                 ${actionLabel}
+              </button>
+              <button
+                type="button"
+                class="button-danger-outline"
+                data-delete-user="${escapeHtml(user.user_id)}"
+                aria-label="Supprimer le compte de ${escapeHtml(user.user_id)}"
+                ${actionEnCours ? "disabled" : ""}
+              >
+                ${isDeleting ? "Suppression…" : "Supprimer"}
               </button>
             </td>
           </tr>
@@ -1859,7 +1873,7 @@ function renderSession() {
 // API : il n'y a pas de session serveur à fermer.
 function seDeconnecter() {
   adminToken = "";
-  for (const id of ["history-dialog", "partner-dialog", "partner-confirm-dialog", "revoke-dialog"]) {
+  for (const id of ["history-dialog", "partner-dialog", "partner-confirm-dialog", "revoke-dialog", "delete-dialog"]) {
     const fenetre = document.getElementById(id);
     if (fenetre.open && typeof fenetre.close === "function") fenetre.close();
     fenetre.removeAttribute("open");
@@ -1916,7 +1930,7 @@ function confirmRevocation(userId) {
 
 async function revokeUser(userId) {
   const user = state.users.find((u) => u.user_id === userId);
-  if (!user || user.statut !== "actif" || state.revokingUser !== null) return;
+  if (!user || user.statut !== "actif" || state.revokingUser !== null || state.deletingUser !== null) return;
   if (!(await confirmRevocation(userId))) return;
 
   const feedback = document.getElementById("admin-feedback");
@@ -1943,6 +1957,59 @@ async function revokeUser(userId) {
     }
   } finally {
     state.revokingUser = null;
+  }
+
+  // L'actualisation efface le message : il est affiché après elle.
+  await syncFromApi();
+  feedback.textContent = message;
+}
+
+// Résout true seulement si l'administrateur clique sur « Supprimer »
+// (« Annuler » et la touche Échap renvoient false).
+function confirmDeletion(userId) {
+  const dialog = document.getElementById("delete-dialog");
+  if (typeof dialog.showModal !== "function") {
+    return Promise.resolve(window.confirm(`Supprimer définitivement le compte ${userId} ?`));
+  }
+  document.getElementById("delete-dialog-user").textContent = userId;
+  dialog.returnValue = "";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirmer"), {
+      once: true
+    });
+    dialog.showModal();
+  });
+}
+
+async function deleteUser(userId) {
+  const user = state.users.find((u) => u.user_id === userId);
+  if (!user || state.revokingUser !== null || state.deletingUser !== null) return;
+  if (!(await confirmDeletion(userId))) return;
+
+  const feedback = document.getElementById("admin-feedback");
+  state.deletingUser = userId;
+  renderAll();
+  feedback.textContent = `Suppression du compte ${userId} en cours…`;
+
+  let message;
+  try {
+    const res = await adminFetch(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+      REVOKE_TIMEOUT_MS
+    );
+    if (!res.ok) throw new Error(await responseError(res));
+    message = `Le compte ${userId} a été supprimé. Son pseudo et son adresse e-mail sont de nouveau libres.`;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      message =
+        `Pas de réponse de l’API après ${REVOKE_TIMEOUT_MS / 1000} s : la suppression de ${userId} ` +
+        "peut encore aboutir. Actualisez dans quelques instants pour vérifier.";
+    } else {
+      message = error instanceof Error ? error.message : "La suppression a échoué.";
+    }
+  } finally {
+    state.deletingUser = null;
   }
 
   // L'actualisation efface le message : il est affiché après elle.
@@ -2144,6 +2211,12 @@ document.getElementById("users-table-body").addEventListener("click", async (eve
   const revokeBtn = event.target.closest("[data-revoke-user]");
   if (revokeBtn) {
     await revokeUser(revokeBtn.dataset.revokeUser);
+    return;
+  }
+
+  const deleteBtn = event.target.closest("[data-delete-user]");
+  if (deleteBtn) {
+    await deleteUser(deleteBtn.dataset.deleteUser);
   }
 });
 

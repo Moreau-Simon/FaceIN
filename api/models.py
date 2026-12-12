@@ -215,6 +215,21 @@ class ConnexionListResponse(BaseModel):
     connexions: List[ConnexionInfo]
 
 
+class SiteAutoriseInfo(BaseModel):
+    """Site partenaire lié au compte depuis sa première connexion réussie."""
+
+    site: str = Field(..., description="Identifiant du site partenaire")
+    nom: str = Field(..., description="Nom affiché du site (son identifiant s'il n'est plus déclaré)")
+    origine: Optional[str] = Field(None, description="Origine principale du site partenaire")
+    autorise_le: Optional[datetime] = Field(None, description="Date de la première connexion réussie")
+    statut: Literal["actif", "revoque"] = Field(..., description="« revoque » : accès retiré")
+    derniere_connexion: Optional[datetime] = Field(None, description="Dernière connexion réussie à ce site")
+
+
+class SiteAutoriseListResponse(BaseModel):
+    sites: List[SiteAutoriseInfo]
+
+
 # =====================================================================
 # Modèles des sites partenaires
 # =====================================================================

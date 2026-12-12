@@ -176,9 +176,20 @@ def _auditer_authentification(
             jti=jti,
             expires_at=expire_le,
         )
+        if response.authenticated and site and site != SITE_FACEIN:
+            _lier_site(payload.user_id.strip(), site)
         return response
 
     return wrapped
+
+
+def _lier_site(user_id: str, site: str) -> None:
+    """Lien utilisateur / site partenaire, créé à la première connexion réussie."""
+    try:
+        get_store().record_service_authorization(user_id, site)
+    except Exception:
+        # Comme le journal : un échec ne doit pas annuler une connexion acceptée.
+        logger.exception("Impossible d'enregistrer le lien avec le site partenaire.")
 
 
 def _record_authentication_event(

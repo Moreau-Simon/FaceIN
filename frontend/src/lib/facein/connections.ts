@@ -18,6 +18,17 @@ export type AccountConnection = {
   courante: boolean;
 };
 
+/** Site partenaire lié au compte depuis sa première connexion réussie (GET /compte/sites). */
+export type AccountSite = {
+  site: string;
+  nom: string;
+  origine: string | null;
+  autorise_le: string | null;
+  /** « revoque » : accès retiré, le site ne peut plus obtenir de jeton. */
+  statut: "actif" | "revoque";
+  derniere_connexion: string | null;
+};
+
 /** Identifiant de site enregistré pour une connexion à l'espace FaceIN lui-même. */
 export const FACEIN_SITE = "facein";
 
