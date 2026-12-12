@@ -565,7 +565,7 @@ jobs:
           # Site React compilé dans l'image NGINX : page d'accueil React (plus le
           # prototype), pages aux adresses propres (/offres…), ressources accessibles.
           accueil=$(https https://localhost/)
-          if ! echo "$accueil" | grep -q 'id="root"' || ! echo "$accueil" | grep -q './assets/'; then
+          if ! echo "$accueil" | grep -q 'id="root"' || ! echo "$accueil" | grep -qE '"\.?/assets/'; then
             echo "::error::La racine ne sert pas le site React compilé (frontend/dist)."
             exit 1
           fi
@@ -585,8 +585,9 @@ jobs:
               *) echo "::error::/$ancien devrait rediriger (301) vers $attendu ($cible)."; exit 1 ;;
             esac
           done
-          ressources=$(echo "$accueil" | grep -oE '(src|href)="\./assets/[^"]+"' \
-            | sed -E 's/^(src|href)="\.\/(.*)"$/\2/' | sort -u)
+          # Chemins absolus (/assets/…, base Vite « / » pour les adresses /page/section) ou relatifs (./assets/…).
+          ressources=$(echo "$accueil" | grep -oE '(src|href)="\.?/assets/[^"]+"' \
+            | sed -E 's/^(src|href)="\.?\/(.*)"$/\2/' | sort -u)
           if [ -z "$ressources" ]; then
             echo "::error::Aucune ressource /assets/ référencée par la page d'accueil."
             exit 1
