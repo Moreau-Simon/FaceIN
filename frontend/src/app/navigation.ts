@@ -19,6 +19,7 @@ export const pageFiles = {
   privacy: "confidentialite",
   terms: "conditions-generales",
   legalNotice: "mentions-legales",
+  notFound: "introuvable",
 } as const;
 
 export type PageFile = (typeof pageFiles)[keyof typeof pageFiles];

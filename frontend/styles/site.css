@@ -690,6 +690,8 @@
 
   /* ======================= Connexion ======================= */
   .site-main--auth { position: relative; }
+  /* Cible du lien « Aller au contenu » (tabindex -1) : elle reçoit le focus sans cadre autour de toute la page. */
+  .site-main:focus { outline: none; }
   .auth-page { position: relative; isolation: isolate; overflow: hidden; background: var(--canvas); }
   .auth-page__ribbons { position: absolute; z-index: -1; top: 0; right: -80px; width: min(620px, 55vw); opacity: .9; }
   .auth-page__inner { display: grid; width: min(var(--content), calc(100% - 48px)); min-height: calc(100dvh - 140px); grid-template-columns: minmax(0, .9fr) minmax(0, 480px); align-items: center; gap: clamp(32px, 7vw, 96px); padding-block: 56px; margin-inline: auto; }

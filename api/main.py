@@ -238,19 +238,47 @@ def _auditer_requete_invalide(
         )
 
 
+def _champ_erreur(erreur: dict) -> str:
+    """Nom du champ en erreur (« proof.pi_a »), sans le préfixe body/query/path."""
+    loc = [str(p) for p in erreur.get("loc", ()) if p not in ("body", "query", "path")]
+    return ".".join(loc) or "requête"
+
+
+def _message_erreur(erreur: dict, production: bool) -> str:
+    """
+    Message lisible d'une erreur de validation.
+
+    Les messages écrits par l'API (validateurs, type « value_error ») sont gardés,
+    sans le préfixe technique « Value error, ». En production, les messages internes
+    de Pydantic (« String should have at least 20 characters »…) deviennent un
+    message générique qui ne nomme que le champ.
+    """
+    msg = str(erreur.get("msg", "")).removeprefix("Value error, ")
+    if erreur.get("type") == "value_error" or not production:
+        return msg or "Paramètres de requête invalides."
+    return f"Requête invalide : vérifiez le champ « {_champ_erreur(erreur)} »."
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
     first_err = errors[0]["msg"] if errors else "Paramètres de requête invalides."
     if request.url.path.rstrip("/") == "/api/authenticate":
         _auditer_requete_invalide(request, exc, first_err)
+    production = est_environnement_production()
+    # Ni la requête reçue (« input »), ni le contexte interne (« ctx », « url ») ne
+    # sont renvoyés : seulement le champ et un message lisible.
+    details = [
+        {"champ": _champ_erreur(e), "message": _message_erreur(e, production)}
+        for e in errors
+    ]
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "success": False,
             "code": "VALIDATION_ERROR",
-            "message": first_err,
-            "detail": str(errors),
+            "message": details[0]["message"] if details else first_err,
+            "detail": details,
         },
     )
 

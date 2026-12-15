@@ -92,6 +92,22 @@ test("aucune ressource externe ni script en ligne dans les pages du site", () =>
   }
 });
 
+test("aucun style en ligne dans les pages du site ni dans le <head> commun", () => {
+  // style-src 'self' : une balise <style> ou un attribut style= écrits dans le HTML
+  // sont refusés par le navigateur (erreur de console sur chaque page).
+  const dossier = path.join(DEPOT, "frontend");
+  const fichiers = fs
+    .readdirSync(dossier)
+    .filter((f) => f.endsWith(".html"))
+    .map((f) => path.join(dossier, f));
+  fichiers.push(path.join(dossier, "src", "inc", "head.html"));
+  for (const fichier of fichiers) {
+    const html = fs.readFileSync(fichier, "utf8");
+    assert.doesNotMatch(html, /<style[\s>]/i, fichier);
+    assert.doesNotMatch(html, /\sstyle="/i, fichier);
+  }
+});
+
 test("la démo partenaire (8443) n'a aucun script en ligne et reçoit une CSP", () => {
   const html = lire("partner-demo", "index.html");
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i);

@@ -11,7 +11,8 @@ export function Layout({ children, variant = "default" }: { children: ReactNode;
   return (
     <>
       <Header />
-      <main id="main-content" className={`site-main site-main--${variant}`}>{children}</main>
+      {/* tabIndex -1 : le lien « Aller au contenu » y déplace réellement le focus clavier. */}
+      <main id="main-content" tabIndex={-1} className={`site-main site-main--${variant}`}>{children}</main>
       <Footer />
     </>
   );
