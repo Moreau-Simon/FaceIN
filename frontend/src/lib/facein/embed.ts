@@ -19,6 +19,7 @@ export const CLIENT_BASE_URL: string = new URL(import.meta.env.VITE_FACEIN_CLIEN
 type ClientWindow = Window & {
   CONFIG?: Record<string, unknown>;
   FACEIN_INTEGRE?: boolean;
+  FACEIN_ONGLET_INITIAL?: "register" | "auth";
   FaceInCore?: { init: () => Promise<void>; switchTab: (tab: "register" | "auth") => void };
 };
 
@@ -126,6 +127,23 @@ function loadScript(src: string, integrity: string | null): Promise<void> {
   });
 }
 
+/**
+ * Active l'onglet demandé dans le markup de la carte, avant son affichage : la page du
+ * client ouvre « Inscription » par défaut, et le client ne prend la main qu'une fois ses
+ * scripts chargés (plusieurs secondes). Mêmes classes et attributs que FaceInCore.switchTab.
+ */
+function presetTab(card: Element, tab: "register" | "auth") {
+  for (const button of Array.from(card.querySelectorAll<HTMLElement>(".tab-button[data-tab]"))) {
+    const active = button.dataset.tab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+    button.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of Array.from(card.querySelectorAll(".tab-content"))) {
+    panel.classList.toggle("active", panel.id === `tab-${tab}`);
+  }
+}
+
 /** Résout les chemins relatifs de window.CONFIG (./models, ./circuit…) vers le dossier du client. */
 function resolveConfigPaths(config: Record<string, unknown>) {
   for (const [key, value] of Object.entries(config)) {
@@ -146,6 +164,7 @@ export function mountFaceinClient(container: HTMLElement, scopeClass: string, in
     const page = new DOMParser().parseFromString(await pageResponse.text(), "text/html");
     const card = page.querySelector("main.auth-card");
     if (!card) throw new Error("Client FaceIN incomplet : carte introuvable.");
+    presetTab(card, initialTab);
 
     const linkHref = page.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')?.getAttribute("href");
     const styleUrl = new URL(linkHref ?? "css/style.css", CLIENT_BASE_URL).href;
@@ -167,6 +186,8 @@ export function mountFaceinClient(container: HTMLElement, scopeClass: string, in
     const clientWindow = window as ClientWindow;
     // Le client sait qu'il est intégré au site : après la connexion, le site ouvre Mon espace.
     clientWindow.FACEIN_INTEGRE = true;
+    // Onglet déjà affiché : le client le garde à son démarrage (consigne comprise).
+    clientWindow.FACEIN_ONGLET_INITIAL = initialTab;
     for (const script of Array.from(page.querySelectorAll<HTMLScriptElement>("body script[src]"))) {
       const src = new URL(script.getAttribute("src") ?? "", CLIENT_BASE_URL).href;
       await loadScript(src, script.getAttribute("integrity"));

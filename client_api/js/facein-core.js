@@ -244,7 +244,9 @@ class FaceInCore {
         // 4. La caméra ne démarre qu'après validation des informations et du consentement.
         const urlParams = new URLSearchParams(window.location.search);
         const mode = urlParams.get('mode');
-        if (mode === 'login' || mode === 'auth') {
+        // Intégré au site, /connexion affiche déjà l'onglet Connexion (embed.ts) :
+        // le client s'aligne dessus au lieu de revenir à Inscription.
+        if (mode === 'login' || mode === 'auth' || window.FACEIN_ONGLET_INITIAL === 'auth') {
             this.switchTab('auth');
         }
         const attente = this.currentTab === 'auth'
