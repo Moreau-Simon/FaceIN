@@ -320,6 +320,9 @@
     font-size: .88rem;
   }
 
+  /* Résultat d'action de l'onglet Utilisateurs : aucune place réservée sans message */
+  #users-feedback:empty { display: none; }
+
   /* ---------- Champs (comme .field du site) ---------- */
   .field-input,
   .field-select {
@@ -1655,16 +1658,6 @@
     outline-offset: 2px;
   }
 
-  /* ---------- Actualisation automatique ---------- */
-  .sync-status {
-    color: var(--muted);
-    font-size: .82rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .sync-status--error { color: var(--red); }
-
-  .sync-status[hidden] { display: none; }
 
   /* ---------- Pied de page ---------- */
   .site-footer-mini {

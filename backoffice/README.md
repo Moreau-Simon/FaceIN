@@ -157,9 +157,12 @@ Une fois connecté, le backoffice redemande les données à l'API toutes les
 30 secondes : un compte créé, révoqué ou supprimé, une nouvelle tentative de
 connexion ou un message apparaît sans cliquer sur « Actualiser ». L'onglet
 ouvert, la recherche, les filtres du journal et les périodes choisies sont
-conservés. « Mis à jour il y a … », à côté du bouton, indique l'âge des
-données affichées. Ce rafraîchissement est toujours actif ; le bouton
-« Actualiser » permet de ne pas attendre les 30 secondes.
+conservés. Ce rafraîchissement est toujours actif ; le bouton « Actualiser »
+permet de ne pas attendre les 30 secondes.
+
+Le résultat d'une révocation ou d'une suppression de compte s'affiche
+seulement dans l'onglet « Utilisateurs & Engagements », au-dessus du tableau.
+Une actualisation automatique le garde ; « Actualiser » l'efface.
 
 L'actualisation attend tant qu'elle gênerait : onglet du navigateur en
 arrière-plan (elle reprend dès son retour), fenêtre ouverte (historique,
