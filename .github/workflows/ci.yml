@@ -5,11 +5,16 @@
 #
 # Commun
 #   detect               Composants présents (api/, circuits/)
-#   lint                 flake8 (erreurs bloquantes) sur api/, scripts/ et nodes/,
-#                        shellcheck sur les scripts du dépôt
+#   lint                 flake8 (erreurs bloquantes) sur le Python du dépôt (hors
+#                        lab_ia/ et monitoring/), shellcheck sur les scripts du dépôt
 #   compose              docker-compose.yml et surcharge de production (aucune
 #                        simulation active en production)
 #   audit                pip-audit et npm audit (informatif, non bloquant)
+#
+# Supervision (monitoring/zabbix)
+#   supervision          Lint, tests du collecteur et des proxys, template et
+#                        documentation des métriques à jour
+#   supervision-windows  ACL Windows des clés privées des certificats NGINX
 #
 # Backend (API Gateway, circuit ZKP, stack complète)
 #   tests-api            api/tests hors Groth16 + tests du store mémoire
@@ -26,7 +31,8 @@
 #   bd-store             Tests du store sur un PostgreSQL 16 réel
 #   bd-persistance       Données conservées après redémarrage du conteneur
 #
-# Pop-up FaceIN (client_api/) et site partenaire de démonstration (partner-demo/)
+# Pop-up FaceIN (client_api/), site partenaire de démonstration (partner-demo/)
+# et backoffice (backoffice/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
 #   front-tests-client   Tests unitaires de la pop-up (client_api/tests, node:test)
 #   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
@@ -51,7 +57,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "develop", "gestion_backend", "HA"]
+    branches: ["main", "develop"]
   pull_request:
   workflow_dispatch:
 
@@ -107,8 +113,10 @@ jobs:
         run: |
           pip install "flake8==${FLAKE8_VERSION}"
           cibles=""
-          for dossier in api scripts nodes; do
-            if [ -d "$dossier" ]; then cibles="$cibles $dossier"; fi
+          # Tout le Python du dépôt, sauf les prototypes de lab_ia/ (hors produit)
+          # et monitoring/ (vérifié par le job supervision avec sa propre config).
+          for cible in api scripts nodes facein_verify.py client_api partner-demo database; do
+            if [ -e "$cible" ]; then cibles="$cibles $cible"; fi
           done
           if [ -z "$cibles" ]; then echo "Rien à analyser."; exit 0; fi
           # shellcheck disable=SC2086
@@ -911,7 +919,7 @@ jobs:
 
       - name: node --check
         run: |
-          fichiers=$(git ls-files 'client_api/js/*.js' 'partner-demo/js/*.js')
+          fichiers=$(git ls-files 'client_api/js/*.js' 'partner-demo/js/*.js' 'backoffice/*.js')
           if [ -z "$fichiers" ]; then echo "Aucun module JavaScript."; exit 0; fi
           for fichier in $fichiers; do
             echo "-> $fichier"
@@ -1013,7 +1021,7 @@ jobs:
 
       - name: Vérifier les fichiers référencés
         run: |
-          pages=$(git ls-files 'client_api/*.html' 'partner-demo/*.html')
+          pages=$(git ls-files 'client_api/*.html' 'partner-demo/*.html' 'backoffice/*.html')
           if [ -z "$pages" ]; then echo "Aucune page HTML."; exit 0; fi
           python - $pages <<'EOF'
           import os, re, sys
@@ -1079,6 +1087,7 @@ jobs:
         run: |
           if [ -d client_api ]; then (cd client_api && python serve.py 3000 > /tmp/client_api.log 2>&1 &); fi
           if [ -d partner-demo ]; then (cd partner-demo && python -m http.server 3001 > /tmp/partner.log 2>&1 &); fi
+          if [ -d backoffice ]; then (cd backoffice && python -m http.server 3002 > /tmp/backoffice.log 2>&1 &); fi
           sleep 2
 
       - name: Vérifier les ressources servies
@@ -1102,6 +1111,12 @@ jobs:
             verifier http://localhost:3001/
             for fichier in $(git ls-files 'partner-demo/js/*.js' 'partner-demo/*.css'); do
               verifier "http://localhost:3001/${fichier#partner-demo/}"
+            done
+          fi
+          if [ -d backoffice ]; then
+            verifier http://localhost:3002/
+            for fichier in $(git ls-files 'backoffice/*.js' 'backoffice/*.css'); do
+              verifier "http://localhost:3002/${fichier#backoffice/}"
             done
           fi
 
