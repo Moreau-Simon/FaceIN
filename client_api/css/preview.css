@@ -1,0 +1,11 @@
+/* Page d'aperçu des états (preview.html). Fichier séparé : la CSP de la
+   pop-up interdit les styles en ligne. */
+body { align-items: start; padding: var(--space-lg) var(--space-md); }
+.preview { width: min(100%, 960px); margin-inline: auto; display: grid; gap: var(--space-lg); }
+.preview h1 { font-size: 24px; margin: 0; color: var(--color-ink); }
+.preview p { margin: 0; color: var(--color-muted); }
+.preview-card { background: var(--color-paper); border: 1px solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-md); box-shadow: var(--shadow-card); }
+.preview-card h2 { margin: 0 0 var(--space-sm); font-size: 16px; color: var(--color-ink); }
+.state-grid { display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.state { display: grid; gap: var(--space-xs); align-content: start; }
+.state .btn-primary, .state .btn-secondary, .state .btn-danger { width: 100%; }

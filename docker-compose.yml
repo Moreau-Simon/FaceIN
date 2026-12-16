@@ -1,55 +1,653 @@
-version: "3.9"
+# Configuration Docker Compose de FaceIN
+# NGINX est le point d'entrée HTTP(S) ; les réseaux Docker segmentent l'edge,
+# l'API, les nœuds, PostgreSQL et le quorum Patroni/etcd.
+# Les réseaux applicatifs sont internes (aucune sortie, aucun port publiable) :
+# Docker ne publie jamais le port d'un conteneur relié uniquement à des réseaux
+# « internal ». Seul NGINX rejoint en plus le réseau non interne reseau-public
+# pour publier 80/443. La supervision passe par les deux proxies de
+# docker-compose.monitoring.yml, seuls points d'accès publiés sur 127.0.0.1.
+# Les trois noeuds applicatifs construisent la même image depuis ./nodes.
 
-# Les trois services ci-dessous utilisent EXACTEMENT la même image
-# (build: ./nodes/node). Ce qui les différencie, c'est uniquement
-# leur configuration via variables d'environnement.
-#
-# Ajouter un 4e ou 5e noeud pour une démo = ajouter un bloc de plus
-# ici, sans toucher au code.
+x-api-common: &api-common
+  build:
+    context: .
+    dockerfile: api/Dockerfile
+  # Image nommée : api et api-2 partagent la même image (analysée par trivy en CI).
+  image: facein-api:latest
+  restart: unless-stopped
+  depends_on:
+    haproxy:
+      condition: service_healthy
+    # Inscription et connexion exigent le quorum des nœuds (R11)
+    node-a:
+      condition: service_started
+    node-b:
+      condition: service_started
+    node-c:
+      condition: service_started
+  security_opt:
+    - no-new-privileges:true
+  environment:
+    - STORE_BACKEND=postgres
+    # Aucune valeur par défaut : une clé connue permettrait de forger des jetons.
+    - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY requis dans .env (openssl rand -hex 32)}
+    - JWT_SECRET_KEY_PREVIOUS=${JWT_SECRET_KEY_PREVIOUS:-}
+    - JWT_ENV=${JWT_ENV:-development}
+    - JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION_SECONDS:-3600}
+    # Variables de .env.example lues par l'API : sans cette transmission, les
+    # modifier dans .env n'avait aucun effet en développement. Les valeurs par
+    # défaut sont celles de .env.example ; docker-compose.prod.yml impose
+    # FACEIN_ENV=production et MOCK_ZKP_VERIFICATION=false.
+    - FACEIN_ENV=${FACEIN_ENV:-development}
+    - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+    # Seuil identique pour l'API et les nœuds (signal public du circuit).
+    - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+    - STRICT_SERVICE_AUTH=${STRICT_SERVICE_AUTH:-false}
+    # Inscription : passkey et défis de vie vérifiés par le serveur (toujours
+    # actifs en production ; « false » réservé aux tests sans authentificateur).
+    - FACEIN_PASSKEY_OBLIGATOIRE=${FACEIN_PASSKEY_OBLIGATOIRE:-true}
+    - FACEIN_VIVACITE_INSCRIPTION=${FACEIN_VIVACITE_INSCRIPTION:-true}
+    - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
+    # Failover gRPC rapide : délai de connexion à un nœud, puis mise à l'écart
+    # d'un nœud en échec (essayé en dernier) pendant cette durée.
+    - GRPC_CONNECT_TIMEOUT_SECONDS=${GRPC_CONNECT_TIMEOUT_SECONDS:-1.0}
+    - FACEIN_NODE_COOLDOWN_SECONDS=${FACEIN_NODE_COOLDOWN_SECONDS:-30}
+    - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+    # Tout passe par NGINX (même origine) : seule l'origine HTTPS publique est
+    # autorisée, au lieu des origines http:// de développement codées dans main.py.
+    - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://localhost}
+    # Jeton du backoffice et de l'API admin (/api/admin/*) : vide = désactivés
+    - BACKOFFICE_ADMIN_TOKEN=${BACKOFFICE_ADMIN_TOKEN:-}
+    # Secret HMAC des défis de vie et des passkeys : OBLIGATOIRE et identique sur
+    # api et api-2. Sans lui, chaque instance tire son propre secret et une
+    # connexion échoue dès que le nonce et l'authentification arrivent sur deux
+    # instances différentes (failover HAProxy).
+    - FACEIN_CHALLENGE_SECRET=${FACEIN_CHALLENGE_SECRET:?FACEIN_CHALLENGE_SECRET requis dans .env (>= 32 caractères, identique pour toutes les instances)}
+    # Limitation de débit par client réel : HAProxy (IP fixe sur reseau-api)
+    # est le seul pair autorisé à transmettre X-Forwarded-For. Sans cela, toutes
+    # les requêtes partageraient le quota de l'adresse de HAProxy.
+    - TRUST_PROXY_HEADERS=true
+    - TRUSTED_PROXY_IPS=${FACEIN_HAPROXY_API_IP:-172.31.250.10}
+    - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-localhost}
+    - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-https://localhost}
+    - TLS_ENABLED=true
+    - TLS_CA_CERT=/app/certs/ca.crt
+    - TLS_CERT=/app/certs/api-gateway.crt
+    - TLS_KEY=/app/certs/api-gateway.key
+    # Rôle applicatif sans privilège d'administration (le superutilisateur
+    # POSTGRES_USER reste réservé à Patroni) : voir database/README.md.
+    - DATABASE_URL=postgresql://${APP_DB_USER:-facein_app}:${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}@haproxy:5000/${POSTGRES_DB:-facein}?sslmode=require
+    - DB_HOST=haproxy
+    - DB_PORT=5000
+    - DB_NAME=${POSTGRES_DB:-facein}
+    - DB_USER=${APP_DB_USER:-facein_app}
+    - DB_PASSWORD=${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    # Durées de conservation (RGPD) : voir database/README.md
+    - FACEIN_RETENTION_EVENEMENTS_JOURS=${FACEIN_RETENTION_EVENEMENTS_JOURS:-90}
+    - FACEIN_PURGE_INTERVALLE_SECONDES=${FACEIN_PURGE_INTERVALLE_SECONDES:-3600}
+  volumes:
+    - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
+    - ./certs/api-gateway.crt:/app/certs/api-gateway.crt:ro
+    - ./certs/api-gateway.key:/app/certs/api-gateway.key:ro
+  networks:
+    - reseau-api
+    - reseau-noeuds
+    - reseau-base-client
 
 services:
+  etcd-1:
+    image: quay.io/coreos/etcd:v3.5.36
+    entrypoint: ["/usr/local/bin/etcd"]
+    command:
+      - --name=etcd-1
+      - --data-dir=/etcd-data
+      # TLS clients et pairs (scripts/creation_cert_db.sh). Clients (Patroni,
+      # etcd-auth) authentifiés par mot de passe ; pairs par certificat
+      # signé par l'autorité de la base.
+      - --listen-client-urls=https://0.0.0.0:2379
+      - --advertise-client-urls=https://etcd-1:2379
+      - --cert-file=/certs/etcd-1.crt
+      - --key-file=/certs/etcd-1.key
+      - --listen-peer-urls=https://0.0.0.0:2380
+      - --initial-advertise-peer-urls=https://etcd-1:2380
+      - --peer-cert-file=/certs/etcd-1.crt
+      - --peer-key-file=/certs/etcd-1.key
+      - --peer-trusted-ca-file=/certs/ca.crt
+      - --peer-client-cert-auth=true
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
+      - --initial-cluster=etcd-1=https://etcd-1:2380,etcd-2=https://etcd-2:2380,etcd-3=https://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=facein-etcd
+    volumes:
+      - etcd_1_data:/etcd-data
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-1.crt:/certs/etcd-1.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-1.key:/certs/etcd-1.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    networks:
+      - reseau-patroni
+    environment:
+      # Compte du contrôle de santé : etcd >= 3.5.2x exige un compte pour
+      # « endpoint status » une fois l'authentification active (etcd-auth).
+      # Avant l'activation, etcdctl l'ignore.
+      ETCDCTL_USER: patroni:${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=https://127.0.0.1:2379", "--cacert=/certs/ca.crt", "endpoint", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  etcd-2:
+    image: quay.io/coreos/etcd:v3.5.36
+    entrypoint: ["/usr/local/bin/etcd"]
+    command:
+      - --name=etcd-2
+      - --data-dir=/etcd-data
+      # TLS clients et pairs (scripts/creation_cert_db.sh). Clients (Patroni,
+      # etcd-auth) authentifiés par mot de passe ; pairs par certificat
+      # signé par l'autorité de la base.
+      - --listen-client-urls=https://0.0.0.0:2379
+      - --advertise-client-urls=https://etcd-2:2379
+      - --cert-file=/certs/etcd-2.crt
+      - --key-file=/certs/etcd-2.key
+      - --listen-peer-urls=https://0.0.0.0:2380
+      - --initial-advertise-peer-urls=https://etcd-2:2380
+      - --peer-cert-file=/certs/etcd-2.crt
+      - --peer-key-file=/certs/etcd-2.key
+      - --peer-trusted-ca-file=/certs/ca.crt
+      - --peer-client-cert-auth=true
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
+      - --initial-cluster=etcd-1=https://etcd-1:2380,etcd-2=https://etcd-2:2380,etcd-3=https://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=facein-etcd
+    volumes:
+      - etcd_2_data:/etcd-data
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-2.crt:/certs/etcd-2.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-2.key:/certs/etcd-2.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    networks:
+      - reseau-patroni
+    environment:
+      # Compte du contrôle de santé : etcd >= 3.5.2x exige un compte pour
+      # « endpoint status » une fois l'authentification active (etcd-auth).
+      # Avant l'activation, etcdctl l'ignore.
+      ETCDCTL_USER: patroni:${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=https://127.0.0.1:2379", "--cacert=/certs/ca.crt", "endpoint", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  etcd-3:
+    image: quay.io/coreos/etcd:v3.5.36
+    entrypoint: ["/usr/local/bin/etcd"]
+    command:
+      - --name=etcd-3
+      - --data-dir=/etcd-data
+      # TLS clients et pairs (scripts/creation_cert_db.sh). Clients (Patroni,
+      # etcd-auth) authentifiés par mot de passe ; pairs par certificat
+      # signé par l'autorité de la base.
+      - --listen-client-urls=https://0.0.0.0:2379
+      - --advertise-client-urls=https://etcd-3:2379
+      - --cert-file=/certs/etcd-3.crt
+      - --key-file=/certs/etcd-3.key
+      - --listen-peer-urls=https://0.0.0.0:2380
+      - --initial-advertise-peer-urls=https://etcd-3:2380
+      - --peer-cert-file=/certs/etcd-3.crt
+      - --peer-key-file=/certs/etcd-3.key
+      - --peer-trusted-ca-file=/certs/ca.crt
+      - --peer-client-cert-auth=true
+      # /health et /metrics seulement (aucun accès aux clés) : port lu par la supervision
+      - --listen-metrics-urls=http://0.0.0.0:2381
+      - --initial-cluster=etcd-1=https://etcd-1:2380,etcd-2=https://etcd-2:2380,etcd-3=https://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=facein-etcd
+    volumes:
+      - etcd_3_data:/etcd-data
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-3.crt:/certs/etcd-3.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/etcd-3.key:/certs/etcd-3.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    networks:
+      - reseau-patroni
+    environment:
+      # Compte du contrôle de santé : etcd >= 3.5.2x exige un compte pour
+      # « endpoint status » une fois l'authentification active (etcd-auth).
+      # Avant l'activation, etcdctl l'ignore.
+      ETCDCTL_USER: patroni:${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=https://127.0.0.1:2379", "--cacert=/certs/ca.crt", "endpoint", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Active l'authentification etcd avant Patroni (audit R3) ; idempotent.
+  etcd-auth:
+    image: facein-patroni:16
+    restart: "no"
+    entrypoint: ["python3", "/usr/local/bin/facein-etcd-auth.py"]
+    volumes:
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    environment:
+      ETCD_ROOT_PASSWORD: ${ETCD_ROOT_PASSWORD:?ETCD_ROOT_PASSWORD requis dans .env}
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+    depends_on:
+      etcd-1:
+        condition: service_healthy
+      etcd-2:
+        condition: service_healthy
+      etcd-3:
+        condition: service_healthy
+    networks:
+      - reseau-patroni
+    security_opt:
+      - no-new-privileges:true
+
+  pg-1:
+    build:
+      context: ./database
+      dockerfile: patroni/Dockerfile
+    image: facein-patroni:16
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-1
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-1:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-1:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-facein}
+      POSTGRES_USER: ${POSTGRES_USER:-facein_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      # Rôle applicatif de l'API, créé au bootstrap du cluster
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    volumes:
+      - pg_1_data:/var/lib/postgresql
+      # TLS : PostgreSQL, API REST Patroni et client etcd (entrypoint.py)
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-1.crt:/certs/server.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-1.key:/certs/server.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
+    networks:
+      - reseau-postgres
+      - reseau-patroni
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --cacert /certs/ca.crt https://127.0.0.1:8008/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  pg-2:
+    image: facein-patroni:16
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-2
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-2:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-2:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-facein}
+      POSTGRES_USER: ${POSTGRES_USER:-facein_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      # Rôle applicatif de l'API, créé au bootstrap du cluster
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    volumes:
+      - pg_2_data:/var/lib/postgresql
+      # TLS : PostgreSQL, API REST Patroni et client etcd (entrypoint.py)
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-2.crt:/certs/server.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-2.key:/certs/server.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
+    networks:
+      - reseau-postgres
+      - reseau-patroni
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --cacert /certs/ca.crt https://127.0.0.1:8008/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  pg-3:
+    image: facein-patroni:16
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-3
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-3:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-3:8008
+      ETCD_PATRONI_PASSWORD: ${ETCD_PATRONI_PASSWORD:?ETCD_PATRONI_PASSWORD requis dans .env}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?PATRONI_RESTAPI_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_USERNAME: ${POSTGRES_USER:-facein_user}
+      PATRONI_POSTGRESQL_AUTHENTICATION_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_USERNAME: replicator
+      PATRONI_POSTGRESQL_AUTHENTICATION_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD requis dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-facein}
+      POSTGRES_USER: ${POSTGRES_USER:-facein_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      # Rôle applicatif de l'API, créé au bootstrap du cluster
+      APP_DB_USER: ${APP_DB_USER:-facein_app}
+      OWNER_DB_USER: ${OWNER_DB_USER:-facein_owner}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD requis dans .env}
+    volumes:
+      - pg_3_data:/var/lib/postgresql
+      # TLS : PostgreSQL, API REST Patroni et client etcd (entrypoint.py)
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-3.crt:/certs/server.crt:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/pg-3.key:/certs/server.key:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      # etcd-auth attend lui-même les trois membres etcd
+      etcd-auth:
+        condition: service_completed_successfully
+    networks:
+      - reseau-postgres
+      - reseau-patroni
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --cacert /certs/ca.crt https://127.0.0.1:8008/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  haproxy:
+    image: haproxy:3.0-alpine
+    container_name: facein-haproxy
+    restart: unless-stopped
+    volumes:
+      - ./database/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/usr/local/etc/haproxy/ca-db.crt:ro
+    depends_on:
+      pg-1:
+        condition: service_healthy
+      pg-2:
+        condition: service_healthy
+      pg-3:
+        condition: service_healthy
+    networks:
+      - reseau-base-client
+      - reseau-postgres
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:7000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Sauvegardes planifiées de la base (database/README.md, « Sauvegardes ») :
+  # pg_dump du leader via HAProxy, rétention en jours, fichiers sur l'hôte
+  # (FACEIN_BACKUP_HOST_DIR) à copier vers VM2. Restauration :
+  #   docker compose run --rm --entrypoint facein-restaurer pg-backup /backups/<fichier>.dump
+  pg-backup:
+    build:
+      context: ./database
+      dockerfile: patroni/Dockerfile
+    image: facein-patroni:16
+    container_name: facein-pg-backup
+    restart: unless-stopped
+    # Root au démarrage uniquement : facein-sauvegarde attribue le dossier monté
+    # à postgres (Docker le crée en root s'il n'existe pas), puis s'exécute en
+    # postgres (setpriv).
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/facein-sauvegarde"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-facein}
+      POSTGRES_USER: ${POSTGRES_USER:-facein_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis dans .env}
+      FACEIN_BACKUP_INTERVAL_SECONDS: ${FACEIN_BACKUP_INTERVAL_SECONDS:-21600}
+      FACEIN_BACKUP_RETENTION_DAYS: ${FACEIN_BACKUP_RETENTION_DAYS:-7}
+      FACEIN_BACKUP_KEEP_MIN: ${FACEIN_BACKUP_KEEP_MIN:-3}
+      PGSSLMODE: verify-ca
+      PGSSLROOTCERT: /certs/ca.crt
+    volumes:
+      - ${FACEIN_BACKUP_HOST_DIR:-./backups/postgres}:/backups
+      - ${FACEIN_DB_CERTS_DIR:-./certs/db}/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      haproxy:
+        condition: service_healthy
+    networks:
+      - reseau-postgres
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # Une sauvegarde complète datant de moins de 2 intervalles (+ 10 min)
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -name '*.dump' -mmin -$$(( $${FACEIN_BACKUP_INTERVAL_SECONDS} * 2 / 60 + 10 )) | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      start_period: 10m
+      retries: 1
+
+  haproxy-api:
+    image: haproxy:3.0-alpine
+    container_name: facein-haproxy-api
+    restart: unless-stopped
+    volumes:
+      - ./api/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+    networks:
+      reseau-entree:
+      reseau-api:
+        # Adresse fixe : c'est la seule source de X-Forwarded-For acceptée par
+        # l'API (TRUSTED_PROXY_IPS).
+        ipv4_address: ${FACEIN_HAPROXY_API_IP:-172.31.250.10}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8000/api/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nginx:
+    # Image construite avec le site React compilé (nginx/Dockerfile) : le build
+    # de frontend/ fait partie de « docker compose up --build ».
+    build:
+      context: ./frontend
+      dockerfile: ../nginx/Dockerfile
+    image: facein-nginx:latest
+    container_name: facein-nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      # Site partenaire de démonstration, origine distincte de la pop-up
+      - "127.0.0.1:8443:8443"
+      # Administration (backoffice, /api/admin) : boucle locale uniquement
+      - "127.0.0.1:9443:9443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # Site partenaire de démonstration, servi sur https://<hôte>:8443/demo/
+      - ./partner-demo:/usr/share/nginx/demo:ro
+      - ${NGINX_TLS_CERT_HOST_PATH:-./certs/nginx/fullchain.pem}:/etc/nginx/fullchain.pem:ro
+      - ${NGINX_TLS_KEY_HOST_PATH:-./certs/nginx/privkey.pem}:/etc/nginx/privkey.pem:ro
+    depends_on:
+      haproxy-api:
+        condition: service_started
+      client_api:
+        condition: service_started
+    networks:
+      - reseau-entree
+      # Seul réseau non interne : indispensable pour publier 80/443
+      - reseau-public
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   node-a:
     build:
       context: ./nodes
       dockerfile: node/Dockerfile
+    image: facein-node:latest
     container_name: node-a
+    # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
+    stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-a
       - NODE_PORT=50051
       - PEERS=node-b:50052,node-c:50053
-    ports:
-      - "50051:50051"
+      - TLS_ENABLED=true
+      - TLS_CA_CERT=/app/certs/ca.crt
+      - TLS_CERT=/app/certs/node-a.crt
+      - TLS_KEY=/app/certs/node-a.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
+    volumes:
+      - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
+      - ./certs/node-a.crt:/app/certs/node-a.crt:ro
+      - ./certs/node-a.key:/app/certs/node-a.key:ro
+      - node_a_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
 
   node-b:
     build:
       context: ./nodes
       dockerfile: node/Dockerfile
+    image: facein-node:latest
     container_name: node-b
+    # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
+    stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-b
       - NODE_PORT=50052
       - PEERS=node-a:50051,node-c:50053
-    ports:
-      - "50052:50052"
+      - TLS_ENABLED=true
+      - TLS_CA_CERT=/app/certs/ca.crt
+      - TLS_CERT=/app/certs/node-b.crt
+      - TLS_KEY=/app/certs/node-b.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
+    volumes:
+      - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
+      - ./certs/node-b.crt:/app/certs/node-b.crt:ro
+      - ./certs/node-b.key:/app/certs/node-b.key:ro
+      - node_b_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
 
   node-c:
     build:
       context: ./nodes
       dockerfile: node/Dockerfile
+    image: facein-node:latest
     container_name: node-c
+    # 8 s de grâce gRPC dans main.py, puis 2 s de marge avant arrêt forcé.
+    stop_grace_period: 10s
+    # Redémarrage automatique (R11). Les nonces émis vivent en mémoire du nœud :
+    # un redémarrage les invalide (TTL 120 s, l'utilisateur recommence).
+    restart: unless-stopped
     environment:
       - NODE_ID=node-c
       - NODE_PORT=50053
       - PEERS=node-a:50051,node-b:50052
-    ports:
-      - "50053:50053"
+      - TLS_ENABLED=true
+      - TLS_CA_CERT=/app/certs/ca.crt
+      - TLS_CERT=/app/certs/node-c.crt
+      - TLS_KEY=/app/certs/node-c.key
+      - ENGAGEMENTS_STORE_FILE=/app/data/engagements.json
+      - ENGAGEMENTS_RETENTION_REVOCATION_JOURS=${ENGAGEMENTS_RETENTION_REVOCATION_JOURS:-90}
+      - FACEIN_ENV=${FACEIN_ENV:-development}
+      - MOCK_ZKP_VERIFICATION=${MOCK_ZKP_VERIFICATION:-false}
+      - DISTANCE_THRESHOLD=${DISTANCE_THRESHOLD:-16000000}
+      - FACEIN_ZKP_VERIFICATEUR=${FACEIN_ZKP_VERIFICATEUR:-persistant}
+    volumes:
+      - ${TLS_CA_CERT_HOST_PATH:-./nodes/infra/tls/ca.crt}:/app/certs/ca.crt:ro
+      - ./certs/node-c.crt:/app/certs/node-c.crt:ro
+      - ./certs/node-c.key:/app/certs/node-c.key:ro
+      - node_c_data:/app/data
     networks:
-      - reseau-verification
+      - reseau-noeuds
+
+  api:
+    <<: *api-common
+    container_name: facein-api
+
+  api-2:
+    <<: *api-common
+    container_name: facein-api-2
+
+  # Pop-up FaceIN, accessible uniquement via NGINX.
+  client_api:
+    image: python:3.12-slim
+    container_name: facein-client-api
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./client_api:/app:ro
+    # serve.py ajoute Cache-Control: no-cache : sans cela, Safari peut garder
+    # une ancienne version des scripts après une mise à jour.
+    # Aucun port publié : la pop-up est servie par NGINX (https://localhost/popup/).
+    command: python serve.py 3000
+    networks:
+      - reseau-entree
 
 networks:
-  reseau-verification:
+  # Uniquement NGINX : publication de 80/443
+  reseau-public:
     driver: bridge
+  reseau-entree:
+    driver: bridge
+    internal: true
+  reseau-api:
+    driver: bridge
+    internal: true
+    # Sous-réseau fixe pour donner une adresse stable à haproxy-api.
+    # À changer (avec FACEIN_HAPROXY_API_IP) s'il chevauche un réseau de l'hôte.
+    ipam:
+      config:
+        - subnet: ${FACEIN_RESEAU_API_SUBNET:-172.31.250.0/24}
+  reseau-noeuds:
+    driver: bridge
+    internal: true
+  reseau-base-client:
+    driver: bridge
+    internal: true
+  reseau-postgres:
+    driver: bridge
+    internal: true
+  reseau-patroni:
+    driver: bridge
+    internal: true
+
+volumes:
+  etcd_1_data:
+  etcd_2_data:
+  etcd_3_data:
+  pg_1_data:
+  pg_2_data:
+  pg_3_data:
+  node_a_data:
+  node_b_data:
+  node_c_data:

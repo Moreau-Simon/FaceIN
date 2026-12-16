@@ -1,0 +1,6 @@
+# Site FaceIN : pages publiques indexables. Les ressources techniques
+# (modèles, circuit, bibliothèques, API, pop-up) n'ont pas à l'être.
+User-agent: *
+Disallow: /api/
+Disallow: /facein/
+Disallow: /popup/

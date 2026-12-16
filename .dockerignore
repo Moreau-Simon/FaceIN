@@ -1,0 +1,33 @@
+# Contexte de build de l'API (docker-compose.yml : context: .).
+# L'image ne copie que api/, backoffice/, nodes/shared/ et partner-demo/ :
+# tout le reste, et surtout les secrets, ne doit jamais être envoyé au démon.
+
+# Secrets et clés privées
+.env
+**/.env
+**/.env.*
+!.env.example
+certs/
+ca.key
+**/*.key
+**/*.pem
+**/*.psk
+
+# Historique, outillage et caches
+.git
+.github
+.claude
+.pytest_cache
+**/__pycache__
+**/*.pyc
+**/node_modules
+
+# Composants non utilisés par l'image de l'API
+client_api/
+circuits/
+database/
+docs/
+frontend/
+lab_ia/
+monitoring/
+scripts/

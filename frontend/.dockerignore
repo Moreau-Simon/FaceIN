@@ -1,0 +1,8 @@
+# Contexte de build de l'image NGINX (nginx/Dockerfile, context: ./frontend).
+# Les dépendances sont réinstallées par npm ci et le site recompilé dans l'image.
+node_modules/
+dist/
+docs/
+.DS_Store
+**/.env
+**/.env.*
