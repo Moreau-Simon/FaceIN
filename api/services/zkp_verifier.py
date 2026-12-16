@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -368,7 +369,10 @@ def verify_proof(
             with open(public_file, "w", encoding="utf-8") as sf:
                 json.dump(public_signals, sf)
 
-            cmd = ["snarkjs", "groth16", "verify", vk_path, public_file, proof_file]
+            # Chemin résolu : sous Windows, npm installe « snarkjs.cmd », introuvable
+            # par subprocess sans shell ; sous Linux, le résultat est le même binaire.
+            snarkjs = shutil.which("snarkjs") or "snarkjs"
+            cmd = [snarkjs, "groth16", "verify", vk_path, public_file, proof_file]
             logger.info("Exécution de snarkjs : %s", " ".join(cmd))
 
             result = subprocess.run(

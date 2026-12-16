@@ -86,6 +86,8 @@ export default defineConfig({
         privacy: resolve(root, "confidentialite.html"),
         terms: resolve(root, "conditions-generales.html"),
         legalNotice: resolve(root, "mentions-legales.html"),
+        // Servie par NGINX (error_page 404) pour toute adresse inconnue.
+        notFound: resolve(root, "introuvable.html"),
       },
     },
   },

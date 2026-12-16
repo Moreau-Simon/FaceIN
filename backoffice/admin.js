@@ -304,7 +304,6 @@ async function syncFromApi({ auto = false } = {}) {
   const perimee = () => numero !== state.numeroSynchro || adminToken !== jeton;
   state.synchroEnCours = true;
   state.derniereTentative = Date.now();
-  renderEtatSynchro();
   let jetonRefuse = false;
   try {
     const res = await adminFetch(`/admin/overview?audit_limit=${LIMITE_JOURNAL}`);
@@ -338,6 +337,7 @@ async function syncFromApi({ auto = false } = {}) {
     // Une actualisation automatique garde le message de la dernière action
     // (révocation, site ajouté…) et n'efface que ses propres erreurs.
     if (!auto || state.echecSynchro) document.getElementById("admin-feedback").textContent = "";
+    if (!auto) document.getElementById("users-feedback").textContent = "";
     await syncMessages();
     if (perimee()) return;
     if (!auto || state.partenaires === null) document.getElementById("partners-feedback").textContent = "";
@@ -385,24 +385,6 @@ function actualiserSiNecessaire() {
   if (depuisTentative >= INTERVALLE_ACTUALISATION_MS && actualisationPossible()) {
     syncFromApi({ auto: true });
   }
-}
-
-// « Mis à jour il y a 12 s » à côté du bouton « Actualiser ».
-function renderEtatSynchro() {
-  const etat = document.getElementById("sync-status");
-  if (!adminToken || state.derniereSynchro === null) {
-    etat.hidden = true;
-    return;
-  }
-  etat.hidden = false;
-  const secondes = Math.max(0, Math.round((Date.now() - state.derniereSynchro) / 1000));
-  const age = secondes < 5 ? "à l’instant"
-    : secondes < 60 ? `il y a ${secondes} s`
-      : `il y a ${Math.floor(secondes / 60)} min`;
-  if (state.synchroEnCours) etat.textContent = "Mise à jour…";
-  else if (state.echecSynchro) etat.textContent = `Échec de l’actualisation (dernière réussite ${age})`;
-  else etat.textContent = `Mis à jour ${age}`;
-  etat.classList.toggle("sync-status--error", state.echecSynchro);
 }
 
 // Statistiques de la vue d'ensemble, calculées côté page à partir de
@@ -1370,7 +1352,6 @@ function renderHistorique() {
 
 function renderAll() {
   renderSession();
-  renderEtatSynchro();
   renderStatsAndCharts();
 
   const query = state.searchQuery.trim().toLowerCase();
@@ -1973,7 +1954,7 @@ function seDeconnecter() {
   state.filtresJournal = { ...FILTRES_JOURNAL_DEFAUT };
   state.limiteJournal = PAS_JOURNAL;
   clearDashboardData();
-  for (const id of ["messages-feedback", "partners-feedback", "maintenance-feedback"]) {
+  for (const id of ["users-feedback", "messages-feedback", "partners-feedback", "maintenance-feedback"]) {
     document.getElementById(id).textContent = "";
   }
   document.getElementById("maintenance-feedback").hidden = true;
@@ -2021,7 +2002,7 @@ async function revokeUser(userId) {
   if (!user || user.statut !== "actif" || state.revokingUser !== null || state.deletingUser !== null) return;
   if (!(await confirmRevocation(userId))) return;
 
-  const feedback = document.getElementById("admin-feedback");
+  const feedback = document.getElementById("users-feedback");
   state.revokingUser = userId;
   renderAll();
   feedback.textContent = `Révocation de ${userId} en cours…`;
@@ -2074,7 +2055,7 @@ async function deleteUser(userId) {
   if (!user || state.revokingUser !== null || state.deletingUser !== null) return;
   if (!(await confirmDeletion(userId))) return;
 
-  const feedback = document.getElementById("admin-feedback");
+  const feedback = document.getElementById("users-feedback");
   state.deletingUser = userId;
   renderAll();
   feedback.textContent = `Suppression du compte ${userId} en cours…`;
@@ -2130,12 +2111,9 @@ document.getElementById("status-filter").addEventListener("change", (event) => {
 
 document.getElementById("refresh-btn").addEventListener("click", () => syncFromApi());
 
-// Actualisation automatique : vérifiée chaque seconde (et l'indicateur « il y
-// a … » avance), relancée dès que l'onglet du navigateur redevient visible.
-setInterval(() => {
-  renderEtatSynchro();
-  actualiserSiNecessaire();
-}, 1000);
+// Actualisation automatique : vérifiée chaque seconde, relancée dès que
+// l'onglet du navigateur redevient visible.
+setInterval(actualiserSiNecessaire, 1000);
 document.addEventListener("visibilitychange", actualiserSiNecessaire);
 
 // Journal déjà filtré : alertes, motifs de refus, « Voir tout le journal »

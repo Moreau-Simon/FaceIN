@@ -293,7 +293,9 @@ class TestGrpcBridge(unittest.TestCase):
     def test_api_lifespan_ferme_les_canaux_partages(self):
         """Vérifie que les canaux gRPC partagés sont fermés en fin de cycle de vie."""
         channel = Mock()
-        mock_grpc = grpc_bridge.grpc or Mock()
+        # Un module factice, jamais le vrai module grpc : y remplacer insecure_channel
+        # et secure_channel casserait les tests des nœuds lancés dans le même processus.
+        mock_grpc = Mock()
         mock_grpc.insecure_channel = Mock(return_value=channel)
         mock_grpc.ssl_channel_credentials = Mock()
         mock_grpc.secure_channel = Mock(return_value=channel)
@@ -909,6 +911,55 @@ class TestAuthenticateLogic(unittest.TestCase):
         self.assertEqual(event["user_id"], "alice")
         self.assertEqual(event["result"], "refuse")
         self.assertIn("Requête invalide", event["reason"])
+
+
+class TestReponsesValidation(unittest.TestCase):
+    """Réponses 422 : ni la requête reçue ni le contexte interne de Pydantic."""
+
+    def _reponse(self, erreurs, production):
+        from fastapi.exceptions import RequestValidationError
+        from starlette.requests import Request
+
+        request = Request(
+            {"type": "http", "method": "POST", "path": "/api/register", "client": ("127.0.0.1", 1), "headers": []}
+        )
+        exc = RequestValidationError(erreurs, body={"token": "secret-recu"})
+        env = {"FACEIN_ENV": "production" if production else "development"}
+        with patch.dict(os.environ, env):
+            response = asyncio.run(api_main.validation_exception_handler(request, exc))
+        self.assertEqual(response.status_code, 422)
+        return json.loads(response.body)
+
+    def test_ni_input_ni_ctx_dans_la_reponse(self):
+        corps = self._reponse(
+            [{
+                "loc": ("body", "token"),
+                "msg": "String should have at least 20 characters",
+                "type": "string_too_short",
+                "input": "secret-recu",
+                "ctx": {"min_length": 20},
+            }],
+            production=False,
+        )
+        self.assertEqual(corps["code"], "VALIDATION_ERROR")
+        self.assertEqual(corps["detail"], [{"champ": "token", "message": "String should have at least 20 characters"}])
+        self.assertNotIn("secret-recu", json.dumps(corps))
+        self.assertNotIn("min_length", json.dumps(corps))
+
+    def test_message_generique_en_production(self):
+        corps = self._reponse(
+            [{"loc": ("body", "token"), "msg": "String should have at least 20 characters", "type": "string_too_short"}],
+            production=True,
+        )
+        self.assertEqual(corps["message"], "Requête invalide : vérifiez le champ « token ».")
+        self.assertNotIn("String should", json.dumps(corps, ensure_ascii=False))
+
+    def test_message_ecrit_par_l_api_garde_en_production(self):
+        corps = self._reponse(
+            [{"loc": ("body", "proof"), "msg": "Value error, La preuve Groth16 est incomplète.", "type": "value_error"}],
+            production=True,
+        )
+        self.assertEqual(corps["message"], "La preuve Groth16 est incomplète.")
 
 
 class TestRegisterAndNonceRoutes(unittest.TestCase):

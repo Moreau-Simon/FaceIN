@@ -88,7 +88,11 @@ class TestProductionAntiMockGuards(unittest.TestCase):
         run.assert_not_called()
 
     def test_api_lifespan_refuse_demarrage_mock_en_production(self):
-        import main as api_main
+        # « import main » prendrait nodes/node/main.py quand les suites de l'API et
+        # des nœuds tournent ensemble (les deux dossiers sont dans sys.path).
+        if ROOT_DIR not in sys.path:
+            sys.path.insert(0, ROOT_DIR)
+        import api.main as api_main
 
         async def demarrer():
             async with api_main.lifespan(api_main.app):

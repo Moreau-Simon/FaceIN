@@ -60,6 +60,12 @@ function validerEmail(valeur) {
     return { ok: true, message: '' };
 }
 
+/** Titre principal de la carte selon l'onglet (le même que celui de index.html pour Inscription). */
+const TITRES_ONGLETS = {
+    register: 'Créez votre identité FaceIN',
+    auth: 'Confirmez votre visage',
+};
+
 class FaceInCore {
     constructor() {
         this.currentTab = 'register'; // 'register' ou 'auth'
@@ -71,6 +77,8 @@ class FaceInCore {
         // pour une connexion à l'espace FaceIN. Renseigné par chargerPartenaire().
         this.partenaire = null;
         this.partenaireInvalide = false;
+        // Message de refus propre au partenaire (adresse de retour non déclarée), sinon null.
+        this.refusPartenaire = null;
     }
 
     /**
@@ -149,6 +157,18 @@ class FaceInCore {
                 bandeau.textContent = `${this.partenaire.nom} vous demande de vous identifier avec FaceIN.`;
                 bandeau.hidden = false;
             }
+            // Adresse de retour fournie mais non déclarée par ce site : le jeton ne lui
+            // serait jamais renvoyé. On le dit tout de suite au lieu de laisser
+            // l'utilisateur se connecter pour rien.
+            if (new URLSearchParams(window.location.search).has('retour') && !this.retourPartenaire()) {
+                this.partenaireInvalide = true;
+                this.refusPartenaire =
+                    `❌ Adresse de retour non autorisée pour ${this.partenaire.nom} : connexion impossible. ` +
+                    `Revenez sur le site et relancez la connexion.`;
+                this.log(`[Partenaire] Adresse de retour refusée : origine non déclarée par ${this.partenaire.nom}.`, 'error');
+                if (bandeau) bandeau.textContent = this.refusPartenaire;
+                this.signalerPartenaireInvalide();
+            }
         } catch (err) {
             this.partenaireInvalide = true;
             this.log(`[Partenaire] Site '${identifiant}' non reconnu : ${err.message}`, 'error');
@@ -167,7 +187,12 @@ class FaceInCore {
         try {
             const url = new URL(brut);
             if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-            return (this.partenaire.origines || []).includes(url.origin) ? url : null;
+            // Origines comparées une fois normalisées : une origine déclarée avec une
+            // barre finale (« https://site.fr/ ») reste reconnue.
+            const declarees = (this.partenaire.origines || []).map((o) => {
+                try { return new URL(o).origin; } catch { return null; }
+            });
+            return declarees.includes(url.origin) ? url : null;
         } catch {
             return null;
         }
@@ -196,7 +221,11 @@ class FaceInCore {
 
     /** Affiche le refus lié à un site partenaire inconnu ou désactivé. */
     signalerPartenaireInvalide() {
-        this.updateStatus("❌ Site partenaire non reconnu par FaceIN : connexion impossible.", true, 'auth');
+        this.updateStatus(
+            this.refusPartenaire || "❌ Site partenaire non reconnu par FaceIN : connexion impossible.",
+            true,
+            'auth',
+        );
     }
 
     /**
@@ -244,7 +273,9 @@ class FaceInCore {
         // 4. La caméra ne démarre qu'après validation des informations et du consentement.
         const urlParams = new URLSearchParams(window.location.search);
         const mode = urlParams.get('mode');
-        if (mode === 'login' || mode === 'auth') {
+        // Intégré au site, /connexion affiche déjà l'onglet Connexion (embed.ts) :
+        // le client s'aligne dessus au lieu de revenir à Inscription.
+        if (mode === 'login' || mode === 'auth' || window.FACEIN_ONGLET_INITIAL === 'auth') {
             this.switchTab('auth');
         }
         const attente = this.currentTab === 'auth'
@@ -404,6 +435,10 @@ class FaceInCore {
             section.classList.toggle('active', section.id === `tab-${tab}`);
         });
 
+        // Titre propre à l'onglet : un lecteur d'écran sait s'il crée un compte ou se connecte.
+        const titre = document.getElementById('facein-title');
+        if (titre) titre.textContent = TITRES_ONGLETS[tab] || TITRES_ONGLETS.auth;
+
         // Transfère le flux vidéo sur l'élément vidéo de l'onglet actif
         const activeVideo = document.getElementById(tab === 'register' ? 'video-register' : 'video-auth');
         if (activeVideo && window.FaceCapture) {
@@ -504,6 +539,14 @@ class FaceInCore {
                 this._validerChamp(champ.inputId, champ.hintId, champ.valider, true);
             });
         }
+
+        // Case de consentement : l'état d'erreur disparaît dès qu'elle est cochée.
+        const consentement = document.getElementById('consent-register');
+        consentement?.addEventListener('change', () => {
+            if (!consentement.checked) return;
+            consentement.removeAttribute('aria-invalid');
+            consentement.removeAttribute('aria-describedby');
+        });
     }
 
     /**
@@ -772,8 +815,15 @@ class FaceInCore {
         }
 
         // Aucune capture biométrique sans consentement explicite (RGPD, article 9)
-        if (!document.getElementById('consent-register')?.checked) {
+        const consentement = document.getElementById('consent-register');
+        if (!consentement?.checked) {
             this.updateStatus("❌ Cochez la case pour accepter l’analyse de votre visage sur cet appareil.", true, 'register');
+            // La case elle-même est signalée en erreur aux technologies d'assistance.
+            if (consentement) {
+                consentement.setAttribute('aria-invalid', 'true');
+                consentement.setAttribute('aria-describedby', 'status-register');
+                consentement.focus();
+            }
             return;
         }
 

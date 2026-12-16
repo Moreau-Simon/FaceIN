@@ -59,6 +59,10 @@ SNARKJS_LOCAL = os.path.join(ROOT_DIR, "circuits", "node_modules", ".bin")
 if os.path.isdir(SNARKJS_LOCAL) and SNARKJS_LOCAL not in os.environ.get("PATH", ""):
     os.environ["PATH"] = SNARKJS_LOCAL + os.pathsep + os.environ.get("PATH", "")
 
+# Chemin complet du binaire : sous Windows, npm installe « snarkjs.cmd », que
+# subprocess.run(["snarkjs", ...]) ne trouve pas sans shell (FileNotFoundError).
+SNARKJS = shutil.which("snarkjs") or "snarkjs"
+
 EXIGER_ZKP_REEL = os.getenv("FACEIN_REQUIRE_REAL_ZKP", "").strip().lower() in {"1", "true", "yes"}
 FICHIERS_REQUIS = [
     "vk_a.json",
@@ -278,7 +282,7 @@ class TestZkpGroth16Reel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             res = subprocess.run(
                 [
-                    "snarkjs", "wtns", "calculate",
+                    SNARKJS, "wtns", "calculate",
                     os.path.join(ARTEFACTS_DIR, "distance_js", "distance.wasm"),
                     os.path.join(ARTEFACTS_DIR, "session1", entree),
                     os.path.join(tmp, "w.wtns"),
@@ -379,7 +383,7 @@ class TestCoherenceClesDuDepot(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="vk_front_")
         self.vk_front = os.path.join(self.tmp, "vk.json")
         subprocess.run(
-            ["snarkjs", "zkey", "export", "verificationkey", self.ZKEY, self.vk_front],
+            [SNARKJS, "zkey", "export", "verificationkey", self.ZKEY, self.vk_front],
             capture_output=True, text=True, timeout=120, check=True,
         )
         with open(self.vk_front, "r", encoding="utf-8") as f:

@@ -5,6 +5,7 @@ import { IntegrationPage } from "../pages/IntegrationPage";
 import { HomePage } from "../pages/HomePage";
 import { PricingPage } from "../pages/PricingPage";
 import { ContactPage } from "../pages/ContactPage";
+import { NotFoundPage } from "../pages/NotFoundPage";
 import { AboutPage, LegalNoticePage, PrivacyPage, TermsPage } from "../pages/FooterPages";
 import { pageFiles, pathSegments } from "./navigation";
 
@@ -37,19 +38,22 @@ export const routes: readonly Route[] = [
   { fileName: pageFiles.privacy, title: "FaceIN - Confidentialité", component: PrivacyPage },
   { fileName: pageFiles.terms, title: "FaceIN - Conditions générales", component: TermsPage },
   { fileName: pageFiles.legalNotice, title: "FaceIN - Mentions légales", component: LegalNoticePage },
+  { fileName: pageFiles.notFound, title: "FaceIN - Page introuvable", component: NotFoundPage },
 ];
 
-const fallbackRoute = routes[0];
+const homeRoute = routes[0];
+const notFoundRoute = routes[routes.length - 1];
 
 /**
  * Résout la page courante depuis l'adresse : /offres, /offres/ et l'ancienne forme offres.html
- * donnent la même page ; « / » et index.html donnent l'accueil. Une adresse inconnue tombe sur l'accueil.
+ * donnent la même page ; « / » et index.html donnent l'accueil. Une adresse inconnue donne la page
+ * « Page introuvable » (NGINX la sert alors avec le statut 404).
  */
 export function resolveRoute(pathname: string): Route {
   // Premier segment : la page ; le second, s'il existe, est une section (/fonctionnement/echanges).
   const slug = (pathSegments(pathname)[0] ?? "").replace(/\.html$/, "");
-  if (!slug || slug === "index") return fallbackRoute;
-  return routes.find((route) => route.fileName === slug) ?? fallbackRoute;
+  if (!slug || slug === "index") return homeRoute;
+  return routes.find((route) => route.fileName === slug) ?? notFoundRoute;
 }
 
 export function getCurrentRoute(): Route {
