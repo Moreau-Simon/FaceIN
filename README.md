@@ -1,105 +1,118 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-sombre.svg">
+  <img src=".github/assets/logo-clair.svg" alt="Logo FaceIN" width="140">
+</picture>
+
 # FaceIN
 
-**Se connecter avec son visage, sans jamais l'envoyer.**
+***L'authentification par reconnaissance faciale, sans transmission du visage.***
 
-FaceIN est un service de connexion sans mot de passe. L'utilisateur prouve qu'il est bien lui grâce à son visage et au déverrouillage de son appareil, sur le site FaceIN comme sur les sites partenaires qui l'intègrent. Son visage ne quitte jamais son appareil.
+[![CI](https://github.com/Moreau-Simon/FaceIN/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Moreau-Simon/FaceIN/actions/workflows/ci.yml) [![Dernier commit](https://img.shields.io/github/last-commit/Moreau-Simon/FaceIN/develop?label=dernier%20commit)](https://github.com/Moreau-Simon/FaceIN/commits/develop) [![Stars](https://img.shields.io/github/stars/Moreau-Simon/FaceIN?style=flat&logo=github&label=Stars)](https://github.com/Moreau-Simon/FaceIN/stargazers) ![Projet](https://img.shields.io/badge/projet-SA%C3%89%20BUT%20Informatique-3369F6) ![Licence](https://img.shields.io/badge/licence-tous%20droits%20r%C3%A9serv%C3%A9s-lightgrey)
+
+</div>
+
+---
+
+FaceIN est un service d'authentification sans mot de passe. L'utilisateur prouve son identité à l'aide de son visage et du déverrouillage de son appareil, sur la plateforme FaceIN comme sur les sites partenaires qui l'intègrent. Aucune donnée faciale ne quitte son appareil.
 
 ---
 
 ## Sommaire
 
 1. [Présentation](#présentation)
-2. [Comment ça marche](#comment-ça-marche)
-3. [Vie privée et sécurité](#vie-privée-et-sécurité)
-4. [Pour qui ?](#pour-qui-)
+2. [Fonctionnement](#fonctionnement)
+3. [Confidentialité et sécurité](#confidentialité-et-sécurité)
+4. [Publics concernés](#publics-concernés)
 5. [Fonctionnalités](#fonctionnalités)
 6. [Limites connues](#limites-connues)
-7. [Le projet](#le-projet)
+7. [Contexte du projet](#contexte-du-projet)
 8. [Licence](#licence)
 
 ---
 
 ## Présentation
 
-Les mots de passe s'oublient, se réutilisent et fuient. Les solutions biométriques classiques posent un autre problème : elles gardent des images ou des empreintes de visages sur leurs serveurs, et une base de visages qui fuit ne se répare pas.
+Les mots de passe sont oubliés, réutilisés et régulièrement exposés lors de fuites de données. Les solutions biométriques traditionnelles soulèvent une difficulté d'une autre nature : elles conservent des images ou des empreintes faciales sur leurs serveurs. Or, contrairement à un mot de passe, un visage compromis ne peut pas être remplacé.
 
-FaceIN repose sur trois idées :
+FaceIN repose sur trois principes :
 
-- **Le visage reste sur l'appareil.** Il est analysé dans le navigateur, et le modèle du visage est conservé chiffré sur l'appareil. Aucune image n'est envoyée.
-- **Le serveur ne garde qu'une empreinte mathématique.** À l'inscription, seul un engagement cryptographique est enregistré : il ne permet pas de retrouver le visage.
-- **Chaque connexion est une preuve, pas une photo.** L'appareil prouve que le visage présenté correspond au visage enregistré, sans le révéler, grâce à une preuve à divulgation nulle de connaissance. Plusieurs vérificateurs indépendants contrôlent cette preuve avant d'accepter la connexion.
+- **Le traitement du visage reste local.** L'analyse est effectuée dans le navigateur, et le modèle facial est conservé, chiffré, sur l'appareil de l'utilisateur. Aucune image n'est transmise.
+- **Le serveur ne conserve qu'une empreinte mathématique.** À l'inscription, seul un engagement cryptographique est enregistré. Il ne permet en aucun cas de reconstituer le visage.
+- **Chaque connexion repose sur une preuve, et non sur une image.** L'appareil démontre que le visage présenté correspond au visage enregistré, sans le révéler, au moyen d'une preuve à divulgation nulle de connaissance. Plusieurs vérificateurs indépendants contrôlent cette preuve avant d'autoriser la connexion.
 
 ---
 
-## Comment ça marche
+## Fonctionnement
 
 ### Inscription
 
-1. L'utilisateur choisit un pseudo, indique son adresse e-mail et accepte que son visage soit analysé sur son appareil.
-2. Il réalise quelques gestes simples devant la caméra (cligner des yeux, tourner la tête, sourire) pour montrer qu'il est bien présent.
-3. Il confirme avec le déverrouillage de son appareil (Windows Hello, Face ID, Touch ID ou une clé de sécurité). Cela crée une passkey liée à son compte.
-4. Son modèle de visage est chiffré et gardé sur l'appareil. FaceIN n'en reçoit que l'empreinte mathématique.
+1. L'utilisateur choisit un identifiant, renseigne son adresse e-mail et consent à l'analyse de son visage sur son appareil.
+2. Il effectue une série de gestes simples devant la caméra (clignement des yeux, rotation de la tête, sourire) afin d'attester de sa présence réelle.
+3. Il confirme son inscription par le déverrouillage de son appareil (Windows Hello, Face ID, Touch ID ou clé de sécurité). Cette étape crée une passkey associée à son compte.
+4. Son modèle facial est chiffré et conservé sur l'appareil. FaceIN n'en reçoit que l'empreinte mathématique.
 
 ### Connexion
 
 1. L'utilisateur saisit son adresse e-mail.
-2. Il confirme avec le déverrouillage de son appareil, puis réalise les gestes demandés devant la caméra.
-3. L'appareil calcule une preuve que c'est bien le même visage qu'à l'inscription.
-4. Les vérificateurs FaceIN contrôlent la preuve. Si la majorité l'accepte, l'utilisateur est connecté.
+2. Il confirme son identité par le déverrouillage de son appareil, puis effectue les gestes demandés devant la caméra.
+3. L'appareil génère une preuve attestant qu'il s'agit du même visage qu'à l'inscription.
+4. Les vérificateurs FaceIN contrôlent cette preuve. La connexion est accordée lorsque la majorité d'entre eux la valide.
 
-### Sur un site partenaire
+### Connexion sur un site partenaire
 
-Le site partenaire affiche un bouton « Se connecter avec FaceIN ». La connexion se fait dans une fenêtre FaceIN, puis le site reçoit seulement la confirmation que l'utilisateur est authentifié, avec son pseudo et son adresse e-mail. Le site ne voit jamais le visage.
+Le site partenaire propose un bouton « Se connecter avec FaceIN ». L'authentification se déroule dans une fenêtre FaceIN, à l'issue de laquelle le site reçoit uniquement la confirmation de l'authentification, accompagnée de l'identifiant et de l'adresse e-mail de l'utilisateur. Le site n'a jamais accès au visage.
 
 ---
 
-## Vie privée et sécurité
+## Confidentialité et sécurité
 
-| Information | Où elle se trouve |
+| Donnée | Lieu de conservation |
 |---|---|
-| Images du visage | Nulle part : elles sont analysées en direct puis oubliées |
-| Modèle du visage | Uniquement sur l'appareil de l'utilisateur, chiffré |
-| Empreinte mathématique du visage | Chez FaceIN, elle ne permet pas de reconstituer le visage |
-| Pseudo, adresse e-mail, date du consentement | Chez FaceIN |
-| Preuve de connexion | Vérifiée puis abandonnée, jamais conservée |
+| Images du visage | Aucun : elles sont analysées en temps réel puis supprimées |
+| Modèle facial | Uniquement sur l'appareil de l'utilisateur, sous forme chiffrée |
+| Empreinte mathématique du visage | Chez FaceIN, sans possibilité de reconstituer le visage |
+| Identifiant, adresse e-mail, date du consentement | Chez FaceIN |
+| Preuve de connexion | Vérifiée puis supprimée, jamais conservée |
 
-Les garanties principales :
+Les garanties offertes par le service :
 
-- **Pas de biométrie sur les serveurs.** Ni FaceIN ni les sites partenaires ne reçoivent d'image ou de modèle du visage.
-- **Présence réelle.** Le déverrouillage de l'appareil et les gestes demandés rendent inutile une simple photo.
-- **Décision partagée.** Une connexion n'est acceptée que si la majorité des vérificateurs indépendants est d'accord.
-- **Pas de rejeu.** Chaque connexion utilise un défi à usage unique, valable deux minutes.
-- **Consentement et effacement.** Aucune analyse sans accord explicite. L'utilisateur peut supprimer son compte et ses données à tout moment.
+- **Aucune donnée biométrique sur les serveurs.** Ni FaceIN ni les sites partenaires ne reçoivent d'image ou de modèle du visage.
+- **Vérification de la présence réelle.** Le déverrouillage de l'appareil et les gestes demandés empêchent l'utilisation d'une simple photographie.
+- **Décision collégiale.** Une connexion n'est acceptée que si la majorité des vérificateurs indépendants la valide.
+- **Protection contre le rejeu.** Chaque connexion s'appuie sur un défi à usage unique, valable deux minutes.
+- **Consentement et droit à l'effacement.** Aucune analyse n'est réalisée sans accord explicite. L'utilisateur peut supprimer son compte et ses données à tout moment.
 
 ---
 
-## Pour qui ?
+## Publics concernés
 
-- **Les utilisateurs**, qui veulent se connecter sans mot de passe et sans confier leur visage à un serveur. Le compte FaceIN est gratuit.
-- **Les sites partenaires**, qui veulent proposer une connexion simple et sûre sans gérer de mots de passe ni de données biométriques.
-- **Les administrateurs FaceIN**, qui suivent l'état du service, les comptes et les sites partenaires depuis une console dédiée.
+- **Les utilisateurs**, qui souhaitent se connecter sans mot de passe et sans confier leur visage à un serveur. Le compte FaceIN est gratuit.
+- **Les sites partenaires**, qui souhaitent proposer une authentification simple et sécurisée, sans avoir à gérer de mots de passe ni de données biométriques.
+- **Les administrateurs FaceIN**, qui supervisent l'état du service, les comptes et les sites partenaires depuis une console dédiée.
 
 ---
 
 ## Fonctionnalités
 
-**Pour l'utilisateur**
+**Pour les utilisateurs**
 
-- Inscription et connexion par le visage et le déverrouillage de l'appareil.
-- Un espace personnel qui liste ses connexions, sur FaceIN et sur les sites partenaires.
-- La possibilité de mettre fin à une connexion en cours et de retirer l'accès d'un site partenaire.
-- La suppression de son compte et de ses données, sur le serveur comme sur l'appareil.
+- Inscription et connexion par reconnaissance faciale et déverrouillage de l'appareil.
+- Un espace personnel recensant l'ensemble des connexions, sur FaceIN comme sur les sites partenaires.
+- La possibilité de mettre fin à une session active et de révoquer l'accès d'un site partenaire.
+- La suppression du compte et des données associées, sur le serveur comme sur l'appareil.
 
 **Pour les sites partenaires**
 
-- Un bouton « Se connecter avec FaceIN » à ajouter à leur site.
-- Une vérification de la connexion par leur propre serveur, avant d'ouvrir la session.
-- Une connexion valable uniquement pour le site qui l'a demandée.
+- Un bouton « Se connecter avec FaceIN » à intégrer à leur site.
+- La vérification de chaque connexion par leur propre serveur, préalablement à l'ouverture de la session.
+- Une authentification valable exclusivement pour le site qui l'a sollicitée.
 
 **Pour l'administration**
 
 - Une vue d'ensemble de l'état du service et des vérificateurs.
-- La gestion des comptes : consultation, révocation, suppression.
+- La gestion des comptes : consultation, révocation et suppression.
 - La gestion des sites partenaires.
 - Un journal des tentatives de connexion et des messages reçus.
 
@@ -107,20 +120,20 @@ Les garanties principales :
 
 ## Limites connues
 
-- **Un appareil, un modèle.** Le modèle du visage est gardé sur l'appareil où l'utilisateur s'est inscrit. Sur un autre appareil, il faut s'inscrire à nouveau.
-- **Caméra et lumière.** Une caméra de mauvaise qualité ou un endroit sombre peuvent empêcher la détection du visage.
-- **Premier chargement.** La première connexion sur un appareil télécharge les outils d'analyse, ce qui peut prendre quelques secondes.
-- **Sessions des sites partenaires.** Retirer l'accès d'un site depuis son espace FaceIN empêche toute nouvelle vérification, mais le site doit lui-même fermer la session qu'il a déjà ouverte.
-- **Gestes devant la caméra.** Ils compliquent la fraude par photo, mais ne remplacent pas le déverrouillage de l'appareil, qui reste la garantie principale de présence.
+- **Un modèle par appareil.** Le modèle facial est conservé sur l'appareil utilisé lors de l'inscription. L'utilisation d'un autre appareil nécessite une nouvelle inscription.
+- **Conditions de capture.** Une caméra de qualité insuffisante ou un éclairage faible peuvent empêcher la détection du visage.
+- **Premier chargement.** La première connexion sur un appareil nécessite le téléchargement des outils d'analyse, ce qui peut prendre quelques secondes.
+- **Sessions des sites partenaires.** La révocation de l'accès d'un site depuis l'espace FaceIN empêche toute nouvelle vérification, mais il appartient au site de clore la session qu'il a déjà ouverte.
+- **Portée des gestes de vérification.** Ils rendent la fraude par photographie plus difficile, sans se substituer au déverrouillage de l'appareil, qui demeure la principale garantie de présence.
 
 ---
 
-## Le projet
+## Contexte du projet
 
-FaceIN est réalisé dans le cadre d'une SAÉ du BUT Informatique (3e année). Le projet explore une question : peut-on proposer une connexion par le visage sans que personne, ni le service ni les sites partenaires, ne garde le visage de l'utilisateur ?
+FaceIN a été réalisé dans le cadre d'une SAÉ (situation d'apprentissage et d'évaluation) de troisième année du BUT Informatique. Le projet répond à une problématique précise : est-il possible de proposer une authentification par reconnaissance faciale sans que quiconque, ni le service ni les sites partenaires, ne conserve le visage de l'utilisateur ?
 
 ---
 
 ## Licence
 
-Tous droits réservés à leurs auteurs, en l'absence de licence explicite. Les bibliothèques tierces utilisées par le projet conservent leurs propres licences.
+En l'absence de licence explicite, tous les droits sont réservés à leurs auteurs. Les bibliothèques tierces utilisées par le projet restent soumises à leurs licences respectives.
