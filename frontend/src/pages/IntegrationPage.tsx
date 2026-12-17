@@ -17,101 +17,119 @@ const responseVerify = `{
   "valid": true,
   "user_id": "alice_92",
   "email": "alice@example.com",
+  "email_verifie": true,
   "service_id": "votre-service",
   "expires_at": 1760000000,
   "reason": null
 }`;
 
-const redirectHtml = `<!doctype html>
-<html lang="fr">
-  <body>
-    <button id="btn-facein">Se connecter avec FaceIN</button>
+const popupPhp = `<?php
+// facein-connexion.php - page qui ouvre la fenêtre FaceIN
+session_start();
 
-    <script>
-      const FACEIN_CONNEXION_URL = "https://facein.example/connexion";
-      const SERVICE_ID = "votre-service";
-      const PARTNER_API = "/api/partner"; // votre backend
+$clientUrl = getenv('FACEIN_CLIENT_URL') ?: 'https://facein.example/popup/';
+$serviceId = getenv('FACEIN_SERVICE_ID') ?: 'votre-service';
 
-      // 1) Aller sur la page FaceIN, avec l'adresse de retour et une valeur aléatoire
-      document.getElementById("btn-facein").addEventListener("click", () => {
-        const etat = crypto.randomUUID();
-        sessionStorage.setItem("facein:etat", etat);
-        const url = new URL(FACEIN_CONNEXION_URL);
-        url.searchParams.set("service", SERVICE_ID); // audience JWT
-        url.searchParams.set("mode", "login");
-        url.searchParams.set("retour", location.origin + location.pathname);
-        url.searchParams.set("etat", etat);
-        location.assign(url.toString());
-      });
+// 1) Valeur anti-CSRF, gardée en session et renvoyée avec le jeton
+$state = bin2hex(random_bytes(32));
+$_SESSION['facein_state'] = ['value' => $state, 'created_at' => time()];
 
-      // 2) Au retour, lire le jeton dans le fragment (#) puis l'effacer
-      const reponse = new URLSearchParams(location.hash.slice(1));
-      const token = reponse.get("facein_token");
-      if (token) {
-        history.replaceState(null, "", location.pathname + location.search);
-        const etat = sessionStorage.getItem("facein:etat");
-        sessionStorage.removeItem("facein:etat");
-        if (etat && reponse.get("etat") === etat && reponse.get("service") === SERVICE_ID) {
-          // 3) Vérifier le jeton côté serveur (jamais dans le navigateur seul)
-          fetch(\`\${PARTNER_API}/verify-token\`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token, service_id: SERVICE_ID }),
-          })
-            .then((res) => res.json())
-            .then((result) => {
-              if (!result.valid) throw new Error(result.reason || "Jeton invalide");
-              // 4) Ouvrir votre session applicative côté serveur
-              console.log("Utilisateur FaceIN vérifié :", result.user_id);
-            });
-        }
-      }
-    </script>
-  </body>
-</html>`;
+// Origine exacte de la fenêtre FaceIN (schéma + hôte + port)
+$p = parse_url($clientUrl);
+$origineFacein = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
+?>
+<button type="button" id="btn-facein">Continuer avec FaceIN</button>
 
-const backendPy = `from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
-from facein_verify import verify_token
+<form id="facein-callback" action="/facein-callback.php" method="POST" hidden>
+  <input type="hidden" name="state" value="<?= htmlspecialchars($state) ?>">
+  <input type="hidden" name="token" value="">
+</form>
 
-SERVICE_ID = "votre-service"
+<script>
+(function () {
+  var FACEIN_CLIENT_URL = <?= json_encode($clientUrl, JSON_UNESCAPED_SLASHES) ?>;
+  var FACEIN_ORIGIN = <?= json_encode($origineFacein, JSON_UNESCAPED_SLASHES) ?>;
+  var SERVICE_ID = <?= json_encode($serviceId) ?>;
+  var popup = null;
 
-class Handler(BaseHTTPRequestHandler):
-    def do_POST(self):
-        if self.path != "/api/partner/verify-token":
-            self.send_error(HTTPStatus.NOT_FOUND)
-            return
+  // 2) Ouvrir la fenêtre FaceIN avec l'identifiant du service
+  document.getElementById('btn-facein').addEventListener('click', function () {
+    var url = new URL(FACEIN_CLIENT_URL);
+    url.searchParams.set('service', SERVICE_ID);
+    popup = window.open(url.toString(), 'facein-auth', 'popup=yes,width=520,height=760');
+  });
 
-        length = int(self.headers.get("Content-Length", "0"))
-        body = json.loads(self.rfile.read(length).decode("utf-8"))
-        token = str(body.get("token") or "")
-        service_id = str(body.get("service_id") or "")
+  // 3) Accepter le jeton uniquement de la fenêtre FaceIN ouverte ici
+  window.addEventListener('message', function (event) {
+    if (event.origin !== FACEIN_ORIGIN) return;
+    if (!popup || event.source !== popup) return;
+    var data = event.data || {};
+    if (data.type !== 'FACEIN_AUTH_SUCCESS' || data.service !== SERVICE_ID) return;
+    if (typeof data.token !== 'string') return;
 
-        # Refus si le navigateur demande un autre service que le vôtre
-        if service_id != SERVICE_ID:
-            self._json(403, {"valid": False, "reason": "service_id inattendu"})
-            return
+    // 4) Aucune session ouverte dans le navigateur : le serveur décide
+    var form = document.getElementById('facein-callback');
+    form.token.value = data.token;
+    form.submit();
+  });
+})();
+</script>`;
 
-        result = verify_token(token, service_id=SERVICE_ID)
-        self._json(200 if result.valid else 401, result.__dict__)
+const callbackPhp = `<?php
+// facein-callback.php - vérifie le jeton auprès de FaceIN, puis ouvre la session
+session_start();
 
-    def _json(self, status, payload):
-        raw = json.dumps(payload).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+const FACEIN_STATE_TTL = 600; // secondes
+$apiUrl    = rtrim(getenv('FACEIN_API_URL') ?: 'https://facein.example', '/');
+$serviceId = getenv('FACEIN_SERVICE_ID') ?: 'votre-service';
 
-HTTPServer(("0.0.0.0", 3001), Handler).serve_forever()`;
+function refuser(string $message): void {
+    http_response_code(401);
+    exit($message);
+}
+
+// 1) Valeur anti-CSRF : à usage unique et limitée dans le temps
+$state = $_SESSION['facein_state'] ?? null;
+unset($_SESSION['facein_state']);
+if (!is_array($state)
+    || !hash_equals($state['value'], (string) ($_POST['state'] ?? ''))
+    || time() - $state['created_at'] > FACEIN_STATE_TTL) {
+    refuser('Session expirée, recommencez.');
+}
+
+// 2) Vérification de serveur à serveur, en échec fermé
+$token = (string) ($_POST['token'] ?? '');
+$ch = curl_init($apiUrl . '/api/verify-token');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST           => true,
+    CURLOPT_TIMEOUT        => 10,
+    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+    CURLOPT_POSTFIELDS     => json_encode(['token' => $token, 'service_id' => $serviceId]),
+]);
+$reponse = curl_exec($ch);
+$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+
+$resultat = ($reponse !== false && $code < 400) ? json_decode($reponse, true) : null;
+if (!is_array($resultat)
+    || ($resultat['valid'] ?? false) !== true
+    || ($resultat['service_id'] ?? '') !== $serviceId) {
+    refuser('Connexion FaceIN refusée.');
+}
+
+// 3) Session de votre site, liée à l'identifiant FaceIN (jamais à l'e-mail seul)
+session_regenerate_id(true);
+$_SESSION['facein_user_id'] = $resultat['user_id'];
+header('Location: /');
+exit;`;
 
 const sdkPy = `from facein_verify import verify_token
 
 result = verify_token(
     token="<JETON_RECU_VIA_POSTMESSAGE>",
     service_id="votre-service",
-    api_base_url="https://facein.example/api",  # optionnel
+    api_base_url="https://facein.example/api",  # optionnel, avec /api
 )
 
 if result.valid:
@@ -121,8 +139,9 @@ if result.valid:
 else:
     print("Refus :", result.reason)`;
 
-const envExample = `# Configuration de votre backend
-FACEIN_API_URL=https://facein.example/api
+const envExample = `# Variables d'environnement (ou fichier de configuration)
+FACEIN_CLIENT_URL=https://facein.example/popup/
+FACEIN_API_URL=https://facein.example
 FACEIN_SERVICE_ID=votre-service`;
 
 const integrationSteps = [
@@ -133,34 +152,36 @@ const integrationSteps = [
     content: (
       <>
         <p><a href={pageUrl(pageFiles.contact)}>Contactez l’équipe FaceIN</a> pour déclarer votre service. Vous recevez un identifiant stable en minuscules (ex. <code>votre-service</code>) : c’est l’audience du jeton. FaceIN ne signe un jeton que pour un service déclaré et actif.</p>
-        <p>Indiquez-nous aussi les origines de votre site (ex. <code>https://votre-site.example</code>) : le jeton n’est transmis qu’à elles. Un site inconnu ou désactivé est refusé.</p>
-        <CodeBlock label="Configuration de votre backend" code={envExample} />
-        <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Le frontend partenaire ne reçoit que le jeton, au retour de FaceIN ; la décision d’ouvrir une session appartient au backend.</p>
+        <p>Indiquez-nous aussi les origines de votre site (ex. <code>https://votre-site.example</code>) : la fenêtre FaceIN n’envoie le jeton qu’à elles. Un site inconnu ou désactivé est refusé.</p>
+        <CodeBlock label="Configuration de votre site" code={envExample} />
+        <p className="callout callout--info"><strong>Gardez le « / » final</strong> de <code>FACEIN_CLIENT_URL</code> : l’adresse <code>/popup</code> sans barre est redirigée vers <code>/popup/</code> et perd le paramètre <code>?service=</code>.</p>
+        <p className="callout callout--warn"><strong>Ne mettez jamais de secret dans le navigateur.</strong> Ces trois valeurs sont des adresses publiques. Le navigateur ne fait que transmettre le jeton ; la décision d’ouvrir une session appartient à votre serveur.</p>
       </>
     ),
   },
   {
     id: "redirection",
     title: "2. Rediriger vers FaceIN",
-    searchTerms: "redirection retour etat fragment service connexion",
+    searchTerms: "redirection fenêtre popup postMessage FACEIN_AUTH_SUCCESS state csrf service connexion",
     content: (
       <>
-        <p>Depuis votre site, envoyez le visiteur sur la page Connexion de FaceIN avec <code>?service=&lt;identifiant&gt;</code>, <code>?retour=&lt;adresse de votre page&gt;</code> et <code>?etat=&lt;valeur aléatoire&gt;</code>. FaceIN effectue la capture, la preuve ZKP et le liveness, puis revient sur <code>retour</code> avec le jeton dans le fragment : <code>#facein_token=…&amp;user_id=…&amp;service=…&amp;etat=…</code>. Votre site ne reçoit jamais la biométrie.</p>
-        <CodeBlock label="HTML / JavaScript - frontend partenaire" code={redirectHtml} />
-        <p className="callout callout--info"><strong>Adresse de retour.</strong> FaceIN ne revient que vers une origine déclarée pour votre service ; sinon, le visiteur reste sur FaceIN. Le jeton voyage dans le fragment (<code>#</code>), qui n’est ni envoyé aux serveurs ni recopié dans l’en-tête <code>Referer</code>. La caméra est demandée pour l’origine FaceIN, pas pour la vôtre.</p>
-        <p className="callout callout--info"><strong>Contrôles au retour.</strong> Comparez toujours <code>etat</code> à la valeur gardée avant la redirection et <code>service</code> à votre identifiant, effacez le fragment de la barre d’adresse, puis faites vérifier le jeton par votre backend.</p>
+        <p>Le bouton « Continuer avec FaceIN » ouvre la fenêtre FaceIN avec <code>?service=&lt;identifiant&gt;</code>. FaceIN y effectue la capture, la preuve ZKP et le liveness, puis envoie à votre page, par <code>postMessage</code>, le message <code>{"{ type: \"FACEIN_AUTH_SUCCESS\", token, user_id, service }"}</code> et se ferme. Votre site ne reçoit jamais la biométrie.</p>
+        <CodeBlock label="PHP / JavaScript - page de connexion du partenaire" code={popupPhp} />
+        <p className="callout callout--info"><strong>Origines déclarées.</strong> FaceIN n’envoie le message qu’aux origines déclarées pour votre service, jamais à « * ». La caméra est demandée par la fenêtre FaceIN, pas par votre site. Si le navigateur bloque la fenêtre, laissez le bouton visible pour la rouvrir.</p>
+        <p className="callout callout--info"><strong>Contrôles à la réception.</strong> N’acceptez que les messages venant de l’origine FaceIN et de la fenêtre que vous avez ouverte, du bon type et pour votre service. Envoyez ensuite le jeton à votre serveur avec la valeur anti-CSRF : le <code>user_id</code> du message n’est qu’une indication tant que votre serveur n’a pas vérifié le jeton.</p>
       </>
     ),
   },
   {
     id: "verifier-le-jeton",
     title: "3. Vérifier le jeton côté serveur",
-    searchTerms: "POST verify-token backend Python service_id JWT",
+    searchTerms: "POST verify-token backend PHP Python curl service_id JWT csrf session user_id",
     content: (
       <>
-        <p>Le navigateur transmet le jeton à <em>votre</em> backend. Votre backend appelle l’API FaceIN : <code>POST /api/verify-token</code>. FaceIN vérifie la signature, l’audience <code>service_id</code>, l’expiration, la révocation et l’autorisation de l’utilisateur sur ce service.</p>
-        <CodeBlock label="Python - backend partenaire" code={backendPy} />
-        <p>Vous pouvez aussi utiliser le module Python <code>facein_verify</code>, sans dépendance externe :</p>
+        <p>Votre serveur reçoit le jeton et la valeur anti-CSRF, contrôle cette valeur, puis appelle l’API FaceIN : <code>POST /api/verify-token</code>. FaceIN vérifie la signature, l’audience <code>service_id</code>, l’expiration, la révocation et l’autorisation de l’utilisateur sur ce service.</p>
+        <CodeBlock label="PHP - serveur du partenaire" code={callbackPhp} />
+        <p>Reliez le compte de votre site à <code>user_id</code>. Ne vous fiez à l’adresse e-mail que si <code>email_verifie</code> vaut <code>true</code>. Si vous gardez le jeton, gardez seulement son empreinte (<code>hash('sha256', $token)</code>).</p>
+        <p>Si votre serveur est en Python, le module <code>facein_verify</code> fait la même vérification, sans dépendance externe :</p>
         <CodeBlock label="Python - facein_verify.py" code={sdkPy} />
       </>
     ),
@@ -168,14 +189,14 @@ const integrationSteps = [
   {
     id: "contrat-api",
     title: "4. Contrat API et réponse",
-    searchTerms: "curl verify-token valid user_id expires_at",
+    searchTerms: "curl verify-token valid user_id email_verifie expires_at",
     content: (
       <>
         <p>Endpoint : <code>POST /api/verify-token</code>. Corps : <code>{"{ token, service_id }"}</code>. Réponse :</p>
         <CodeBlock label="curl" code={endpointVerify} />
         <CodeBlock label="Réponse JSON" code={responseVerify} />
         <p>Équivalent au format natif de l’API : <code>POST /api/jetons/verifier</code> avec <code>{"{ token, service }"}</code>, qui renvoie <code>{"{ valide, user_id, email, expire_le }"}</code>.</p>
-        <p className="callout callout--warn"><strong>Échec fermé.</strong> Si <code>valid</code> est <code>false</code>, n’ouvrez pas de session. En cas d’erreur réseau, le SDK <code>facein_verify.py</code> renvoie aussi <code>valid=false</code>.</p>
+        <p className="callout callout--warn"><strong>Échec fermé.</strong> Si <code>valid</code> est <code>false</code>, si la réponse est une erreur HTTP ou si FaceIN ne répond pas, n’ouvrez pas de session. Le SDK <code>facein_verify.py</code> renvoie lui aussi <code>valid=false</code> en cas d’erreur réseau.</p>
       </>
     ),
   },
@@ -198,7 +219,7 @@ export function IntegrationPage() {
         <div className="container page-hero__inner">
           <div>
                         <h1>Intégrer FaceIN <span>en trois étapes</span></h1>
-            <p className="note">Le site partenaire redirige le visiteur vers FaceIN, récupère un jeton JWT à son retour, puis le vérifie côté serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
+            <p className="note">Le site partenaire ouvre la fenêtre FaceIN, reçoit un jeton JWT quand le visiteur s’est identifié, puis le fait vérifier par son serveur auprès de l’API FaceIN. Le service ne reçoit jamais de biométrie.</p>
             <div className="requirements" id="prerequis">
               <span><i>✓</i> Un identifiant de service fourni par FaceIN</span>
               <span><i>✓</i> Un site servi en HTTPS</span>
@@ -223,7 +244,7 @@ export function IntegrationPage() {
           <div className="docs-content">
             <div id="vue-ensemble" className="docs-intro">
               <h2>Vue d’ensemble : le principe</h2>
-              <p><strong>Frontend partenaire</strong> : redirige vers FaceIN et reçoit au retour <code>{"#facein_token=…&user_id=…&service=…&etat=…"}</code>. <strong>Backend partenaire</strong> : appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
+              <p><strong>Frontend partenaire</strong> : ouvre la fenêtre FaceIN (<code>/popup/?service=…</code>) et reçoit par <code>postMessage</code> le message <code>{"{ type: \"FACEIN_AUTH_SUCCESS\", token, user_id, service }"}</code>. <strong>Backend partenaire</strong> : contrôle la valeur anti-CSRF, puis appelle <code>POST /api/verify-token</code> avec <code>token</code> et <code>service_id</code>. <strong>API FaceIN</strong> : valide la signature JWT, l’audience, l’expiration, la révocation et l’autorisation du service, puis renvoie <code>{"{ valid, user_id, ... }"}</code>.</p>
             </div>
             {filteredSteps.length === 0 ? (
               <p className="empty-state" role="status">Aucune étape ne correspond à « {query} ».</p>
