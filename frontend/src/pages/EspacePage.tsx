@@ -369,7 +369,7 @@ export function EspacePage() {
                         title={partner ? `Révoque le jeton FaceIN reçu par ${record.nom}. Votre session sur ${record.nom} n’est pas fermée pour autant.` : undefined}
                         onClick={() => void end(record)}
                       >
-                        {partner ? "Révoquer le jeton" : "Mettre fin"}
+                        {partner ? "Révoquer le jeton" : "Se déconnecter"}
                       </button>
                     </motion.li>
                   );
