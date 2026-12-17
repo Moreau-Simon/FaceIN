@@ -63,15 +63,6 @@ export function FaceGlyph({ mode, className = "", loop = true }: FaceGlyphProps)
               transition={base}
             />
           </motion.g>
-          {turning && (
-            <motion.path
-              d="M92 30q12 18 0 36M84 62l8 4 3-9"
-              style={{ originX: "48px", originY: "48px", scaleX: dir === 1 ? 1 : -1 }}
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={reduce ? { pathLength: 1, opacity: 1 } : { pathLength: [0, 1, 1, 0], opacity: [0, 1, 1, 0] }}
-              transition={base}
-            />
-          )}
         </>
       )}
     </svg>
