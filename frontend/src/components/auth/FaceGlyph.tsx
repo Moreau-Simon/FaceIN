@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { LivenessChallenge } from "../../lib/facein/api";
 
 /**
- * Glyphe « Face ID » animé de la capture : reprise du glyphe 2.5D de `partner-demo/js/liveness-guide.js`.
+ * Glyphe « Face ID » animé de la capture (glyphe 2.5D).
  */
 const MOUTH = { neutral: "M36 66q12 3 24 0", smile: "M31 61q17 20 34 0" };
 const EYES = { neutral: ["M34 38v8", "M62 38v8"], wide: ["M34 35v13", "M62 35v13"], closed: ["M30 43h8", "M58 43h8"] };

@@ -32,7 +32,7 @@ Pages servies (adresses sans extension ; chaque page correspond à une entrée H
 - `/integration` - guide et exemples d’intégration
 - `/offres` - offres
 - `/contact` - formulaire de contact (seule page qui le contient)
-- `/demonstration` - démo interactive (`/demo` est réservé à la démo partenaire, port 8443)
+- `/demonstration` - démo interactive
 - `/a-propos`, `/confidentialite`, `/conditions-generales`, `/mentions-legales`
 
 En développement, Vite sert ces adresses (`cleanUrls` dans `vite.config.ts`) ; en production, NGINX. Les anciennes adresses (`/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `*.html`) redirigent en 301.

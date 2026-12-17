@@ -10,8 +10,7 @@ Vérifie l'exposition réseau d'une configuration Docker Compose de FaceIN.
 Règles :
 - Docker ne publie le port d'un conteneur que s'il est relié à au moins un réseau
   NON interne : un port déclaré sur un service uniquement interne est inopérant ;
-- seuls nginx (80/443, plus 8443 hors production pour la démo partenaire, et
-  9443 pour l'administration, toujours sur 127.0.0.1) et les deux proxies de
+- seuls nginx (80/443, et 9443 pour l'administration, toujours sur 127.0.0.1) et les deux proxies de
   supervision (127.0.0.1) publient ;
 - les seuls réseaux non internes sont reseau-public (nginx) et reseau-supervision
   (proxies) ;

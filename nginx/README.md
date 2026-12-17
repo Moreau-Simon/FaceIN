@@ -25,11 +25,7 @@ seule : les modifier ne demande qu'un redémarrage de NGINX.
 | `/tarif.html`, `/comment-ca-marche.html`, `/integrer.html`, `/demo.html`, `/<page>.html`, `/<page>/` | redirection 301 vers l'adresse propre | - |
 | `/assets/` | JS, CSS et polices Vite (noms avec empreinte) | 1 an |
 | `/facein/` | modèles faciaux et circuit ZKP du site React | 1 h |
-| `/demo`, `/demo/…` | redirection vers la démo partenaire `https://<hôte>:8443/demo/` | - |
 | `/popup/` | pop-up FaceIN (`client_api`) | - |
-
-`/demonstration` est la page « Démo » du site React : seuls `/demo` et `/demo/…`
-sont redirigés vers la démo partenaire, servie sur une autre origine.
 
 ## Certificats HTTPS
 
@@ -104,7 +100,6 @@ certificat public n'est généré par le dépôt.
 | `/popup/` | Service existant `client_api:3000` |
 | `/backoffice/`, `/api/admin/` | **404 sur 443** ; servis uniquement sur `9443` (voir ci-dessous) |
 | `9443` | Administration : backoffice et `/api/admin/`, publié sur `127.0.0.1` seulement |
-| `/demo/` | Site partenaire de démonstration (`partner-demo/`), servi par NGINX |
 | `8080/healthz` | Healthcheck interne du conteneur NGINX, non publié |
 
 En production, seuls les ports `80` et `443` de NGINX sont publiés sur toutes
