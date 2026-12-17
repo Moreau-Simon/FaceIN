@@ -590,3 +590,10 @@
   - le backoffice peut supprimer un compte (`DELETE /api/admin/users/{user_id}`, bouton « Supprimer » avec confirmation). Un engagement encore actif est d'abord révoqué sur les nœuds, avec quorum obligatoire.
 - **Raisons** : même suppression que « Supprimer mon compte » ; le journal garde la trace, anonymisée.
 - **Conséquences** : un compte supprimé libère son pseudo et son adresse e-mail. Les sites partenaires gardent leurs propres comptes clients : un nouveau titulaire du même pseudo pourrait y être reconnu.
+
+## [2026-12-17] Offres réservées aux entreprises partenaires
+
+- **Contexte** : la page Offres proposait des formules aux particuliers (Standard gratuite, Renforcée à 2,99 € par mois, Enterprise). FaceIN ne fait pas payer les utilisateurs finaux.
+- **Décision** : quatre offres pour les entreprises qui intègrent FaceIN, facturées au nombre d'utilisateurs actifs dans le mois : Découverte (gratuite, 500), Essentiel (19 €, 5 000), Pro (49 €, 25 000, recommandée) et Entreprise (sur devis). La section « Les fonctionnalités incluses » devient « Comparer les offres ».
+- **Raisons** : un même compte FaceIN sert sur tous les sites partenaires ; compter les utilisateurs actifs plutôt que les inscrits suit le trafic réel du partenaire.
+- **Conséquences** : une quatrième couleur d'offre (`tone-4`) ; prix et quotas indicatifs, à confirmer. Le visuel `ExperienceWidgetVisual` et les conditions générales mentionnent encore les anciennes offres Renforcée et Enterprise.
