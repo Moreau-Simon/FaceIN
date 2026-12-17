@@ -4,8 +4,7 @@ Ce module est la **fenêtre FaceIN** qu'ouvre un site partenaire ayant intégré
 utilisateur veut s'inscrire ou se connecter sur ce site. Elle réalise la capture biométrique, la preuve
 ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site partenaire.
 
-> Le site web de présentation de FaceIN (React) est dans `frontend/` ; `partner-demo/` est un exemple de
-> site partenaire.
+> Le site web de présentation de FaceIN (React) est dans `frontend/`.
 
 ### Intégration avec l'API et les sites partenaires
 - La pop-up est servie par NGINX sur `/popup/` et provisoirement à la racine.
@@ -28,8 +27,8 @@ ZKP et les appels à l'API Gateway, puis renvoie le jeton de session au site par
   reste accepté ; le SDK `facein_verify.py` à la racine du dépôt l'utilise.
 - Les sites partenaires sont déclarés dans la table `partenaires` (`database/01_schema.sql`),
   gérée par l'API admin (`GET`/`POST /api/admin/partners` avec `{ identifiant, nom, origines,
-  actif }`, `DELETE /api/admin/partners/<identifiant>`). Le site de démonstration
-  `novapay-demo` (`partner-demo/`) y est inséré par défaut.
+  actif }`, `DELETE /api/admin/partners/<identifiant>`). Hors production, le
+  partenaire de test `novapay-demo` y est inséré par défaut (développement et tests).
 - Sans `?service=`, la pop-up connecte à l'espace FaceIN : c'est seulement là que sont proposés
   l'ajout d'une passkey et la suppression du compte.
 

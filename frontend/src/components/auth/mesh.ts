@@ -1,6 +1,6 @@
 /**
  * Superposition « LiDAR » du médaillon caméra.
- * Maillage simulé repris de `partner-demo/js/face-tracking.js` ; les 68 repères face-api.js
+ * Maillage simulé ; les 68 repères face-api.js
  * remplacent le maillage dès qu'une détection réelle est disponible.
  */
 import type { Point } from "../../lib/facein/vendor";

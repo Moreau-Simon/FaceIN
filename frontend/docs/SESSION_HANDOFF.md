@@ -37,8 +37,8 @@ Ce document résume le travail fait sur le frontend pendant la session, pour pou
 
 - La nouvelle page `src/pages/DemoPage.tsx` est chargée à la demande. Son code est dans `src/features/demo/` et ses styles dans `styles/demo.css`.
 - Deux onglets, liés à l’ancre de l’URL :
-  - **`#utilisateur`** : maquette cliquable (inscription, puis connexion au site fictif « Atelier Lune ») et inspecteur des échanges. Deux scénarios en lecture automatique, « Connexion réussie » et « Visage non reconnu », avec Pause, Reprendre et Rejouer.
-  - **`#partenaire`** : configurateur du bouton « Se connecter avec FaceIN » et console de pilotage. Le journal reçoit les connexions jouées dans l’autre onglet.
+  - **`#utilisateur`** : les deux scénarios côte à côte, « Connexion réussie » et « Visage non reconnu ». Chacun a sa maquette cliquable (inscription, puis connexion au site fictif « Atelier Lune ») et sa lecture automatique, avec Pause, Reprendre et Rejouer.
+  - **`#partenaire`** : console de pilotage (tableau de bord). Le journal reçoit les connexions jouées dans l’autre onglet.
 - `simulation.ts` émet les mêmes étapes et les mêmes formats de message que l’API réelle (`/register`, `/nonce`, `/authenticate`). Brancher le réel ne changera pas l’interface.
 - `connexion.html#demo` redirige vers `demo.html#utilisateur`.
 - **Finition Hallmark** (`/hallmark redesign ./demo.html polish`) :

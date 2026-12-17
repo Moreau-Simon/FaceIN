@@ -115,7 +115,7 @@ L'onglet « Sites partenaires » gère les sites autorisés à proposer « Se
 connecter avec FaceIN ». Les changements s'appliquent immédiatement, sans
 redéploiement.
 
-- Nom affiché : montré dans la pop-up (« NovaPay vous demande de vous
+- Nom affiché : montré dans la pop-up (« Maison Macaron vous demande de vous
   identifier avec FaceIN »).
 - Identifiant : paramètre `?service=` de la pop-up et audience des jetons.
   La page en propose un à partir du nom ; il ne peut plus être modifié ensuite.

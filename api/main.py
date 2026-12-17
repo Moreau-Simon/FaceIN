@@ -399,9 +399,7 @@ def statut_public() -> dict:
     return {"statut": health_check().statut}
 
 
-# Pages statiques du backoffice (servies via NGINX sur /backoffice/). La démo
-# partenaire n'est pas servie ici : NGINX la sert sur https://localhost:8443/demo/
-# et partner-demo/server.py en local ; une seule copie, aucune divergence (K3).
+# Pages statiques du backoffice (servies via NGINX sur /backoffice/).
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 BACKOFFICE_DIR = os.path.join(PROJECT_ROOT, "backoffice")
 if not os.path.isdir(BACKOFFICE_DIR):
