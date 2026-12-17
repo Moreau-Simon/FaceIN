@@ -103,10 +103,10 @@ def _horodatage_unix(valeur: Optional[float]) -> Optional[datetime]:
     return datetime.fromtimestamp(float(valeur), tz=timezone.utc)
 
 
-# Site partenaire de démonstration (partner-demo/) : servi par NGINX sur
-# https://localhost:8443/demo/ (origine distincte de la pop-up) ou par son propre
-# backend (server.py, port 3001). Les origines :8000 datent du temps où l'API le
-# servait aussi ; elles restent pour ne pas rompre la migration des anciens volumes.
+# Partenaire de test, utilisé en développement et par les tests (l'ancien site de
+# démonstration NovaPay a été retiré). Identifiant et origines conservés : des
+# volumes existants et la migration 007 s'y réfèrent, et les modifier
+# déclencherait des mises à jour inutiles en base.
 # Déclaré par l'API au démarrage hors production ; jamais par le schéma SQL.
 PARTENAIRES_PAR_DEFAUT: Dict[str, Dict[str, Any]] = {
     "novapay-demo": {

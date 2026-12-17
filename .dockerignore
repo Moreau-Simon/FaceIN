@@ -1,5 +1,5 @@
 # Contexte de build de l'API (docker-compose.yml : context: .).
-# L'image ne copie que api/, backoffice/, nodes/shared/ et partner-demo/ :
+# L'image ne copie que api/, backoffice/ et nodes/shared/ :
 # tout le reste, et surtout les secrets, ne doit jamais être envoyé au démon.
 
 # Secrets et clés privées

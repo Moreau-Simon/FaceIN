@@ -107,16 +107,3 @@ test("aucun style en ligne dans les pages du site ni dans le <head> commun", () 
     assert.doesNotMatch(html, /\sstyle="/i, fichier);
   }
 });
-
-test("la démo partenaire (8443) n'a aucun script en ligne et reçoit une CSP", () => {
-  const html = lire("partner-demo", "index.html");
-  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i);
-  assert.doesNotMatch(html, /\son[a-z]+="/i);
-  const conf = lire("nginx", "nginx.conf");
-  const debut = conf.indexOf("listen 8443 ssl;");
-  const bloc = conf.slice(debut, conf.indexOf("location = / {", debut));
-  const csp = /add_header Content-Security-Policy "([^"]+)" always;/.exec(bloc);
-  assert.ok(csp, "CSP absente du server 8443");
-  assert.match(csp[1], /script-src 'self';/);
-  assert.doesNotMatch(csp[1], /'unsafe-inline'|'unsafe-eval'/);
-});

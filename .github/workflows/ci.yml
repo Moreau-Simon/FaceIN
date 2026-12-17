@@ -31,8 +31,7 @@
 #   bd-store             Tests du store sur un PostgreSQL 16 réel
 #   bd-persistance       Données conservées après redémarrage du conteneur
 #
-# Pop-up FaceIN (client_api/), site partenaire de démonstration (partner-demo/)
-# et backoffice (backoffice/)
+# Pop-up FaceIN (client_api/) et backoffice (backoffice/)
 #   front-syntaxe-js     node --check sur tous les modules JavaScript
 #   front-tests-client   Tests unitaires de la pop-up (client_api/tests, node:test)
 #   front-react          Site vitrine React (frontend/) : npm ci, TypeScript, build
@@ -115,7 +114,7 @@ jobs:
           cibles=""
           # Tout le Python du dépôt, sauf les prototypes de lab_ia/ (hors produit)
           # et monitoring/ (vérifié par le job supervision avec sa propre config).
-          for cible in api scripts nodes facein_verify.py client_api partner-demo database; do
+          for cible in api scripts nodes facein_verify.py client_api database; do
             if [ -e "$cible" ]; then cibles="$cibles $cible"; fi
           done
           if [ -z "$cibles" ]; then echo "Rien à analyser."; exit 0; fi
@@ -551,18 +550,12 @@ jobs:
             exit 1
           fi
 
-          for url in https://localhost/popup/ https://localhost/popup/circuit/distance.wasm                      https://localhost:8443/demo/; do
+          for url in https://localhost/popup/ https://localhost/popup/circuit/distance.wasm; do
             if ! https -o /dev/null "$url"; then
               echo "::error::$url inaccessible via NGINX."
               exit 1
             fi
           done
-          # La démo partenaire ne doit pas partager l'origine de la pop-up.
-          code=$(https -s -o /dev/null -w '%{http_code}' https://localhost/demo/ || true)
-          if [ "$code" != "308" ]; then
-            echo "::error::https://localhost/demo/ devrait rediriger vers l'origine :8443 (code $code)."
-            exit 1
-          fi
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
           if [ "$code" != "308" ]; then
             echo "::error::HTTP n'est pas redirigé vers HTTPS (code $code)."
@@ -919,7 +912,7 @@ jobs:
 
       - name: node --check
         run: |
-          fichiers=$(git ls-files 'client_api/js/*.js' 'partner-demo/js/*.js' 'backoffice/*.js')
+          fichiers=$(git ls-files 'client_api/js/*.js' 'backoffice/*.js')
           if [ -z "$fichiers" ]; then echo "Aucun module JavaScript."; exit 0; fi
           for fichier in $fichiers; do
             echo "-> $fichier"
@@ -1021,7 +1014,7 @@ jobs:
 
       - name: Vérifier les fichiers référencés
         run: |
-          pages=$(git ls-files 'client_api/*.html' 'partner-demo/*.html' 'backoffice/*.html')
+          pages=$(git ls-files 'client_api/*.html' 'backoffice/*.html')
           if [ -z "$pages" ]; then echo "Aucune page HTML."; exit 0; fi
           python - $pages <<'EOF'
           import os, re, sys
@@ -1086,7 +1079,6 @@ jobs:
       - name: Démarrer les serveurs statiques
         run: |
           if [ -d client_api ]; then (cd client_api && python serve.py 3000 > /tmp/client_api.log 2>&1 &); fi
-          if [ -d partner-demo ]; then (cd partner-demo && python -m http.server 3001 > /tmp/partner.log 2>&1 &); fi
           if [ -d backoffice ]; then (cd backoffice && python -m http.server 3002 > /tmp/backoffice.log 2>&1 &); fi
           sleep 2
 
@@ -1105,12 +1097,6 @@ jobs:
               || { echo "Cache-Control: no-cache absent"; exit 1; }
             for fichier in $(git ls-files 'client_api/js/*.js' 'client_api/css/*.css' 'client_api/circuit/*' 'client_api/models/*'); do
               verifier "http://localhost:3000/${fichier#client_api/}"
-            done
-          fi
-          if [ -d partner-demo ]; then
-            verifier http://localhost:3001/
-            for fichier in $(git ls-files 'partner-demo/js/*.js' 'partner-demo/*.css'); do
-              verifier "http://localhost:3001/${fichier#partner-demo/}"
             done
           fi
           if [ -d backoffice ]; then
