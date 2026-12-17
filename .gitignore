@@ -283,3 +283,23 @@ lab_ia/*.jpeg
 lab_ia/*.webp
 lab_ia/*.heic
 
+
+# Outils d'assistance IA : configuration, agents, skills et fichiers de travail
+# propres à chaque poste, sans rôle dans l'application, les tests ou le déploiement.
+.claude/
+.opencode/
+.hallmark/
+.playwright-mcp/
+.cursor/
+.codex/
+.gemini/
+.windsurf/
+.aider*
+.cursorrules
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+opencode.json
+skills-lock.json
