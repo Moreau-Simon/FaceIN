@@ -509,8 +509,10 @@ video {
     --glyph-scale: 1;
     position: absolute;
     z-index: 5;
-    left: -4%;
-    bottom: -4%;
+    /* Dans le carré de la caméra : à -4 %, la pastille débordait sur la zone
+       de statut (« Vérification : … ») placée juste sous le scanner. */
+    left: 0;
+    bottom: 3%;
     display: grid;
     width: 32%;
     max-width: 96px;
